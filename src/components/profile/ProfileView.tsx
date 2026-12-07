@@ -599,7 +599,7 @@ function ProfileViewInner({
             </div>
 
             <Link
-              href="/dashboard/modulos#certificado-final"
+              href="/dashboard/certificado"
               className="mt-4 inline-flex w-full items-center justify-center gap-1.5 rounded-xl border border-neutral-200 bg-white px-4 py-2.5 text-xs font-semibold text-neutral-800 hover:border-orange-300 hover:text-orange-700"
             >
               Ir a la sección de certificado
