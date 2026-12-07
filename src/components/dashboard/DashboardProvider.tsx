@@ -4,9 +4,17 @@ import React, {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
 } from "react";
+import { useRouter } from "next/navigation";
+import { onAuthStateChanged } from "firebase/auth";
+import { auth } from "@/src/lib/firebase/config";
+import { signOutAdminSession } from "@/src/actions/adminAuth";
+import { AdminStateService } from "@/src/services/adminStateService";
+import { isFixedIngenierosEmail } from "@/src/services/adminTypes";
 import {
   ONBOARDING_MODULES,
   type OnboardingModule,
@@ -44,6 +52,34 @@ const DEFAULT_PROGRESS: OnboardingProgressState = {
   completedAllAt: null,
   streakDays: 1,
 };
+
+const INGENIEROS_VIEW_MODE_KEY = "deinsa_lap_ingenieros_view_mode";
+
+function buildCompletedIngenierosProgress(): OnboardingProgressState {
+  const allIds = ONBOARDING_MODULES.map((m) => m.id);
+  const completedLessonIds: Record<string, string[]> = {};
+  const evidenceByModule: Record<string, ModuleEvidence> = {};
+  for (const mod of ONBOARDING_MODULES) {
+    completedLessonIds[mod.id] = mod.lessons.map((l) => l.id);
+    evidenceByModule[mod.id] = {
+      urlOrNote:
+        "Acreditado oficialmente por Supervisión de Ingeniería R&D Deinsa Global.",
+      checklistDone: mod.practiceChecklist.map(() => true),
+      submittedAt: "2026-12-01T12:00:00.000Z",
+    };
+  }
+  return {
+    completedModuleIds: allIds,
+    completedLessonIds,
+    quizPassedIds: allIds,
+    watchedVideoIds: allIds,
+    evidenceByModule,
+    completedAllAt: "2026-12-01T12:00:00.000Z",
+    streakDays: 8,
+  };
+}
+
+const COMPLETED_INGENIEROS_PROGRESS = buildCompletedIngenierosProgress();
 
 const listeners = new Set<() => void>();
 
@@ -126,9 +162,18 @@ function parseProgress(raw: string | null): OnboardingProgressState {
   }
 }
 
+export type IngenierosViewMode = "completed" | "incomplete";
+
 interface DashboardContextValue {
   profile: UserProfile;
   authenticated: boolean;
+  sessionResolved: boolean;
+  isAuthorizedSession: boolean;
+  isSuperAdminPreview: boolean;
+  isFixedIngenieros: boolean;
+  ingenierosViewMode: IngenierosViewMode;
+  setIngenierosViewMode: (mode: IngenierosViewMode) => void;
+  resetIngenierosIncompleteProgress: () => void;
   progress: OnboardingProgressState;
   completedCount: number;
   totalModules: number;
@@ -154,20 +199,64 @@ const DashboardContext = createContext<DashboardContextValue | null>(null);
 interface DashboardProviderProps {
   initialProfile: UserProfile;
   authenticated: boolean;
+  isSuperAdminPreview?: boolean;
   children: React.ReactNode;
 }
 
 export function DashboardProvider({
   initialProfile,
   authenticated,
+  isSuperAdminPreview = false,
   children,
 }: DashboardProviderProps) {
-  const activeUserId =
-    (typeof window !== "undefined" &&
-      window.localStorage.getItem("deinsa_lap_current_user_id")) ||
-    initialProfile.id;
+  const router = useRouter();
+  const storedUserId = useSyncExternalStore(
+    subscribeStorage,
+    () => readRawStorage("deinsa_lap_current_user_id"),
+    () => null
+  );
+  const storedUserEmail = useSyncExternalStore(
+    subscribeStorage,
+    () => readRawStorage("deinsa_lap_current_user_email"),
+    () => null
+  );
+  const rawViewMode = useSyncExternalStore(
+    subscribeStorage,
+    () => readRawStorage(INGENIEROS_VIEW_MODE_KEY),
+    () => "completed"
+  );
 
-  const progressKey = getStorageKey(activeUserId, "progress_v1");
+  const activeUserId = storedUserId || initialProfile.id;
+  const isFixedIngenieros =
+    !isSuperAdminPreview &&
+    (isFixedIngenierosEmail(storedUserEmail) ||
+      isFixedIngenierosEmail(initialProfile.email) ||
+      activeUserId === "usr_admin_ingenieros2026");
+
+  const [firebaseAuthChecked, setFirebaseAuthChecked] = useState(false);
+  const [firebasePasanteSignedIn, setFirebasePasanteSignedIn] = useState(false);
+
+  const ingenierosViewMode: IngenierosViewMode =
+    rawViewMode === "incomplete" ? "incomplete" : "completed";
+
+  const isAuthorizedSession =
+    authenticated ||
+    isSuperAdminPreview ||
+    isFixedIngenieros ||
+    firebasePasanteSignedIn;
+
+  const sessionResolved =
+    authenticated ||
+    isSuperAdminPreview ||
+    isFixedIngenieros ||
+    firebaseAuthChecked;
+
+  const progressKey = getStorageKey(
+    activeUserId,
+    isFixedIngenieros && ingenierosViewMode === "incomplete"
+      ? "progress_incomplete_v1"
+      : "progress_v1"
+  );
   const profileKey = getStorageKey(activeUserId, "profile_v1");
 
   const rawProgress = useSyncExternalStore(
@@ -182,7 +271,24 @@ export function DashboardProvider({
     () => null
   );
 
-  const progress = useMemo(() => parseProgress(rawProgress), [rawProgress]);
+  const progress = useMemo(() => {
+    if (isFixedIngenieros && ingenierosViewMode === "completed") {
+      if (!rawProgress) return COMPLETED_INGENIEROS_PROGRESS;
+      const parsed = parseProgress(rawProgress);
+      return parsed.completedModuleIds.length === ONBOARDING_MODULES.length
+        ? parsed
+        : COMPLETED_INGENIEROS_PROGRESS;
+    }
+    return parseProgress(rawProgress);
+  }, [ingenierosViewMode, isFixedIngenieros, rawProgress]);
+
+  const setIngenierosViewMode = useCallback((mode: IngenierosViewMode) => {
+    writeRawStorage(INGENIEROS_VIEW_MODE_KEY, mode);
+  }, []);
+
+  const resetIngenierosIncompleteProgress = useCallback(() => {
+    writeRawStorage(getStorageKey(activeUserId, "progress_incomplete_v1"), null);
+  }, [activeUserId]);
 
   const profile = useMemo<UserProfile>(() => {
     if (!rawProfile) return initialProfile;
@@ -198,17 +304,159 @@ export function DashboardProvider({
     }
   }, [initialProfile, rawProfile]);
 
+  useEffect(() => {
+    const unsub = onAuthStateChanged(auth, (fbUser) => {
+      if (fbUser?.email && typeof window !== "undefined") {
+        const cleanEmail = fbUser.email.trim().toLowerCase();
+        if (
+          cleanEmail === "supervisor@gmail.com" ||
+          cleanEmail === "superadmin@gmail.com"
+        ) {
+          setFirebasePasanteSignedIn(false);
+          setFirebaseAuthChecked(true);
+          return;
+        }
+        if (isSuperAdminPreview) {
+          setFirebaseAuthChecked(true);
+          void signOutAdminSession().then(() => {
+            router.refresh();
+          });
+          return;
+        }
+        setFirebasePasanteSignedIn(true);
+        setFirebaseAuthChecked(true);
+        window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
+        window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+        emitStorageChange();
+
+        const existingProfileKey = getStorageKey(fbUser.uid, "profile_v1");
+        if (!readRawStorage(existingProfileKey)) {
+          const parts = (fbUser.displayName || "").trim().split(" ");
+          const newProfile: UserProfile = {
+            ...initialProfile,
+            id: fbUser.uid,
+            firstName: parts[0] || cleanEmail.split("@")[0] || "Pasante",
+            lastName: parts.slice(1).join(" ") || "Deinsa",
+            email: cleanEmail,
+          };
+          writeRawStorage(existingProfileKey, JSON.stringify(newProfile));
+        }
+
+        void AdminStateService.syncFromServer().then((state) => {
+          const list = state?.pasantes || AdminStateService.getPasantes();
+          const isLeader = (state?.leaders || AdminStateService.getLeaders()).some(
+            (l) => l.email.toLowerCase() === cleanEmail
+          );
+          if (isLeader) return;
+          const exists = list.some(
+            (p) => p.email.toLowerCase() === cleanEmail
+          );
+          if (!exists) {
+            AdminStateService.registerNewPasante(
+              fbUser.displayName || cleanEmail.split("@")[0] || "Pasante",
+              cleanEmail
+            );
+          }
+        });
+      } else {
+        setFirebasePasanteSignedIn(false);
+        setFirebaseAuthChecked(true);
+        if (
+          typeof window !== "undefined" &&
+          !authenticated &&
+          !isSuperAdminPreview &&
+          !isFixedIngenieros
+        ) {
+          const currEmail = window.localStorage
+            .getItem("deinsa_lap_current_user_email")
+            ?.toLowerCase();
+          if (!currEmail || currEmail === "pasante@deinsaglobal.com") {
+            window.localStorage.removeItem("deinsa_lap_current_user_id");
+            window.localStorage.removeItem("deinsa_lap_current_user_email");
+            emitStorageChange();
+          }
+        }
+      }
+    });
+    return () => unsub();
+  }, [
+    authenticated,
+    initialProfile,
+    isFixedIngenieros,
+    isSuperAdminPreview,
+    router,
+  ]);
+
   const persistProgress = useCallback(
     (next: OnboardingProgressState) => {
       writeRawStorage(progressKey, JSON.stringify(next));
+
+      if (
+        !isSuperAdminPreview &&
+        !(isFixedIngenieros && ingenierosViewMode === "incomplete") &&
+        typeof window !== "undefined"
+      ) {
+        const storedEmail =
+          window.localStorage.getItem("deinsa_lap_current_user_email") ||
+          profile.email;
+        if (storedEmail && storedEmail !== "pasante@deinsaglobal.com") {
+          const calcPercent = (mod: OnboardingModule) => {
+            if (next.completedModuleIds.includes(mod.id)) return 100;
+            const modIdx = ONBOARDING_MODULES.findIndex((m) => m.id === mod.id);
+            const unlocked =
+              modIdx <= 0 ||
+              next.completedModuleIds.includes(ONBOARDING_MODULES[modIdx - 1].id);
+            if (!unlocked) return 0;
+            const doneL = next.completedLessonIds[mod.id]?.length ?? 0;
+            const lScore = (doneL / Math.max(1, mod.lessons.length)) * 40;
+            const qScore = next.quizPassedIds.includes(mod.id) ? 35 : 0;
+            const vScore = (next.watchedVideoIds ?? []).includes(mod.id) ? 25 : 0;
+            return Math.min(99, Math.round(lScore + qScore + vScore));
+          };
+
+          const totalSum = ONBOARDING_MODULES.reduce(
+            (acc, m) => acc + calcPercent(m),
+            0
+          );
+          const overallPercent = Math.round(totalSum / ONBOARDING_MODULES.length);
+          const modulesCompleted = next.completedModuleIds.length;
+          const nextActive =
+            ONBOARDING_MODULES.find(
+              (m) => !next.completedModuleIds.includes(m.id)
+            ) || ONBOARDING_MODULES[ONBOARDING_MODULES.length - 1];
+
+          AdminStateService.syncPasanteProgress({
+            email: storedEmail,
+            modulesCompleted,
+            overallPercent,
+            badgesCount: modulesCompleted,
+            points: 50 + modulesCompleted * 40 + next.quizPassedIds.length * 15,
+            currentModuleTitle: nextActive.technology,
+            moduleRoute: ONBOARDING_MODULES.map((m, idx) => {
+              const isDone = next.completedModuleIds.includes(m.id);
+              const isPrevDone =
+                idx === 0 ||
+                next.completedModuleIds.includes(ONBOARDING_MODULES[idx - 1].id);
+              return {
+                id: String(m.order),
+                title: m.shortTitle,
+                status: isDone ? "Aprobado" : isPrevDone ? "En curso" : "Pendiente",
+              };
+            }),
+          });
+        }
+      }
     },
-    [progressKey]
+    [ingenierosViewMode, isFixedIngenieros, isSuperAdminPreview, profile.email, progressKey]
   );
 
   const getModuleStatus = useCallback(
     (moduleId: string): ModuleStatus => {
       if (progress.completedModuleIds.includes(moduleId)) {
         return "completed";
+      }
+      if (isSuperAdminPreview) {
+        return "unlocked";
       }
       const modIndex = ONBOARDING_MODULES.findIndex((m) => m.id === moduleId);
       if (modIndex <= 0) {
@@ -220,7 +468,7 @@ export function DashboardProvider({
       }
       return "locked";
     },
-    [progress.completedModuleIds]
+    [isSuperAdminPreview, progress.completedModuleIds]
   );
 
   const getModuleProgressPercent = useCallback(
@@ -232,7 +480,10 @@ export function DashboardProvider({
       const doneLessons = progress.completedLessonIds[mod.id]?.length ?? 0;
       const totalLessons = Math.max(1, mod.lessons.length);
       const lessonsScore = (doneLessons / totalLessons) * 40;
-      const quizScore = progress.quizPassedIds.includes(mod.id) ? 35 : 0;
+      const quizScore =
+        mod.quiz.length === 0 || progress.quizPassedIds.includes(mod.id)
+          ? 35
+          : 0;
       const isVideoWatched = (progress.watchedVideoIds ?? []).includes(mod.id);
       const videoScore = isVideoWatched ? 25 : 0;
 
@@ -299,7 +550,11 @@ export function DashboardProvider({
       evidence: { urlOrNote: string; checklistDone: boolean[] }
     ) => {
       const currentProgress = parseProgress(readRawStorage(progressKey));
-      const mod = ONBOARDING_MODULES.find((m) => m.id === moduleId);
+      const mergedMod = AdminStateService.getMergedOnboardingModules().find(
+        (m) => m.id === moduleId
+      );
+      const mod =
+        mergedMod ?? ONBOARDING_MODULES.find((m) => m.id === moduleId);
       const allLessonIds = mod ? mod.lessons.map((l) => l.id) : [];
       const nextCompleted = Array.from(
         new Set([...currentProgress.completedModuleIds, moduleId])
@@ -346,6 +601,7 @@ export function DashboardProvider({
   const clearLocalSession = useCallback(() => {
     if (typeof window !== "undefined") {
       window.localStorage.removeItem("deinsa_lap_current_user_id");
+      window.localStorage.removeItem("deinsa_lap_current_user_email");
     }
     writeRawStorage(profileKey, null);
   }, [profileKey]);
@@ -381,6 +637,13 @@ export function DashboardProvider({
     () => ({
       profile,
       authenticated,
+      sessionResolved,
+      isAuthorizedSession,
+      isSuperAdminPreview,
+      isFixedIngenieros,
+      ingenierosViewMode,
+      setIngenierosViewMode,
+      resetIngenierosIncompleteProgress,
       progress,
       completedCount,
       totalModules,
@@ -407,10 +670,17 @@ export function DashboardProvider({
       completedCount,
       getModuleProgressPercent,
       getModuleStatus,
+      ingenierosViewMode,
+      isAuthorizedSession,
+      isFixedIngenieros,
+      isSuperAdminPreview,
       markQuizPassed,
       overallProgressPercent,
       profile,
       progress,
+      resetIngenierosIncompleteProgress,
+      sessionResolved,
+      setIngenierosViewMode,
       toggleLessonComplete,
       toggleVideoWatched,
       totalModules,

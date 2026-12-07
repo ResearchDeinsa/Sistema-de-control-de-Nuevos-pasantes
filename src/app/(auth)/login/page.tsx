@@ -2,10 +2,11 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginWithFirebase, loginWithGoogle } from "@/src/lib/firebase/authService";
 import { login as supabaseLogin } from "@/src/actions/auth";
+import { signOutAdminSession } from "@/src/actions/adminAuth";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 
 export default function LoginPage() {
@@ -16,6 +17,29 @@ export default function LoginPage() {
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [nextPath, setNextPath] = useState<string>("/dashboard");
+  const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search);
+      const rawNext = params.get("next") || "";
+      if (rawNext.startsWith("/dashboard")) {
+        setNextPath(rawNext);
+        if (rawNext.includes("asistencia") || rawNext.includes("ausencias")) {
+          setRedirectNotice(
+            "Para registrar tu asistencia o marcar una ausencia, primero inicia sesión con tu correo y contraseña; luego entra a Asistencia o Ausencias y buzón."
+          );
+        } else {
+          setRedirectNotice(
+            "Inicia sesión con tu correo y contraseña institucional para ingresar a la plataforma."
+          );
+        }
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -26,19 +50,33 @@ export default function LoginPage() {
     const password = passwordInput;
 
     try {
-      // 1. Autenticar con Firebase (reconoce cuenta secreta ingenieros2026@gmail.com con admin12345)
       const fbResult = await loginWithFirebase(email, password);
-
       if (fbResult.success) {
-        router.push("/dashboard");
+        await signOutAdminSession();
+        router.push(nextPath);
         router.refresh();
         return;
       }
 
-      // 2. Fallback con Supabase
       const sbResult = await supabaseLogin({ email, password });
       if (sbResult.suscess) {
-        router.push("/dashboard");
+        await signOutAdminSession();
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "deinsa_lap_current_user_email",
+            email.toLowerCase()
+          );
+        }
+        await fetch("/api/live-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "register_pasante",
+            name: email.split("@")[0] || "Pasante",
+            email: email.toLowerCase(),
+          }),
+        }).catch(() => {});
+        router.push(nextPath);
         router.refresh();
         return;
       }
@@ -61,7 +99,8 @@ export default function LoginPage() {
     try {
       const result = await loginWithGoogle();
       if (result.success) {
-        router.push("/dashboard");
+        await signOutAdminSession();
+        router.push(nextPath);
         router.refresh();
         return;
       }
@@ -82,18 +121,25 @@ export default function LoginPage() {
       {/* Línea de resplandor luminosa superior en naranja Delphos */}
       <div className="pointer-events-none absolute top-0 left-0 right-0 h-[3px] bg-gradient-to-r from-transparent via-[#F05A28] to-transparent opacity-90" />
 
-      {/* Cabecera del formulario inspirada exactamente en Delphos Screen 00 */}
+      {/* Cabecera del formulario */}
       <div className="text-center sm:text-left">
-        {/* Logotipo en móviles */}
+        {/* Logotipo en móviles (incluye acceso oculto al hacer clic) */}
         <div className="flex lg:hidden justify-center mb-5">
-          <Image
-            src="/deinsa logo.svg"
-            alt="Deinsa Global"
-            width={140}
-            height={50}
-            className="h-8 w-auto object-contain"
-            priority
-          />
+          <button
+            type="button"
+            onClick={() => router.push("/portal-acceso")}
+            className="focus:outline-none cursor-default"
+            aria-label="Deinsa Global"
+          >
+            <Image
+              src="/deinsa logo.svg"
+              alt="Deinsa Global"
+              width={140}
+              height={50}
+              className="h-8 w-auto object-contain"
+              priority
+            />
+          </button>
         </div>
 
         <div className="inline-flex items-center gap-1.5 rounded-full border border-[#F05A28]/30 bg-[#F05A28]/10 px-3 py-1 text-[11px] font-bold text-[#F05A28] mb-3">
@@ -109,7 +155,18 @@ export default function LoginPage() {
         </p>
       </div>
 
-      {/* Botón oficial de Google Auth estilo Delphos */}
+      {redirectNotice && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#F05A28]/30 bg-[#FFF5EF] p-3.5 text-xs font-semibold text-[#7C361D]">
+          <MaterialIcon
+            name="verified_user"
+            size={16}
+            className="text-[#F05A28] shrink-0 mt-0.5"
+          />
+          <span>{redirectNotice}</span>
+        </div>
+      )}
+
+      {/* Botón oficial de Google Institucional */}
       <div className="mt-6">
         <button
           type="button"
@@ -139,7 +196,7 @@ export default function LoginPage() {
         </button>
       </div>
 
-      {/* Separador elegante */}
+      {/* Separador */}
       <div className="relative my-6 flex items-center justify-center">
         <div className="w-full border-t border-[#EAE5DB]" />
         <span className="absolute bg-[#FAF7F2] px-3 text-[11px] font-bold uppercase tracking-wider text-[#6C707A]">

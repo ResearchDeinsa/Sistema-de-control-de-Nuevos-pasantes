@@ -1,12 +1,16 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   getNextModule,
   ONBOARDING_MODULES,
   type OnboardingModule,
 } from "@/src/services/onboardingModules";
+import {
+  AdminStateService,
+  type MergedOnboardingModule,
+} from "@/src/services/adminStateService";
 import { getBadgeForModule } from "@/src/services/moduleBadges";
 import { useDashboard } from "./DashboardProvider";
 import { MaterialIcon } from "./MaterialIcon";
@@ -16,7 +20,68 @@ interface ModuleDetailViewProps {
   module: OnboardingModule;
 }
 
-export function ModuleDetailView({ module }: ModuleDetailViewProps) {
+export function ModuleDetailView({ module: baseModule }: ModuleDetailViewProps) {
+  const { profile, isSuperAdminPreview } = useDashboard();
+  const [isPendingDept, setIsPendingDept] = useState<boolean>(false);
+  const [liveModule, setLiveModule] = useState<MergedOnboardingModule>(baseModule);
+
+  useEffect(() => {
+    const syncModuleState = () => {
+      const currentPasante = AdminStateService.getCurrentPasante(profile.email);
+      const pending =
+        !isSuperAdminPreview &&
+        (!currentPasante ||
+          currentPasante.status === "pendiente_departamento" ||
+          currentPasante.department === "Sin asignar");
+      const dept =
+        !pending &&
+        currentPasante?.department &&
+        currentPasante.department !== "Sin asignar"
+          ? currentPasante.department
+          : "Ingeniería - R&D";
+      setIsPendingDept(pending);
+
+      const merged = AdminStateService.getMergedOnboardingModules(dept).find(
+        (m) => m.id === baseModule.id
+      );
+      if (merged) {
+        setLiveModule(merged);
+      }
+    };
+
+    syncModuleState();
+    return AdminStateService.subscribeLiveState(syncModuleState, 1800);
+  }, [baseModule.id, isSuperAdminPreview, profile.email]);
+
+  if (isPendingDept) {
+    return (
+      <div className="mx-auto max-w-3xl py-8">
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-neutral-500 hover:text-neutral-900"
+        >
+          <MaterialIcon name="arrow_back" size={18} />
+          Volver al inicio
+        </Link>
+        <div className="mt-6 rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+            <MaterialIcon name="lock" size={28} />
+          </div>
+          <h1 className="mt-4 text-2xl font-bold text-neutral-900">
+            Módulo bloqueado hasta asignación de departamento
+          </h1>
+          <p className="mx-auto mt-2 max-w-md text-sm text-neutral-600">
+            Tu cuenta fue registrada correctamente y aparece en vivo en el panel de supervisores. Espera a que el líder de tu departamento te acepte para desbloquear todos los módulos.
+          </p>
+        </div>
+      </div>
+    );
+  }
+
+  return <ModuleDetailInner module={liveModule} />;
+}
+
+function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
   const {
     progress,
     activeModule,
@@ -42,7 +107,9 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
   );
 
   const quizAlreadyPassed =
-    progress.quizPassedIds.includes(module.id) || status === "completed";
+    module.quiz.length === 0 ||
+    progress.quizPassedIds.includes(module.id) ||
+    status === "completed";
 
   const isVideoWatched =
     (progress.watchedVideoIds ?? []).includes(module.id) ||
@@ -228,6 +295,40 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
               <p className="mt-1 text-sm text-[#6C707A] max-w-2xl">
                 {module.overview}
               </p>
+              {module.whyImportant && (
+                <div className="mt-3 max-w-2xl rounded-xl border border-[#EAE5DB] bg-[#FAF7F2] px-3.5 py-2.5 text-xs text-neutral-700">
+                  <strong className="text-[#121316]">Por qué importa en tu departamento: </strong>
+                  {module.whyImportant}
+                </div>
+              )}
+              {module.customDocuments && module.customDocuments.length > 0 && (
+                <div className="mt-3 max-w-2xl space-y-2">
+                  <p className="text-[11px] font-bold uppercase tracking-wider text-[#F05A28]">
+                    Documentos requeridos del supervisor ({module.customDocuments.length})
+                  </p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {module.customDocuments.map((doc) => (
+                      <div
+                        key={doc.id}
+                        className="rounded-xl border border-orange-200/80 bg-orange-50/50 p-3 text-xs"
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#121316]">{doc.title}</span>
+                          <span className="rounded bg-white px-2 py-0.5 text-[10px] font-bold text-[#F05A28]">
+                            {doc.docType}
+                          </span>
+                        </div>
+                        <p className="mt-1 text-neutral-600">
+                          <strong>Dónde:</strong> {doc.uploadWhere}
+                        </p>
+                        <p className="text-neutral-600">
+                          <strong>Por qué:</strong> {doc.why}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
             </div>
           </div>
 
@@ -399,13 +500,24 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
           {quizAlreadyPassed && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               <MaterialIcon name="check_circle" size={15} filled />
-              Evaluación aprobada (3/3)
+              {module.quiz.length === 0
+                ? "Evaluación omitida por el supervisor"
+                : `Evaluación aprobada (${module.quiz.length}/${module.quiz.length})`}
             </span>
           )}
         </div>
 
-        <div className="mt-6 space-y-6">
-          {module.quiz.map((q, qIdx) => {
+        {module.quiz.length === 0 ? (
+          <div className="mt-6 rounded-2xl border border-emerald-200 bg-emerald-50/60 p-5 text-sm text-emerald-900">
+            <p className="font-bold">Este módulo no tiene preguntas de quiz activas.</p>
+            <p className="mt-1 text-xs text-emerald-800">
+              Tu supervisor eliminó o dejó sin preguntas esta evaluación. Este paso cuenta como completado automáticamente para todos los pasantes de tu departamento.
+            </p>
+          </div>
+        ) : (
+          <>
+            <div className="mt-6 space-y-6">
+              {module.quiz.map((q, qIdx) => {
             const chosen = selectedAnswers[q.id];
             const isCorrect = chosen === q.correctIndex;
 
@@ -499,6 +611,8 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
             </p>
           )}
         </div>
+          </>
+        )}
       </section>
 
       {/* PASO 3: Masterclass en Video de YouTube & Desbloqueo de Insignia */}
@@ -533,7 +647,7 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
           <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-4 py-2.5 text-xs text-neutral-300">
             <span className="flex items-center gap-2 font-medium">
               <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-              {badgeData?.videoTitle ?? `Masterclass oficial: ${module.technology}`}
+              {module.videoTitle || badgeData?.videoTitle || `Masterclass oficial: ${module.technology}`}
             </span>
             <span className="font-mono text-neutral-400">
               {badgeData?.videoDuration ?? "30 min"}
@@ -543,7 +657,7 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
           {/* Iframe 16:9 responsive */}
           <div className="relative w-full aspect-video">
             <iframe
-              src={badgeData?.youtubeUrl ?? "https://www.youtube.com/embed/RGOj5yH7evk"}
+              src={module.videoUrl || badgeData?.youtubeUrl || "https://www.youtube.com/embed/RGOj5yH7evk"}
               title={`Video de formación ${module.technology}`}
               allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
               allowFullScreen
@@ -600,6 +714,26 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
           </div>
         )}
 
+        {/* Reto práctico a seguir del módulo */}
+        <div className="mt-6 rounded-2xl border border-[#EAE5DB] bg-[#FAF7F2] p-5">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[#F05A28]">
+            Reto práctico a seguir
+          </span>
+          <h3 className="mt-1 text-base font-bold text-[#121316]">
+            {module.practiceTitle}
+          </h3>
+          <p className="mt-1 text-xs leading-relaxed text-neutral-600">
+            {module.practiceDescription}
+          </p>
+          {module.practiceChecklist && module.practiceChecklist.length > 0 && (
+            <ul className="mt-3 space-y-1 text-xs text-neutral-700 list-disc pl-4">
+              {module.practiceChecklist.map((item, idx) => (
+                <li key={idx}>{item}</li>
+              ))}
+            </ul>
+          )}
+        </div>
+
         {/* Formulario de Aprobación Final */}
         <form onSubmit={handleCompleteModule} className="mt-6 space-y-5">
           {/* Requisitos pendientes para desbloquear */}
@@ -615,8 +749,10 @@ export function ModuleDetailView({ module }: ModuleDetailViewProps) {
                 {!isVideoWatched && (
                   <li>Ver y marcar el video de YouTube del Paso 3 como completado.</li>
                 )}
-                {!quizAlreadyPassed && (
-                  <li>Aprobar la evaluación rápida del Paso 2 (3/3 respuestas correctas).</li>
+                {!quizAlreadyPassed && module.quiz.length > 0 && (
+                  <li>
+                    Aprobar la evaluación rápida del Paso 2 ({module.quiz.length}/{module.quiz.length} respuestas correctas).
+                  </li>
                 )}
               </ul>
             </div>
