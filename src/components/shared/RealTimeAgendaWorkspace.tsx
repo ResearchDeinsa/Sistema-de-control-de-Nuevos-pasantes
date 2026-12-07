@@ -1,0 +1,970 @@
+"use client";
+
+import React, { useEffect, useMemo, useState } from "react";
+import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
+import { ControlSessionPanel } from "@/src/components/shared/ControlSessionAlert";
+import { formatTime12hCR, getCostaRicaNow } from "@/src/lib/time/costaRicaTime";
+import { AdminStateService } from "@/src/services/adminStateService";
+import type { AgendaEvent, PasanteUser } from "@/src/services/adminTypes";
+
+interface RealTimeAgendaWorkspaceProps {
+  mode: "pasante" | "lider" | "superadmin";
+  userEmail: string;
+  userName: string;
+  userDepartment: string;
+  canSwitchDepartment?: boolean;
+}
+
+const MONTH_NAMES = [
+  "Enero",
+  "Febrero",
+  "Marzo",
+  "Abril",
+  "Mayo",
+  "Junio",
+  "Julio",
+  "Agosto",
+  "Septiembre",
+  "Octubre",
+  "Noviembre",
+  "Diciembre",
+];
+
+const WEEKDAYS = ["Lun", "Mar", "Mié", "Jue", "Vie", "Sáb", "Dom"];
+
+const EVENT_TYPE_META: Record<
+  AgendaEvent["type"],
+  { label: string; pill: string; dot: string; cardBorder: string }
+> = {
+  actividad: {
+    label: "Actividad diaria",
+    pill: "bg-emerald-500/15 text-emerald-700 border-emerald-500/30",
+    dot: "bg-emerald-500",
+    cardBorder: "border-l-emerald-500",
+  },
+  entrega: {
+    label: "Entrega / Hito",
+    pill: "bg-[#F05A28]/15 text-[#F05A28] border-[#F05A28]/30",
+    dot: "bg-[#F05A28]",
+    cardBorder: "border-l-[#F05A28]",
+  },
+  mentoria: {
+    label: "Mentoría",
+    pill: "bg-neutral-900/10 text-neutral-900 border-neutral-900/20",
+    dot: "bg-[#121316]",
+    cardBorder: "border-l-[#121316]",
+  },
+  equipo: {
+    label: "Info / Sesión",
+    pill: "bg-blue-600/15 text-blue-700 border-blue-600/30",
+    dot: "bg-blue-600",
+    cardBorder: "border-l-blue-600",
+  },
+};
+
+function toDateStr(d: Date): string {
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(
+    d.getDate()
+  ).padStart(2, "0")}`;
+}
+
+function formatReadableDate(dateStr: string): string {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return dateStr;
+  const dateObj = new Date(y, m - 1, d);
+  return dateObj.toLocaleDateString("es-ES", {
+    weekday: "long",
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+function getMonthGrid(year: number, month: number) {
+  const firstDay = new Date(year, month, 1);
+  const startOffset = (firstDay.getDay() + 6) % 7; // Lunes = 0
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  const prevMonthDays = new Date(year, month, 0).getDate();
+
+  const cells: {
+    dateStr: string;
+    dayNumber: number;
+    inCurrentMonth: boolean;
+  }[] = [];
+
+  for (let i = startOffset - 1; i >= 0; i--) {
+    const dayNum = prevMonthDays - i;
+    const d = new Date(year, month - 1, dayNum);
+    cells.push({
+      dateStr: toDateStr(d),
+      dayNumber: dayNum,
+      inCurrentMonth: false,
+    });
+  }
+
+  for (let dayNum = 1; dayNum <= daysInMonth; dayNum++) {
+    const d = new Date(year, month, dayNum);
+    cells.push({
+      dateStr: toDateStr(d),
+      dayNumber: dayNum,
+      inCurrentMonth: true,
+    });
+  }
+
+  const remaining = (7 - (cells.length % 7)) % 7;
+  for (let dayNum = 1; dayNum <= remaining; dayNum++) {
+    const d = new Date(year, month + 1, dayNum);
+    cells.push({
+      dateStr: toDateStr(d),
+      dayNumber: dayNum,
+      inCurrentMonth: false,
+    });
+  }
+
+  return cells;
+}
+
+export function RealTimeAgendaWorkspace({
+  mode,
+  userEmail,
+  userName,
+  userDepartment,
+  canSwitchDepartment = false,
+}: RealTimeAgendaWorkspaceProps) {
+  const crInitial = useMemo(() => getCostaRicaNow(), []);
+  const todayStr = crInitial.dateStr;
+  const [viewDate, setViewDate] = useState(() => ({
+    year: crInitial.year,
+    month: crInitial.month,
+  }));
+  const [selectedDate, setSelectedDate] = useState<string>(todayStr);
+
+  const [events, setEvents] = useState<AgendaEvent[]>([]);
+  const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
+  const [departments, setDepartments] = useState<string[]>([]);
+  const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>(
+    userDepartment || "Ingeniería - R&D"
+  );
+  const [authorFilter, setAuthorFilter] = useState<"all" | "lider" | "pasante">(
+    "all"
+  );
+  const [internFocusEmail, setInternFocusEmail] = useState<string>("all");
+
+  // Estado del formulario en tiempo real
+  const [formDate, setFormDate] = useState<string>(todayStr);
+  const [formTime, setFormTime] = useState<string>(crInitial.hhmm || "09:30");
+  const [formType, setFormType] = useState<AgendaEvent["type"]>(
+    mode === "pasante" ? "actividad" : "equipo"
+  );
+  const [formTitle, setFormTitle] = useState<string>("");
+  const [formDescription, setFormDescription] = useState<string>("");
+  const [formTargetEmail, setFormTargetEmail] = useState<string>("all");
+  const [savedNotice, setSavedNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const sync = () => {
+      setEvents(AdminStateService.getAgenda());
+      setPasantes(AdminStateService.getPasantes());
+      setDepartments(
+        AdminStateService.getDepartments().filter((d) => d !== "Sin asignar")
+      );
+    };
+
+    const timer = window.setTimeout(sync, 0);
+    const unsubscribe = AdminStateService.subscribeLiveState(sync, 1500);
+    return () => {
+      window.clearTimeout(timer);
+      unsubscribe();
+    };
+  }, []);
+
+  const activeDepartment = canSwitchDepartment
+    ? selectedDeptFilter
+    : userDepartment || "Ingeniería - R&D";
+
+  // Pasantes pertenecientes al departamento activo
+  const deptPasantes = useMemo(() => {
+    return pasantes.filter((p) => {
+      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
+        return false;
+      }
+      if (activeDepartment === "Todos") return true;
+      return p.department === activeDepartment;
+    });
+  }, [activeDepartment, pasantes]);
+
+  // Eventos filtrados por departamento y privacidad de pasante asignado
+  const scopedEvents = useMemo(() => {
+    return events
+      .filter((ev) => {
+        if (activeDepartment !== "Todos") {
+          const evDept = ev.department || "Ingeniería - R&D";
+          if (evDept !== activeDepartment && evDept !== "Todos") {
+            return false;
+          }
+        }
+        if (
+          mode === "pasante" &&
+          ev.targetPasanteEmail &&
+          ev.targetPasanteEmail !== "all"
+        ) {
+          const cleanUser = userEmail.toLowerCase();
+          if (
+            ev.targetPasanteEmail.toLowerCase() !== cleanUser &&
+            ev.authorEmail.toLowerCase() !== cleanUser
+          ) {
+            return false;
+          }
+        }
+        return true;
+      })
+      .sort((a, b) => {
+        if (a.date !== b.date) return a.date.localeCompare(b.date);
+        return (a.time || "").localeCompare(b.time || "");
+      });
+  }, [activeDepartment, events, mode, userEmail]);
+
+  const eventsByDate = useMemo(() => {
+    const map = new Map<string, AgendaEvent[]>();
+    for (const ev of scopedEvents) {
+      const key = ev.date || todayStr;
+      const list = map.get(key) || [];
+      list.push(ev);
+      map.set(key, list);
+    }
+    return map;
+  }, [scopedEvents, todayStr]);
+
+  const selectedDayEvents = useMemo(() => {
+    const list = eventsByDate.get(selectedDate) || [];
+    return list.filter((ev) => {
+      if (authorFilter === "lider" && ev.authorRole === "pasante") return false;
+      if (authorFilter === "pasante" && ev.authorRole !== "pasante") return false;
+      if (
+        internFocusEmail !== "all" &&
+        ev.authorEmail.toLowerCase() !== internFocusEmail.toLowerCase() &&
+        ev.targetPasanteEmail?.toLowerCase() !== internFocusEmail.toLowerCase()
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [authorFilter, eventsByDate, internFocusEmail, selectedDate]);
+
+  // Actividades registradas HOY por los pasantes del departamento
+  const todayEvents = useMemo(
+    () => eventsByDate.get(todayStr) || [],
+    [eventsByDate, todayStr]
+  );
+
+  const monthCells = useMemo(
+    () => getMonthGrid(viewDate.year, viewDate.month),
+    [viewDate.month, viewDate.year]
+  );
+
+  function handleSelectDate(dateStr: string) {
+    setSelectedDate(dateStr);
+    setFormDate(dateStr);
+  }
+
+  function handlePrevMonth() {
+    setViewDate((prev) =>
+      prev.month === 0
+        ? { year: prev.year - 1, month: 11 }
+        : { year: prev.year, month: prev.month - 1 }
+    );
+  }
+
+  function handleNextMonth() {
+    setViewDate((prev) =>
+      prev.month === 11
+        ? { year: prev.year + 1, month: 0 }
+        : { year: prev.year, month: prev.month + 1 }
+    );
+  }
+
+  function handleJumpToToday() {
+    const crNow = getCostaRicaNow();
+    setViewDate({ year: crNow.year, month: crNow.month });
+    setSelectedDate(crNow.dateStr);
+    setFormDate(crNow.dateStr);
+  }
+
+  function handleSubmitEvent(e: React.FormEvent) {
+    e.preventDefault();
+    if (!formTitle.trim()) return;
+
+    const targetDept =
+      activeDepartment === "Todos"
+        ? userDepartment || "Todos"
+        : activeDepartment;
+
+    AdminStateService.addAgendaEvent({
+      date: formDate || selectedDate,
+      time: formTime || "09:00",
+      title: formTitle.trim(),
+      description: formDescription.trim() || undefined,
+      type: formType,
+      department: targetDept,
+      authorName: userName || (mode === "pasante" ? "Pasante" : "Supervisor"),
+      authorEmail: userEmail,
+      authorRole: mode,
+      targetPasanteEmail:
+        mode === "pasante" ? undefined : formTargetEmail || "all",
+      completed: false,
+    });
+
+    setSelectedDate(formDate || selectedDate);
+    setFormTitle("");
+    setFormDescription("");
+    setSavedNotice(
+      mode === "pasante"
+        ? "Actividad añadida en tiempo real. Tu líder ya puede verla en su agenda."
+        : "Información publicada en tiempo real en la agenda del departamento."
+    );
+    window.setTimeout(() => setSavedNotice(null), 3500);
+  }
+
+  const isLeaderOrAdmin = mode === "lider" || mode === "superadmin";
+
+  return (
+    <div className="space-y-6 pb-8">
+      {/* Cabecera */}
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <div className="inline-flex items-center gap-2 rounded-full border border-emerald-500/30 bg-emerald-500/10 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-emerald-700">
+            <span className="h-2 w-2 rounded-full bg-emerald-500 animate-pulse" />
+            <span>
+              Agenda en vivo · {activeDepartment === "Todos" ? "Todos los sectores" : activeDepartment}
+            </span>
+          </div>
+          <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold text-[#121316] tracking-tight">
+            Agenda y Calendario de Actividades
+          </h1>
+          <p className="mt-1 text-xs sm:text-sm text-[#6C707A]">
+            {isLeaderOrAdmin
+              ? "Publica sesiones e información para tu departamento y observa en tiempo real qué registran y hacen tus pasantes hoy."
+              : "Consulta comunicados y eventos de tu departamento y registra tus actividades diarias en tiempo real."}
+          </p>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-3">
+          {canSwitchDepartment && (
+            <select
+              value={selectedDeptFilter}
+              onChange={(e) => setSelectedDeptFilter(e.target.value)}
+              aria-label="Filtrar agenda por departamento"
+              className="rounded-2xl border border-[#E5DFD5] bg-white px-3.5 py-2 text-xs font-bold text-[#121316] shadow-2xs outline-none focus:border-[#F05A28]"
+            >
+              <option value="Todos">Todos los departamentos</option>
+              {departments.map((dept) => (
+                <option key={dept} value={dept}>
+                  {dept}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {/* Leyenda de tipos */}
+          <div className="hidden xl:flex items-center gap-3 rounded-2xl border border-[#EAE5DB] bg-white px-3.5 py-2 text-[11px] font-bold text-neutral-600">
+            {(Object.keys(EVENT_TYPE_META) as AgendaEvent["type"][]).map((t) => (
+              <span key={t} className="flex items-center gap-1.5">
+                <span className={`h-2.5 w-2.5 rounded-full ${EVENT_TYPE_META[t].dot}`} />
+                <span>{EVENT_TYPE_META[t].label}</span>
+              </span>
+            ))}
+          </div>
+        </div>
+      </div>
+
+      {savedNotice && (
+        <div className="flex items-center gap-2.5 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-800 shadow-xs">
+          <MaterialIcon
+            name="check_circle"
+            size={18}
+            className="text-emerald-600 shrink-0"
+            filled
+          />
+          <span>{savedNotice}</span>
+        </div>
+      )}
+
+      {/* Grid principal: Calendario + Línea del día (8 cols) | Formulario + Monitor Hoy (4 cols) */}
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-6">
+        {/* Columna izquierda: Calendario mensual real + Actividades del día seleccionado */}
+        <div className="xl:col-span-8 space-y-6">
+          {/* Calendario Mensual Interactivo */}
+          <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-sm">
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-4 border-b border-[#F1ECE2]">
+              <div className="flex items-center gap-2.5">
+                <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F05A28]/10 text-[#F05A28]">
+                  <MaterialIcon name="calendar_month" size={20} />
+                </span>
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#121316]">
+                    {MONTH_NAMES[viewDate.month]} {viewDate.year}
+                  </h2>
+                  <p className="text-[11px] text-[#6C707A]">
+                    Haz clic en cualquier día para ver o agregar actividades
+                  </p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={handlePrevMonth}
+                  aria-label="Mes anterior"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
+                >
+                  <MaterialIcon name="chevron_left" size={16} />
+                </button>
+                <button
+                  type="button"
+                  onClick={handleJumpToToday}
+                  className="rounded-xl border border-[#E5DFD5] bg-white px-3 py-1.5 text-xs font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
+                >
+                  Hoy
+                </button>
+                <button
+                  type="button"
+                  onClick={handleNextMonth}
+                  aria-label="Mes siguiente"
+                  className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
+                >
+                  <MaterialIcon name="chevron_right" size={16} />
+                </button>
+              </div>
+            </div>
+
+            {/* Encabezados de días */}
+            <div className="mt-4 grid grid-cols-7 gap-1.5 text-center text-[11px] font-extrabold uppercase tracking-wider text-neutral-400">
+              {WEEKDAYS.map((wd) => (
+                <div key={wd} className="py-1.5">
+                  {wd}
+                </div>
+              ))}
+            </div>
+
+            {/* Celdas del calendario */}
+            <div className="mt-1 grid grid-cols-7 gap-1.5">
+              {monthCells.map((cell) => {
+                const dayEvents = eventsByDate.get(cell.dateStr) || [];
+                const isToday = cell.dateStr === todayStr;
+                const isSelected = cell.dateStr === selectedDate;
+
+                return (
+                  <button
+                    key={cell.dateStr}
+                    type="button"
+                    onClick={() => handleSelectDate(cell.dateStr)}
+                    className={`group flex min-h-[78px] sm:min-h-[92px] flex-col items-stretch rounded-2xl border p-1.5 sm:p-2 text-left transition-all cursor-pointer ${
+                      isSelected
+                        ? "border-2 border-[#F05A28] bg-[#FFF8F4] shadow-sm"
+                        : isToday
+                        ? "border-[#121316] bg-[#FAF7F2]"
+                        : cell.inCurrentMonth
+                        ? "border-[#EAE5DB] bg-white hover:border-[#F05A28]/50 hover:bg-[#FAF7F2]/60"
+                        : "border-transparent bg-neutral-50/60 opacity-45 hover:opacity-80"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-1">
+                      <span
+                        className={`inline-flex h-6 w-6 items-center justify-center rounded-lg text-xs font-extrabold ${
+                          isToday
+                            ? "bg-[#F05A28] text-white"
+                            : isSelected
+                            ? "bg-[#121316] text-white"
+                            : "text-[#121316]"
+                        }`}
+                      >
+                        {cell.dayNumber}
+                      </span>
+
+                      {dayEvents.length > 0 && (
+                        <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-extrabold text-neutral-600">
+                          {dayEvents.length}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="mt-1.5 space-y-1 overflow-hidden">
+                      {dayEvents.slice(0, 2).map((ev) => (
+                        <div
+                          key={ev.id}
+                          className="flex items-center gap-1 truncate rounded-md bg-[#FAF7F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#121316]"
+                        >
+                          <span
+                            className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                              EVENT_TYPE_META[ev.type]?.dot || "bg-[#F05A28]"
+                            }`}
+                          />
+                          <span className="truncate">{ev.title}</span>
+                        </div>
+                      ))}
+                      {dayEvents.length > 2 && (
+                        <span className="block px-1 text-[9px] font-bold text-[#F05A28]">
+                          +{dayEvents.length - 2} más
+                        </span>
+                      )}
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
+          </section>
+
+          {/* Lista de actividades del día seleccionado */}
+          <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-sm space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-[#F1ECE2] pb-4">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+                  {selectedDate === todayStr ? "HOY · DÍA EN CURSO" : "FECHA SELECCIONADA"}
+                </p>
+                <h2 className="mt-0.5 text-lg font-extrabold capitalize text-[#121316]">
+                  {formatReadableDate(selectedDate)}
+                </h2>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {[
+                  { id: "all" as const, label: "Todos" },
+                  { id: "lider" as const, label: "Del líder" },
+                  { id: "pasante" as const, label: "De pasantes" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setAuthorFilter(tab.id)}
+                    className={`rounded-xl px-3 py-1.5 text-xs font-bold transition-colors cursor-pointer ${
+                      authorFilter === tab.id
+                        ? "bg-[#121316] text-white"
+                        : "border border-[#EAE5DB] bg-[#FAF7F2] text-neutral-600 hover:text-[#121316]"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            {internFocusEmail !== "all" && (
+              <div className="flex items-center justify-between gap-2 rounded-2xl border border-[#F05A28]/30 bg-[#FFF5EF] px-4 py-2 text-xs font-bold text-[#121316]">
+                <span>Filtrando actividades de: {internFocusEmail}</span>
+                <button
+                  type="button"
+                  onClick={() => setInternFocusEmail("all")}
+                  className="text-[#F05A28] underline cursor-pointer"
+                >
+                  Ver todos
+                </button>
+              </div>
+            )}
+
+            {selectedDayEvents.length === 0 ? (
+              <div className="rounded-2xl border border-dashed border-[#E5DFD5] bg-[#FAF7F2]/60 p-8 text-center">
+                <p className="text-sm font-bold text-[#121316]">
+                  No hay actividades registradas para este día
+                </p>
+                <p className="mt-1 text-xs text-[#6C707A]">
+                  Usa el formulario lateral para añadir una actividad, entrega, mentoría o comunicado en tiempo real.
+                </p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {selectedDayEvents.map((ev) => {
+                  const meta = EVENT_TYPE_META[ev.type] || EVENT_TYPE_META.actividad;
+                  const canModify =
+                    isLeaderOrAdmin ||
+                    ev.authorEmail.toLowerCase() === userEmail.toLowerCase();
+
+                  return (
+                    <div
+                      key={ev.id}
+                      className={`rounded-2xl border border-[#EAE5DB] border-l-4 ${meta.cardBorder} bg-[#FAF7F2]/50 p-4 transition-all ${
+                        ev.completed ? "opacity-65" : ""
+                      }`}
+                    >
+                      <div className="flex items-start justify-between gap-3">
+                        <div className="min-w-0 flex-1 space-y-1.5">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <span className="rounded-lg bg-[#121316] px-2 py-0.5 font-mono text-[11px] font-bold text-white">
+                              {formatTime12hCR(ev.time)}
+                            </span>
+                            <span
+                              className={`rounded-full border px-2.5 py-0.5 text-[10px] font-bold ${meta.pill}`}
+                            >
+                              {meta.label}
+                            </span>
+                            <span className="rounded-full border border-[#EAE5DB] bg-white px-2.5 py-0.5 text-[10px] font-bold text-neutral-700">
+                              {ev.authorRole === "pasante" ? "Pasante" : "Líder"} ·{" "}
+                              {ev.authorName}
+                            </span>
+                            {activeDepartment === "Todos" && ev.department && (
+                              <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[10px] font-bold text-neutral-700">
+                                {ev.department}
+                              </span>
+                            )}
+                            {ev.targetPasanteEmail && ev.targetPasanteEmail !== "all" && (
+                              <span className="rounded-full bg-purple-100 px-2.5 py-0.5 text-[10px] font-bold text-purple-700">
+                                Para: {ev.targetPasanteEmail}
+                              </span>
+                            )}
+                          </div>
+
+                          <h3
+                            className={`text-sm font-extrabold text-[#121316] ${
+                              ev.completed ? "line-through" : ""
+                            }`}
+                          >
+                            {ev.title}
+                          </h3>
+
+                          {ev.description && (
+                            <p className="text-xs leading-relaxed text-[#4B5563]">
+                              {ev.description}
+                            </p>
+                          )}
+                        </div>
+
+                        {canModify && (
+                          <div className="flex items-center gap-1.5 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => AdminStateService.toggleAgendaEvent(ev.id)}
+                              title={
+                                ev.completed
+                                  ? "Marcar como pendiente"
+                                  : "Marcar como completada"
+                              }
+                              className={`flex h-8 w-8 items-center justify-center rounded-xl border transition-colors cursor-pointer ${
+                                ev.completed
+                                  ? "border-emerald-500 bg-emerald-500 text-white"
+                                  : "border-[#E5DFD5] bg-white text-neutral-500 hover:border-emerald-500 hover:text-emerald-600"
+                              }`}
+                            >
+                              <MaterialIcon name="check" size={15} />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => AdminStateService.deleteAgendaEvent(ev.id)}
+                              title="Eliminar de la agenda"
+                              className="flex h-8 w-8 items-center justify-center rounded-xl border border-[#E5DFD5] bg-white text-neutral-400 hover:border-red-300 hover:bg-red-50 hover:text-red-600 transition-colors cursor-pointer"
+                            >
+                              <MaterialIcon name="delete" size={15} />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
+        </div>
+
+        {/* Columna derecha: Formulario en tiempo real + Sesiones de Control CR + Monitor de hoy */}
+        <div className="xl:col-span-4 space-y-6">
+          {/* Card compacta de Sesión de Control (Hora Centroamérica / CR) */}
+          <ControlSessionPanel />
+
+          {/* Formulario añadir información / actividad en tiempo real */}
+          <form
+            onSubmit={handleSubmitEvent}
+            className="rounded-3xl bg-[#131418] p-6 text-white shadow-xl space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  TIEMPO REAL
+                </p>
+                <h3 className="text-base font-black mt-0.5">
+                  {isLeaderOrAdmin
+                    ? "Publicar en agenda del equipo"
+                    : "Añadir mi actividad / nota"}
+                </h3>
+              </div>
+              <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-[#F05A28]/20 text-[#F05A28]">
+                <MaterialIcon name="add" size={18} />
+              </span>
+            </div>
+
+            <div className="grid grid-cols-2 gap-2.5">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Fecha
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={formDate}
+                  onChange={(e) => setFormDate(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-2.5 py-2 text-xs text-white outline-none focus:border-[#F05A28]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Hora (CR)
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={formTime}
+                  onChange={(e) => setFormTime(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-2.5 py-2 text-xs text-white outline-none focus:border-[#F05A28]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                Tipo de registro
+              </label>
+              <select
+                value={formType}
+                onChange={(e) =>
+                  setFormType(e.target.value as AgendaEvent["type"])
+                }
+                className="w-full rounded-xl border border-white/15 bg-[#1C1E24] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-[#F05A28]"
+              >
+                <option value="actividad">Actividad diaria / Avance</option>
+                <option value="entrega">Entrega / Hito</option>
+                <option value="mentoria">Mentoría técnica</option>
+                <option value="equipo">Comunicado / Sesión de equipo</option>
+              </select>
+            </div>
+
+            {isLeaderOrAdmin && (
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Dirigido a
+                </label>
+                <select
+                  value={formTargetEmail}
+                  onChange={(e) => setFormTargetEmail(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-[#1C1E24] px-3 py-2 text-xs font-semibold text-white outline-none focus:border-[#F05A28]"
+                >
+                  <option value="all">Todo el departamento ({activeDepartment})</option>
+                  {deptPasantes.map((p) => (
+                    <option key={p.id} value={p.email}>
+                      {p.name} ({p.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                Título
+              </label>
+              <input
+                type="text"
+                required
+                placeholder={
+                  isLeaderOrAdmin
+                    ? "Ej: Daily de seguimiento / Revisión Sprint"
+                    : "Ej: Desarrollo de vistas CRM / Testing API"
+                }
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-white/[0.08] p-2.5 text-xs text-white placeholder:text-neutral-500 outline-none focus:border-[#F05A28]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                Información / Detalles
+              </label>
+              <textarea
+                rows={3}
+                placeholder={
+                  isLeaderOrAdmin
+                    ? "Instrucciones, enlace de reunión o notas para tus pasantes..."
+                    : "Describe qué estás haciendo hoy o información relevante para tu líder..."
+                }
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-white/[0.08] p-2.5 text-xs text-white placeholder:text-neutral-500 outline-none focus:border-[#F05A28] resize-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full rounded-2xl bg-[#F05A28] py-3 text-xs font-bold text-white shadow-md hover:bg-[#E04D1B] transition-colors cursor-pointer"
+            >
+              {isLeaderOrAdmin ? "Publicar en agenda" : "Guardar en agenda"}
+            </button>
+          </form>
+
+          {/* Panel en tiempo real: Líder ve qué hacen sus pasantes HOY / Pasante ve resumen de HOY */}
+          {isLeaderOrAdmin ? (
+            <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm space-y-4">
+              <div className="flex items-center justify-between gap-2 border-b border-[#F1ECE2] pb-3">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+                    MONITOR EN VIVO · HOY
+                  </span>
+                  <h3 className="text-sm font-extrabold text-[#121316]">
+                    ¿Qué hacen tus pasantes hoy?
+                  </h3>
+                </div>
+                <span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[11px] font-bold text-[#121316]">
+                  {deptPasantes.length}
+                </span>
+              </div>
+
+              {deptPasantes.length === 0 ? (
+                <p className="text-xs text-[#6C707A] py-3">
+                  Aún no hay pasantes activos asignados en este departamento.
+                </p>
+              ) : (
+                <div className="space-y-3 max-h-[420px] overflow-y-auto pr-1">
+                  {deptPasantes.map((intern) => {
+                    const internTodayNotes = todayEvents.filter(
+                      (ev) =>
+                        ev.authorEmail.toLowerCase() === intern.email.toLowerCase()
+                    );
+                    const isFocused =
+                      internFocusEmail.toLowerCase() === intern.email.toLowerCase();
+
+                    return (
+                      <div
+                        key={intern.id}
+                        className={`rounded-2xl border p-3.5 transition-all ${
+                          isFocused
+                            ? "border-[#F05A28] bg-[#FFF8F4]"
+                            : "border-[#EAE5DB] bg-[#FAF7F2]/60"
+                        }`}
+                      >
+                        <div className="flex items-center justify-between gap-2">
+                          <div className="flex items-center gap-2.5 min-w-0">
+                            <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#121316] text-[11px] font-extrabold text-white">
+                              {intern.name.slice(0, 2).toUpperCase()}
+                            </div>
+                            <div className="min-w-0">
+                              <p className="truncate text-xs font-extrabold text-[#121316]">
+                                {intern.name}
+                              </p>
+                              <div className="flex items-center gap-1.5 text-[10px] text-[#6C707A]">
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full ${
+                                    intern.connectedToday
+                                      ? "bg-emerald-500"
+                                      : "bg-neutral-400"
+                                  }`}
+                                />
+                                <span className="truncate">
+                                  {intern.lastConnection || "Sin conexión"} ·{" "}
+                                  {intern.currentModuleTitle}
+                                </span>
+                              </div>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setInternFocusEmail(
+                                isFocused ? "all" : intern.email
+                              );
+                              setSelectedDate(todayStr);
+                            }}
+                            className="shrink-0 rounded-lg border border-[#E5DFD5] bg-white px-2 py-1 text-[10px] font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
+                          >
+                            {isFocused ? "Ver todos" : "Filtrar"}
+                          </button>
+                        </div>
+
+                        <div className="mt-2.5 space-y-1.5">
+                          {internTodayNotes.length === 0 ? (
+                            <p className="rounded-xl border border-dashed border-[#E5DFD5] bg-white/70 px-3 py-2 text-[11px] text-neutral-500">
+                              Sin registros añadidos a la agenda para hoy.
+                            </p>
+                          ) : (
+                            internTodayNotes.map((ev) => (
+                              <div
+                                key={ev.id}
+                                className="rounded-xl border border-[#EAE5DB] bg-white px-3 py-2 text-[11px]"
+                              >
+                                <div className="flex items-center justify-between gap-2">
+                                  <span className="font-bold text-[#121316] truncate">
+                                    {formatTime12hCR(ev.time)} · {ev.title}
+                                  </span>
+                                  <span
+                                    className={`shrink-0 rounded-full px-1.5 py-0.5 text-[9px] font-bold ${
+                                      ev.completed
+                                        ? "bg-emerald-100 text-emerald-700"
+                                        : "bg-amber-100 text-amber-800"
+                                    }`}
+                                  >
+                                    {ev.completed ? "Listo" : "En curso"}
+                                  </span>
+                                </div>
+                                {ev.description && (
+                                  <p className="mt-1 text-[11px] text-[#6C707A] line-clamp-2">
+                                    {ev.description}
+                                  </p>
+                                )}
+                              </div>
+                            ))
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+            </section>
+          ) : (
+            <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm space-y-3">
+              <div className="flex items-center justify-between border-b border-[#F1ECE2] pb-2.5">
+                <div>
+                  <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+                    RESUMEN DE HOY
+                  </span>
+                  <h3 className="text-sm font-extrabold text-[#121316]">
+                    Actividades programadas hoy
+                  </h3>
+                </div>
+                <span className="rounded-full bg-[#FFF5EF] px-2.5 py-1 text-[11px] font-bold text-[#F05A28]">
+                  {todayEvents.length}
+                </span>
+              </div>
+
+              {todayEvents.length === 0 ? (
+                <p className="text-xs text-[#6C707A] py-2">
+                  No hay actividades registradas para hoy. Agrega lo que estás trabajando arriba.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {todayEvents.slice(0, 5).map((ev) => (
+                    <div
+                      key={ev.id}
+                      className="rounded-xl border border-[#EAE5DB] bg-[#FAF7F2]/60 px-3 py-2 text-xs"
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="font-bold text-[#121316] truncate">
+                          {formatTime12hCR(ev.time)} · {ev.title}
+                        </span>
+                        <span className="text-[10px] font-semibold text-[#6C707A] shrink-0">
+                          {ev.authorRole === "pasante" ? "Pasante" : "Líder"}
+                        </span>
+                      </div>
+                      {ev.description && (
+                        <p className="mt-0.5 text-[11px] text-[#6C707A] line-clamp-1">
+                          {ev.description}
+                        </p>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              )}
+            </section>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}

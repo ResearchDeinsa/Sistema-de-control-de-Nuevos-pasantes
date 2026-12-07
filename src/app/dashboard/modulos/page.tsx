@@ -1,37 +1,82 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { ONBOARDING_MODULES } from "@/src/services/onboardingModules";
 import {
   useDashboard,
   type ModuleStatus,
 } from "@/src/components/dashboard/DashboardProvider";
-import { CertificateCard } from "@/src/components/dashboard/CertificateCard";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { ModuleCard } from "@/src/components/dashboard/ModuleCard";
+import {
+  AdminStateService,
+  type MergedOnboardingModule,
+} from "@/src/services/adminStateService";
 
 type StatusFilter = "all" | ModuleStatus;
 
 export default function ModulesPage() {
   const {
     profile,
-    progress,
+    isSuperAdminPreview,
+    isFixedIngenieros,
     completedCount,
     totalModules,
     allModulesCompleted,
     activeModule,
-    certificateId,
     getModuleStatus,
     getModuleProgressPercent,
   } = useDashboard();
 
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
+  const [isPendingDept, setIsPendingDept] = useState(false);
+  const [pasanteDept, setPasanteDept] = useState<string>("Ingeniería - R&D");
+  const [mergedModules, setMergedModules] = useState<MergedOnboardingModule[]>(
+    () => AdminStateService.getMergedOnboardingModules("Ingeniería - R&D")
+  );
+
+  useEffect(() => {
+    const syncDeptAndModules = () => {
+      const list = AdminStateService.getPasantes();
+      const currEmail =
+        (typeof window !== "undefined" &&
+          window.localStorage.getItem("deinsa_lap_current_user_email")) ||
+        profile.email;
+      const found = list.find(
+        (p) => p.email.toLowerCase() === currEmail?.toLowerCase()
+      );
+      if (
+        !isSuperAdminPreview &&
+        !isFixedIngenieros &&
+        found &&
+        (found.status === "pendiente_departamento" ||
+          found.department === "Sin asignar")
+      ) {
+        setIsPendingDept(true);
+        setPasanteDept("Sin asignar");
+        setMergedModules(
+          AdminStateService.getMergedOnboardingModules("Ingeniería - R&D")
+        );
+      } else {
+        const dept =
+          found?.department && found.department !== "Sin asignar"
+            ? found.department
+            : "Ingeniería - R&D";
+        setIsPendingDept(false);
+        setPasanteDept(dept);
+        setMergedModules(AdminStateService.getMergedOnboardingModules(dept));
+      }
+    };
+
+    syncDeptAndModules();
+    return AdminStateService.subscribeLiveState(syncDeptAndModules, 2000);
+  }, [isFixedIngenieros, isSuperAdminPreview, profile.email]);
 
   const filteredModules = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return ONBOARDING_MODULES.filter((mod) => {
+    return mergedModules.filter((mod) => {
       const st = getModuleStatus(mod.id);
       if (filter !== "all" && st !== filter) return false;
       if (!q) return true;
@@ -41,7 +86,7 @@ export default function ModulesPage() {
         mod.suggestedFormat.toLowerCase().includes(q)
       );
     });
-  }, [filter, getModuleStatus, query]);
+  }, [filter, getModuleStatus, mergedModules, query]);
 
   const filterButtons: { id: StatusFilter; label: string }[] = [
     { id: "all", label: `Todos (${totalModules})` },
@@ -70,6 +115,32 @@ export default function ModulesPage() {
           </p>
         </div>
 
+        {isPendingDept && (
+          <div className="w-full rounded-2xl border-2 border-dashed border-[#F05A28]/40 bg-[#FFF5EF] p-5 flex flex-col sm:flex-row items-center justify-between gap-4 animate-in fade-in">
+            <div className="flex items-center gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F05A28] text-white">
+                <MaterialIcon name="lock" size={20} />
+              </div>
+              <div>
+                <p className="text-xs font-black text-[#121316]">
+                  Módulos bloqueados · En espera de asignación de departamento
+                </p>
+                <p className="text-[11px] text-neutral-600 mt-0.5">
+                  Tu perfil está registrado. Tu Líder de Sector debe asignarte a tu departamento (ej. Ingeniería R&amp;D) para desbloquear el acceso a tus módulos.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2 shrink-0">
+              <Link
+                href="/dashboard/chat"
+                className="rounded-xl bg-[#F05A28] px-3.5 py-2 text-xs font-bold text-white hover:bg-[#E04D1B] transition-colors"
+              >
+                Chat con mi líder
+              </Link>
+            </div>
+          </div>
+        )}
+
         <div className="flex flex-wrap items-center gap-2.5">
           {!allModulesCompleted && (
             <Link
@@ -80,13 +151,13 @@ export default function ModulesPage() {
               <MaterialIcon name="arrow_forward" size={16} />
             </Link>
           )}
-          <a
-            href="#certificado-final"
+          <Link
+            href="/dashboard/certificado"
             className="inline-flex items-center gap-1.5 rounded-xl border border-[#EAE5DB] bg-white px-4 py-2.5 text-xs font-semibold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28]"
           >
             <MaterialIcon name="workspace_premium" size={16} className="text-[#F05A28]" />
             Ir al certificado final
-          </a>
+          </Link>
         </div>
       </header>
 
@@ -146,7 +217,11 @@ export default function ModulesPage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div
+            className={`grid grid-cols-1 md:grid-cols-2 xl:grid-cols-4 gap-4 ${
+              isPendingDept ? "pointer-events-none opacity-45 select-none" : ""
+            }`}
+          >
             {filteredModules.map((mod) => {
               const prevMod =
                 mod.order > 1 ? ONBOARDING_MODULES[mod.order - 2] : undefined;
@@ -154,8 +229,8 @@ export default function ModulesPage() {
                 <ModuleCard
                   key={mod.id}
                   module={mod}
-                  status={getModuleStatus(mod.id)}
-                  progressPercent={getModuleProgressPercent(mod)}
+                  status={isPendingDept ? "locked" : getModuleStatus(mod.id)}
+                  progressPercent={isPendingDept ? 0 : getModuleProgressPercent(mod)}
                   previousModuleName={prevMod?.shortTitle}
                 />
               );
@@ -163,6 +238,113 @@ export default function ModulesPage() {
           </div>
         )}
       </section>
+
+      {/* Documentos, pruebas y retos configurados en vivo por el Supervisor */}
+      {!isPendingDept &&
+        mergedModules.some(
+          (m) =>
+            (m.customDocuments && m.customDocuments.length > 0) ||
+            Boolean(m.whyImportant)
+        ) && (
+          <section className="no-print space-y-4">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+                  ACTUALIZADO EN VIVO · {pasanteDept}
+                </span>
+                <h2 className="text-lg font-extrabold text-[#121316]">
+                  Materiales, documentos y retos personalizados del departamento
+                </h2>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {mergedModules
+                .filter(
+                  (m) =>
+                    (m.customDocuments && m.customDocuments.length > 0) ||
+                    Boolean(m.whyImportant)
+                )
+                .map((m) => (
+                  <div
+                    key={m.id}
+                    className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-2xs space-y-3"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <span className="flex h-8 w-8 items-center justify-center rounded-xl bg-[#F05A28]/15 text-xs font-black text-[#F05A28]">
+                          {String(m.order).padStart(2, "0")}
+                        </span>
+                        <div>
+                          <h3 className="text-sm font-extrabold text-[#121316]">
+                            {m.technology}
+                          </h3>
+                          <p className="text-[11px] text-neutral-500">
+                            {pasanteDept}
+                          </p>
+                        </div>
+                      </div>
+                      <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-bold text-emerald-800">
+                        Actualizado
+                      </span>
+                    </div>
+
+                    <p className="text-xs text-neutral-700 leading-relaxed">
+                      {m.overview}
+                    </p>
+
+                    {m.whyImportant && (
+                      <div className="rounded-xl bg-[#FAF7F2] border border-[#EAE5DB] p-2.5 text-[11px] text-neutral-700">
+                        <strong className="text-[#121316]">Por qué: </strong>
+                        {m.whyImportant}
+                      </div>
+                    )}
+
+                    {m.customDocuments && m.customDocuments.length > 0 && (
+                      <div className="space-y-1.5">
+                        <p className="text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+                          Documentos requeridos ({m.customDocuments.length})
+                        </p>
+                        {m.customDocuments.map((doc) => (
+                          <div
+                            key={doc.id}
+                            className="rounded-xl border border-orange-200/70 bg-orange-50/50 p-2.5 text-[11px]"
+                          >
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="font-bold text-[#121316]">
+                                {doc.title}
+                              </span>
+                              <span className="rounded-md bg-white px-2 py-0.5 text-[10px] font-semibold text-[#F05A28] border border-orange-200">
+                                {doc.docType}
+                              </span>
+                            </div>
+                            <p className="text-neutral-600 mt-0.5">
+                              <strong>Dónde:</strong> {doc.uploadWhere}
+                            </p>
+                            <p className="text-neutral-600">
+                              <strong>Por qué:</strong> {doc.why}
+                            </p>
+                            {doc.fileName && (
+                              <p className="text-emerald-700 font-semibold mt-0.5">
+                                Archivo adjunto: {doc.fileName}
+                              </p>
+                            )}
+                          </div>
+                        ))}
+                      </div>
+                    )}
+
+                    <div className="rounded-xl bg-[#18191E] text-white p-3 text-[11px] space-y-1">
+                      <p className="font-bold text-[#F05A28]">
+                        Reto a seguir: {m.practiceTitle}
+                      </p>
+                      <p className="text-neutral-300">{m.practiceDescription}</p>
+                    </div>
+                  </div>
+                ))}
+            </div>
+          </section>
+        )}
 
       {/* Tabla resumen curricular del programa */}
       <section className="no-print rounded-3xl border border-neutral-200 bg-white overflow-hidden">
@@ -186,7 +368,7 @@ export default function ModulesPage() {
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100">
-              {ONBOARDING_MODULES.map((mod) => {
+              {mergedModules.map((mod) => {
                 const st = getModuleStatus(mod.id);
                 return (
                   <tr key={mod.id} className="bg-white hover:bg-neutral-50/50">
@@ -235,16 +417,6 @@ export default function ModulesPage() {
           </table>
         </div>
       </section>
-
-      {/* Certificado Final dentro de la sección de Módulos */}
-      <CertificateCard
-        profile={profile}
-        certificateId={certificateId}
-        completedCount={completedCount}
-        totalModules={totalModules}
-        allModulesCompleted={allModulesCompleted}
-        completedAllAt={progress.completedAllAt}
-      />
     </div>
   );
 }

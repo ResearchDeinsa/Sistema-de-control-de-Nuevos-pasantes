@@ -11,6 +11,50 @@
   font-family: var(--font-dashboard-mono), "JetBrains Mono", monospace;
 }
 
+@keyframes planet-band-spin {
+  0% {
+    background-position: 0% 50%;
+  }
+  100% {
+    background-position: 200% 50%;
+  }
+}
+
+@keyframes corona-pulse {
+  0%,
+  100% {
+    transform: scale(1);
+    opacity: 0.72;
+  }
+  50% {
+    transform: scale(1.08);
+    opacity: 1;
+  }
+}
+
+@keyframes float-panel-in {
+  0% {
+    opacity: 0;
+    transform: translateY(18px) scale(0.96);
+  }
+  100% {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.animate-planet-spin {
+  animation: planet-band-spin 14s linear infinite;
+}
+
+.animate-corona-pulse {
+  animation: corona-pulse 3.6s ease-in-out infinite;
+}
+
+.animate-float-panel-in {
+  animation: float-panel-in 0.24s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
 @media print {
   @page {
     size: landscape;
