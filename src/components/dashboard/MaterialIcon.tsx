@@ -487,6 +487,122 @@ export function MaterialIcon({
             <circle cx="15" cy="18" r="1.5" fill="currentColor" />
           </>
         );
+      case "panel_left":
+        return (
+          <>
+            <rect x="3" y="4" width="18" height="16" rx="2.5" />
+            <path d="M9 4v16" />
+          </>
+        );
+      case "view_kanban":
+        return (
+          <>
+            <rect x="3.5" y="4" width="17" height="16" rx="2.5" />
+            <path d="M8.5 8v8" />
+            <path d="M12 8v5" />
+            <path d="M15.5 8v7" />
+          </>
+        );
+      case "groups":
+        return (
+          <>
+            <circle cx="9" cy="8.5" r="3" />
+            <path d="M3.5 19a5.5 5.5 0 0 1 11 0" />
+            <circle cx="16.5" cy="9.5" r="2.2" />
+            <path d="M16.5 14.5a4 4 0 0 1 4 4.5" />
+          </>
+        );
+      case "travel_explore":
+        return (
+          <>
+            <circle cx="11" cy="11" r="7.5" />
+            <path d="M3.8 11h14.4" />
+            <path d="M11 3.5a11 11 0 0 1 0 15" />
+            <path d="M11 3.5a11 11 0 0 0 0 15" />
+            <path d="m16.5 16.5 4 4" />
+          </>
+        );
+      case "chevron_left":
+        return <path d="m15 6-6 6 6 6" />;
+      case "chevron_right":
+        return <path d="m9 6 6 6-6 6" />;
+      case "rocket_launch":
+        return (
+          <>
+            <path d="M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09Z" />
+            <path d="m12 15-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2Z" />
+            <path d="M9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0" />
+            <path d="M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5" />
+          </>
+        );
+      case "lightbulb":
+        return (
+          <>
+            <path
+              d="M15 14c.2-1 .7-1.7 1.5-2.5 1-.9 1.5-2.2 1.5-3.5A6 6 0 0 0 6 8c0 1 .2 2.2 1.5 3.5.7.7 1.3 1.5 1.5 2.5"
+              fill={filled ? "currentColor" : "none"}
+              fillOpacity={filled ? 0.18 : 0}
+            />
+            <path d="M9 18h6" />
+            <path d="M10 22h4" />
+          </>
+        );
+      case "military_tech":
+        return (
+          <>
+            <circle cx="12" cy="14" r="5" fill={filled ? "currentColor" : "none"} fillOpacity={filled ? 0.16 : 0} />
+            <path d="M8.5 9.8 6 3h12l-2.5 6.8" />
+            <path d="m10 14 1.4 1.4 2.8-2.8" />
+          </>
+        );
+      case "pause":
+        return (
+          <>
+            <rect x="6" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+            <rect x="14" y="5" width="4" height="14" rx="1" fill="currentColor" stroke="none" />
+          </>
+        );
+      case "refresh":
+        return (
+          <>
+            <path d="M3 12a9 9 0 0 1 15.3-6.4L21 8" />
+            <path d="M21 3v5h-5" />
+            <path d="M21 12a9 9 0 0 1-15.3 6.4L3 16" />
+            <path d="M3 21v-5h5" />
+          </>
+        );
+      case "calendar_month":
+        return (
+          <>
+            <rect x="3" y="4.5" width="18" height="16.5" rx="2.5" />
+            <path d="M8 2.5v3" />
+            <path d="M16 2.5v3" />
+            <path d="M3 9.5h18" />
+            <circle cx="8.5" cy="13.5" r="0.9" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="13.5" r="0.9" fill="currentColor" stroke="none" />
+            <circle cx="15.5" cy="13.5" r="0.9" fill="currentColor" stroke="none" />
+            <circle cx="8.5" cy="17" r="0.9" fill="currentColor" stroke="none" />
+            <circle cx="12" cy="17" r="0.9" fill="currentColor" stroke="none" />
+          </>
+        );
+      case "add":
+        return (
+          <>
+            <path d="M12 5v14" />
+            <path d="M5 12h14" />
+          </>
+        );
+      case "notifications":
+        return (
+          <>
+            <path
+              d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"
+              fill={filled ? "currentColor" : "none"}
+              fillOpacity={filled ? 0.16 : 0}
+            />
+            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+          </>
+        );
       default:
         return <circle cx="12" cy="12" r="6" />;
     }

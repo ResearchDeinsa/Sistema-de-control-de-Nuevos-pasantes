@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useMemo, useState, useEffect } from "react";
 import Link from "next/link";
 import { ONBOARDING_MODULES } from "@/src/services/onboardingModules";
 import { getFullName } from "@/src/services/profileService";
@@ -10,10 +10,14 @@ import { ModuleCard } from "@/src/components/dashboard/ModuleCard";
 import { ProgressRing } from "@/src/components/dashboard/ProgressRing";
 import { ModuleBadge } from "@/src/components/dashboard/ModuleBadge";
 import { MODULE_BADGES } from "@/src/services/moduleBadges";
+import { AdminStateService } from "@/src/services/adminStateService";
+import { isRndDepartment } from "@/src/services/adminTypes";
 
 export default function DashboardHomePage() {
   const {
     profile,
+    isSuperAdminPreview,
+    isFixedIngenieros,
     progress,
     completedCount,
     totalModules,
@@ -26,6 +30,68 @@ export default function DashboardHomePage() {
   } = useDashboard();
 
   const [searchQuery, setSearchQuery] = useState("");
+  const [pasanteState, setPasanteState] = useState<{
+    isPending: boolean;
+    isBlocked: boolean;
+    department: string;
+    project: string;
+    displayName: string;
+  }>({
+    isPending: true,
+    isBlocked: false,
+    department: "Sin asignar",
+    project: "Sin asignar",
+    displayName: "",
+  });
+
+  useEffect(() => {
+    const resolvePasante = () => {
+      const list = AdminStateService.getPasantes();
+      const currEmail =
+        (typeof window !== "undefined" &&
+          window.localStorage.getItem("deinsa_lap_current_user_email")) ||
+        profile.email;
+      const found = list.find(
+        (p) => p.email.toLowerCase() === currEmail?.toLowerCase()
+      );
+      if (found) {
+        setPasanteState({
+          isPending:
+            found.status === "pendiente_departamento" ||
+            found.department === "Sin asignar",
+          isBlocked: found.status === "bloqueado",
+          department: found.department,
+          project: found.project,
+          displayName: found.name,
+        });
+      } else {
+        setPasanteState({
+          isPending: true,
+          isBlocked: false,
+          department: "Sin asignar",
+          project: "Sin asignar",
+          displayName: profile.firstName || "",
+        });
+      }
+    };
+
+    resolvePasante();
+    const currEmail =
+      (typeof window !== "undefined" &&
+        window.localStorage.getItem("deinsa_lap_current_user_email")) ||
+      profile.email;
+    if (currEmail) {
+      AdminStateService.pingPasantePresence(currEmail);
+    }
+
+    const unsubscribe = AdminStateService.subscribeLiveState(resolvePasante, 1500);
+    return unsubscribe;
+  }, [profile.email, profile.firstName]);
+
+  const isPendingDept =
+    !isSuperAdminPreview && !isFixedIngenieros && pasanteState.isPending;
+  const isBlocked =
+    !isSuperAdminPreview && !isFixedIngenieros && pasanteState.isBlocked;
 
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
@@ -47,10 +113,12 @@ export default function DashboardHomePage() {
       <header className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
         <div>
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-[#F05A28]">
-            ETAPA 1 DE 3 · SEMANA DE INDUCCIÓN · MÓDULO {Math.min(completedCount + 1, totalModules)} DE {totalModules}
+            {isPendingDept
+              ? "REGISTRO NUEVO · EN ESPERA DE APROBACIÓN DE SUPERVISOR"
+              : `${pasanteState.department.toUpperCase()} · MÓDULO ${Math.min(completedCount + 1, totalModules)} DE ${totalModules}`}
           </p>
           <h1 className="mt-1 text-3xl sm:text-4xl font-extrabold tracking-tight text-[#121316]">
-            Hola, {profile.firstName || "Pasante"}.
+            Hola, {pasanteState.displayName || profile.firstName || "Pasante"}.
           </h1>
         </div>
 
@@ -81,6 +149,44 @@ export default function DashboardHomePage() {
           </Link>
         </div>
       </header>
+
+      {/* Alerta de Módulos Bloqueados si está bloqueado por el supervisor */}
+      {isBlocked && (
+        <div className="rounded-3xl border-2 border-red-200 bg-red-50 p-6 text-center space-y-2 animate-in fade-in">
+          <div className="flex h-12 w-12 mx-auto items-center justify-center rounded-2xl bg-red-600 text-white">
+            <MaterialIcon name="lock" size={24} />
+          </div>
+          <h2 className="text-xl font-black text-red-900">
+            Acceso pausado por el supervisor
+          </h2>
+          <p className="text-xs text-red-700 max-w-lg mx-auto">
+            Tu acceso a los módulos fue restringido temporalmente. Comunícate por el chat directo con tu supervisor para habilitarlo.
+          </p>
+        </div>
+      )}
+
+      {/* Alerta de Módulos Bloqueados si está pendiente de asignación */}
+      {isPendingDept && !isBlocked && (
+        <div className="rounded-3xl border-2 border-dashed border-[#F05A28]/40 bg-[#FFF5EF] p-6 text-center space-y-3 animate-in fade-in">
+          <div className="flex h-12 w-12 mx-auto items-center justify-center rounded-2xl bg-[#F05A28] text-white shadow-md shadow-[#F05A28]/25">
+            <MaterialIcon name="lock" size={24} />
+          </div>
+          <h2 className="text-xl font-black text-[#121316]">
+            Módulos bloqueados · En espera de asignación de departamento
+          </h2>
+          <p className="text-xs text-neutral-600 max-w-lg mx-auto leading-relaxed">
+            Tu cuenta está registrada en la plataforma. Tu Líder de Sector debe asignarte a tu departamento (ej. Ingeniería R&amp;D, Operaciones) para desbloquear tus 8 módulos de capacitación y comenzar tu misión.
+          </p>
+          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-2">
+            <Link
+              href="/dashboard/chat"
+              className="rounded-xl bg-[#F05A28] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B] transition-colors"
+            >
+              Hablar con mi líder de sector
+            </Link>
+          </div>
+        </div>
+      )}
 
       {/* Sección Bento superior: Tarjeta Hero Oscura Delphos + Progreso total + Tarjeta Racha Naranja */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
@@ -139,7 +245,7 @@ export default function DashboardHomePage() {
             <Link
               href={
                 allModulesCompleted
-                  ? "/dashboard/modulos#certificado-final"
+                  ? "/dashboard/certificado"
                   : `/dashboard/modulos/${activeModule.slug}`
               }
               className="inline-flex items-center gap-2 rounded-2xl bg-[#F05A28] px-5 py-3 text-sm font-bold text-white shadow-md shadow-[#F05A28]/25 transition-all hover:bg-[#E04D1B] hover:shadow-lg"
@@ -157,15 +263,16 @@ export default function DashboardHomePage() {
               Ver programa completo
             </Link>
 
-            {allModulesCompleted && (
-              <Link
-                href="/dashboard/proyectos"
-                className="inline-flex items-center gap-1.5 rounded-2xl border border-blue-500/30 bg-blue-500/20 px-4 py-3 text-sm font-semibold text-blue-200 transition-colors hover:bg-blue-500/30"
-              >
-                <MaterialIcon name="view_kanban" size={18} />
-                Tablero Trello (Proyectos)
-              </Link>
-            )}
+            {allModulesCompleted &&
+              (isSuperAdminPreview || isRndDepartment(pasanteState.department)) && (
+                <Link
+                  href="/dashboard/proyectos"
+                  className="inline-flex items-center gap-1.5 rounded-2xl border border-blue-500/30 bg-blue-500/20 px-4 py-3 text-sm font-semibold text-blue-200 transition-colors hover:bg-blue-500/30"
+                >
+                  <MaterialIcon name="view_kanban" size={18} />
+                  TableroLab (Proyectos)
+                </Link>
+              )}
           </div>
         </div>
 
@@ -340,16 +447,24 @@ export default function DashboardHomePage() {
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+          <div
+            className={`grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 ${
+              isPendingDept || isBlocked ? "pointer-events-none opacity-45 select-none" : ""
+            }`}
+          >
             {filteredModules.map((mod) => {
               const prevMod =
                 mod.order > 1 ? ONBOARDING_MODULES[mod.order - 2] : undefined;
+              const effectiveStatus =
+                isPendingDept || isBlocked ? "locked" : getModuleStatus(mod.id);
               return (
                 <ModuleCard
                   key={mod.id}
                   module={mod}
-                  status={getModuleStatus(mod.id)}
-                  progressPercent={getModuleProgressPercent(mod)}
+                  status={effectiveStatus}
+                  progressPercent={
+                    isPendingDept || isBlocked ? 0 : getModuleProgressPercent(mod)
+                  }
                   previousModuleName={prevMod?.shortTitle}
                 />
               );
@@ -480,7 +595,7 @@ export default function DashboardHomePage() {
           </div>
 
           <Link
-            href="/dashboard/modulos#certificado-final"
+            href="/dashboard/certificado"
             className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-2xl border border-[#121316] bg-white px-4 py-2.5 text-xs font-bold text-[#121316] transition-colors hover:bg-[#121316] hover:text-white"
           >
             {allModulesCompleted ? "Descargar certificado" : "Ver estado del certificado"}

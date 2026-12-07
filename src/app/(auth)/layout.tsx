@@ -1,8 +1,7 @@
 import React from "react";
-import Image from "next/image";
-import Link from "next/link";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { InteractiveAuthBackground } from "@/src/components/auth/InteractiveAuthBackground";
+import { AuthLogoButton } from "@/src/components/auth/AuthLogoButton";
 
 export default function AuthLayout({
   children,
@@ -31,24 +30,9 @@ export default function AuthLayout({
 
       {/* Panel Izquierdo: Presentación Institucional R&D de Alta Fidelidad */}
       <div className="relative z-10 hidden lg:flex lg:w-1/2 xl:w-7/12 flex-col justify-between p-12 xl:p-16 border-r border-white/10 backdrop-blur-[2px]">
-        {/* Encabezado Superior con Logotipo Oficial */}
+        {/* Encabezado Superior con Logotipo Oficial Interactivo */}
         <div className="flex items-center justify-between">
-          <Link href="/" className="flex flex-col gap-1.5 group">
-            <Image
-              src="/deinsa logo.svg"
-              alt="Deinsa Global Intelligence"
-              width={165}
-              height={62}
-              className="h-10 w-auto object-contain object-left invert transition-transform group-hover:scale-105"
-              priority
-            />
-            <div className="flex items-center gap-2">
-              <span className="flex h-1.5 w-1.5 rounded-full bg-orange-500 animate-ping" />
-              <span className="text-[10px] font-bold uppercase tracking-[0.24em] text-orange-400">
-                Leadership Acceleration Program · R&amp;D
-              </span>
-            </div>
-          </Link>
+          <AuthLogoButton />
 
           <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/[0.06] px-3.5 py-1.5 text-xs font-semibold text-neutral-200 backdrop-blur-md shadow-inner">
             <MaterialIcon name="verified_user" size={14} className="text-orange-400" />
@@ -107,7 +91,7 @@ export default function AuthLayout({
               </div>
               <div className="min-w-0">
                 <h2 className="text-sm font-bold text-white group-hover:text-emerald-300 transition-colors">
-                  Tablero de Proyectos en Creación (Trello)
+                  TableroLab · Proyectos en Creación (R&amp;D)
                 </h2>
                 <p className="text-xs text-neutral-400 mt-0.5 leading-relaxed">
                   Seguimiento activo en tiempo real: Mariano en el proyecto CRM, el equipo de pasantes y Kevin en la Plataforma de Aprendizaje.

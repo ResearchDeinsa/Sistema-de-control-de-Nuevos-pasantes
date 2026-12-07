@@ -1,0 +1,155 @@
+@keyframes portalFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(18px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes portalCardEnter {
+  from {
+    opacity: 0;
+    transform: translateY(24px) scale(0.975);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+@keyframes portalSlideFade {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes portalOrbitSlow {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes portalOrbitReverse {
+  from {
+    transform: rotate(360deg);
+  }
+  to {
+    transform: rotate(0deg);
+  }
+}
+
+@keyframes portalFloatSlow {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(-14px) rotate(6deg);
+  }
+}
+
+@keyframes portalFloatAlt {
+  0%,
+  100% {
+    transform: translateY(0px) rotate(0deg);
+  }
+  50% {
+    transform: translateY(12px) rotate(-8deg);
+  }
+}
+
+@keyframes portalPulseGlow {
+  0%,
+  100% {
+    opacity: 0.55;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.9;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes portalShake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.portal-fade-up {
+  opacity: 0;
+  animation: portalFadeUp 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.portal-card-enter {
+  opacity: 0;
+  animation: portalCardEnter 0.72s cubic-bezier(0.22, 1, 0.36, 1) 0.08s forwards;
+}
+
+.portal-slide-fade {
+  animation: portalSlideFade 0.28s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.portal-orbit-slow {
+  animation: portalOrbitSlow 34s linear infinite;
+}
+
+.portal-orbit-reverse {
+  animation: portalOrbitReverse 48s linear infinite;
+}
+
+.portal-float-slow {
+  animation: portalFloatSlow 7.5s ease-in-out infinite;
+}
+
+.portal-float-alt {
+  animation: portalFloatAlt 9s ease-in-out infinite;
+}
+
+.portal-pulse-glow {
+  animation: portalPulseGlow 5.5s ease-in-out infinite;
+}
+
+.portal-shake {
+  animation: portalShake 0.38s cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .portal-fade-up,
+  .portal-card-enter,
+  .portal-slide-fade,
+  .portal-orbit-slow,
+  .portal-orbit-reverse,
+  .portal-float-slow,
+  .portal-float-alt,
+  .portal-pulse-glow,
+  .portal-shake {
+    animation: none !important;
+    opacity: 1 !important;
+    transform: none !important;
+  }
+}

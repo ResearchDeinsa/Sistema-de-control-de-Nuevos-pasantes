@@ -437,7 +437,7 @@ export function TrelloBoardView() {
                 <MaterialIcon name="view_kanban" size={20} filled />
               </span>
               <span className="text-xs font-bold uppercase tracking-wider text-[#F05A28]">
-                Tablero Oficial de Proyectos R&amp;D
+                TableroLab · Proyectos R&amp;D
               </span>
             </div>
             <h1 className="mt-2 text-2xl sm:text-3xl font-extrabold tracking-tight text-[#121316]">

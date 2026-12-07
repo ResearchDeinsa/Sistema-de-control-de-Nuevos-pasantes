@@ -1,0 +1,1139 @@
+"use client";
+
+import type { LiveStateAction } from "@/src/lib/state/liveStateStore";
+import {
+  ONBOARDING_MODULES,
+  type OnboardingModule,
+} from "./onboardingModules";
+import {
+  AbsenceReport,
+  AgendaEvent,
+  AttendanceConfig,
+  AttendanceDailyCode,
+  AttendanceRecord,
+  AttendanceShift,
+  ChatMessage,
+  EditableModule,
+  INITIAL_ABSENCES,
+  INITIAL_AGENDA,
+  INITIAL_ATTENDANCE_CODES,
+  INITIAL_ATTENDANCE_CONFIG,
+  INITIAL_ATTENDANCE_RECORDS,
+  INITIAL_CHAT_MESSAGES,
+  INITIAL_DEPARTMENTS,
+  INITIAL_FEEDBACKS,
+  INITIAL_LEADERS,
+  INITIAL_MODULES,
+  INITIAL_PASANTES,
+  INITIAL_SUGGESTIONS,
+  INITIAL_SUPER_ADMINS,
+  INITIAL_TASKS,
+  LeaderUser,
+  LiveAppState,
+  ModuleDocument,
+  ModuleOverrideData,
+  PasanteTask,
+  PasanteUser,
+  RankingEntry,
+  SectorArea,
+  SuggestionMailboxItem,
+  SuperAdminUser,
+  SupervisorFeedback,
+} from "./adminTypes";
+
+export * from "./adminTypes";
+
+export interface MergedOnboardingModule extends OnboardingModule {
+  department?: string;
+  whyImportant?: string;
+  videoUrl?: string;
+  videoTitle?: string;
+  customDocuments?: ModuleDocument[];
+}
+
+const STORAGE_KEYS = {
+  DEPARTMENTS: "deinsa_lap_departments_v2",
+  PASANTES: "deinsa_lap_pasantes_list_v2",
+  LEADERS: "deinsa_lap_leaders_list_v2",
+  SUPER_ADMINS: "deinsa_lap_super_admins_v2",
+  MODULES: "deinsa_lap_editable_modules_v2",
+  MODULE_OVERRIDES: "deinsa_lap_module_overrides_v2",
+  CHAT: "deinsa_lap_chat_messages_v2",
+  TASKS: "deinsa_lap_tasks_v2",
+  FEEDBACKS: "deinsa_lap_feedbacks_v2",
+  AGENDA: "deinsa_lap_agenda_v2",
+  ATTENDANCE_CONFIG: "deinsa_lap_attendance_config_v2",
+  ATTENDANCE_CODES: "deinsa_lap_attendance_codes_v2",
+  ATTENDANCE_RECORDS: "deinsa_lap_attendance_records_v2",
+  ABSENCES: "deinsa_lap_absences_v2",
+  SUGGESTIONS: "deinsa_lap_suggestions_v2",
+  CURRENT_USER_EMAIL: "deinsa_lap_current_user_email",
+};
+
+let broadcastChannel: BroadcastChannel | null = null;
+function getChannel(): BroadcastChannel | null {
+  if (typeof window === "undefined" || typeof BroadcastChannel === "undefined") {
+    return null;
+  }
+  if (!broadcastChannel) {
+    broadcastChannel = new BroadcastChannel("deinsa_live_sync");
+  }
+  return broadcastChannel;
+}
+
+function safeGet<T>(key: string, fallback: T): T {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function emitStateEvent() {
+  if (typeof window === "undefined") return;
+  window.dispatchEvent(new Event("deinsa_state_change"));
+  try {
+    getChannel()?.postMessage({ type: "sync", at: Date.now() });
+  } catch {
+    // ignore
+  }
+}
+
+function safeSet<T>(key: string, value: T, emit = true): void {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    if (emit) emitStateEvent();
+  } catch {
+    // ignore
+  }
+}
+
+function hydrateLocalFromServer(state: LiveAppState) {
+  if (typeof window === "undefined") return;
+  safeSet(STORAGE_KEYS.DEPARTMENTS, state.departments, false);
+  safeSet(STORAGE_KEYS.PASANTES, state.pasantes, false);
+  safeSet(STORAGE_KEYS.LEADERS, state.leaders, false);
+  safeSet(STORAGE_KEYS.SUPER_ADMINS, state.superAdmins, false);
+  safeSet(STORAGE_KEYS.MODULES, state.modules, false);
+  safeSet(STORAGE_KEYS.MODULE_OVERRIDES, state.moduleOverrides || {}, false);
+  safeSet(STORAGE_KEYS.CHAT, state.chatMessages, false);
+  safeSet(STORAGE_KEYS.TASKS, state.tasks, false);
+  safeSet(STORAGE_KEYS.FEEDBACKS, state.feedbacks, false);
+  safeSet(STORAGE_KEYS.AGENDA, state.agenda, false);
+  if (state.attendanceConfig) {
+    safeSet(STORAGE_KEYS.ATTENDANCE_CONFIG, state.attendanceConfig, false);
+  }
+  if (state.attendanceCodes) {
+    safeSet(STORAGE_KEYS.ATTENDANCE_CODES, state.attendanceCodes, false);
+  }
+  if (state.attendanceRecords) {
+    safeSet(STORAGE_KEYS.ATTENDANCE_RECORDS, state.attendanceRecords, false);
+  }
+  if (state.absences) {
+    safeSet(STORAGE_KEYS.ABSENCES, state.absences, false);
+  }
+  if (state.suggestions) {
+    safeSet(STORAGE_KEYS.SUGGESTIONS, state.suggestions, false);
+  }
+  window.dispatchEvent(new Event("deinsa_state_change"));
+}
+
+async function postLiveAction(action: LiveStateAction): Promise<void> {
+  if (typeof window === "undefined") return;
+  try {
+    const res = await fetch("/api/live-state", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(action),
+    });
+    if (res.ok) {
+      const updated = (await res.json()) as LiveAppState;
+      hydrateLocalFromServer(updated);
+      try {
+        getChannel()?.postMessage({ type: "sync", at: Date.now() });
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // Keep local state if network unavailable
+  }
+}
+
+const lastPresencePingAt: Record<string, number> = {};
+
+export const AdminStateService = {
+  async syncFromServer(): Promise<LiveAppState | null> {
+    if (typeof window === "undefined") return null;
+    try {
+      const res = await fetch("/api/live-state", { cache: "no-store" });
+      if (!res.ok) return null;
+      const state = (await res.json()) as LiveAppState;
+      hydrateLocalFromServer(state);
+      return state;
+    } catch {
+      return null;
+    }
+  },
+
+  subscribeLiveState(onUpdate: () => void, intervalMs = 1800): () => void {
+    if (typeof window === "undefined") return () => {};
+
+    let active = true;
+    const handleLocal = () => {
+      if (active) onUpdate();
+    };
+    const handleStorage = (e: StorageEvent) => {
+      if (e.key && e.key.startsWith("deinsa_lap_") && active) {
+        onUpdate();
+      }
+    };
+
+    window.addEventListener("deinsa_state_change", handleLocal);
+    window.addEventListener("storage", handleStorage);
+
+    const ch = getChannel();
+    const handleBroadcast = () => {
+      if (active) onUpdate();
+    };
+    ch?.addEventListener("message", handleBroadcast);
+
+    void this.syncFromServer().then(() => {
+      if (active) onUpdate();
+    });
+
+    const timer = window.setInterval(() => {
+      void this.syncFromServer();
+    }, intervalMs);
+
+    return () => {
+      active = false;
+      window.removeEventListener("deinsa_state_change", handleLocal);
+      window.removeEventListener("storage", handleStorage);
+      ch?.removeEventListener("message", handleBroadcast);
+      window.clearInterval(timer);
+    };
+  },
+
+  // Departamentos (asignados/gestionados por Super Admin)
+  getDepartments(): string[] {
+    return safeGet<string[]>(STORAGE_KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
+  },
+
+  createDepartment(name: string): string[] {
+    const clean = name.trim();
+    const list = this.getDepartments();
+    if (clean && !list.includes(clean)) {
+      const updated = [...list, clean];
+      safeSet(STORAGE_KEYS.DEPARTMENTS, updated);
+      void postLiveAction({ type: "create_department", name: clean });
+      return updated;
+    }
+    return list;
+  },
+
+  deleteDepartment(name: string): void {
+    const updatedDepts = this.getDepartments().filter((d) => d !== name);
+    safeSet(STORAGE_KEYS.DEPARTMENTS, updatedDepts);
+
+    const pasantes = this.getPasantes().map((p) =>
+      p.department === name
+        ? {
+            ...p,
+            department: "Sin asignar",
+            status: "pendiente_departamento" as const,
+            currentModuleTitle: "Bloqueado hasta asignación",
+          }
+        : p
+    );
+    safeSet(STORAGE_KEYS.PASANTES, pasantes);
+    void postLiveAction({ type: "delete_department", name });
+  },
+
+  // Pasantes
+  getPasantes(): PasanteUser[] {
+    return safeGet<PasanteUser[]>(STORAGE_KEYS.PASANTES, INITIAL_PASANTES);
+  },
+
+  setPasantes(list: PasanteUser[]) {
+    safeSet(STORAGE_KEYS.PASANTES, list);
+  },
+
+  getCurrentPasante(fallbackEmail?: string): PasanteUser | null {
+    if (typeof window === "undefined") return null;
+    const storedEmail = window.localStorage.getItem(STORAGE_KEYS.CURRENT_USER_EMAIL);
+    const candidateEmail =
+      storedEmail && storedEmail !== "pasante@deinsaglobal.com"
+        ? storedEmail
+        : fallbackEmail && fallbackEmail !== "pasante@deinsaglobal.com"
+        ? fallbackEmail
+        : storedEmail || fallbackEmail;
+
+    if (!candidateEmail) return null;
+    const list = this.getPasantes();
+    return (
+      list.find((p) => p.email.toLowerCase() === candidateEmail.toLowerCase()) ||
+      null
+    );
+  },
+
+  acceptPasanteToDepartment(
+    pasanteId: string,
+    department: SectorArea | string,
+    project = "Plataforma Onboarding"
+  ): PasanteUser | null {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx === -1) return null;
+
+    const existingRejected = pasantes[idx].rejectedDepartments || [];
+    pasantes[idx] = {
+      ...pasantes[idx],
+      department,
+      project,
+      status: "activo",
+      rejectedDepartments: existingRejected.filter((d) => d !== department),
+      currentModuleTitle: pasantes[idx].currentModuleTitle.includes("Bloqueado")
+        ? "GitHub"
+        : pasantes[idx].currentModuleTitle,
+      moduleRoute: pasantes[idx].moduleRoute.map((m, i) =>
+        m.status === "Bloqueado"
+          ? { ...m, status: i === 0 ? "En curso" : "Pendiente" }
+          : m
+      ),
+    };
+
+    this.setPasantes(pasantes);
+    void postLiveAction({
+      type: "accept_pasante_to_dept",
+      pasanteId,
+      department,
+      project,
+    });
+    return pasantes[idx];
+  },
+
+  rejectPasanteFromDepartment(pasanteId: string, department: string): void {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx === -1) return;
+
+    const rejected = new Set(pasantes[idx].rejectedDepartments || []);
+    rejected.add(department);
+    const wasInDept = pasantes[idx].department === department;
+
+    pasantes[idx] = {
+      ...pasantes[idx],
+      rejectedDepartments: Array.from(rejected),
+      ...(wasInDept
+        ? {
+            department: "Sin asignar",
+            project: "Sin asignar",
+            status: "pendiente_departamento",
+            currentModuleTitle: "Bloqueado hasta asignación",
+            moduleRoute: pasantes[idx].moduleRoute.map((m) => ({
+              ...m,
+              status: "Bloqueado",
+            })),
+          }
+        : {}),
+    };
+
+    this.setPasantes(pasantes);
+    void postLiveAction({
+      type: "reject_pasante_from_dept",
+      pasanteId,
+      department,
+    });
+  },
+
+  assignPasanteDepartment(
+    pasanteId: string,
+    department: SectorArea | string,
+    project: string
+  ): PasanteUser | null {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx === -1) return null;
+
+    const isUnassigned = department === "Sin asignar";
+    const existingRejected = pasantes[idx].rejectedDepartments || [];
+
+    pasantes[idx] = {
+      ...pasantes[idx],
+      department,
+      project: isUnassigned ? "Sin asignar" : project,
+      status: isUnassigned ? "pendiente_departamento" : "activo",
+      rejectedDepartments: isUnassigned
+        ? existingRejected
+        : existingRejected.filter((d) => d !== department),
+      currentModuleTitle: isUnassigned
+        ? "Bloqueado hasta asignación"
+        : pasantes[idx].currentModuleTitle.includes("Bloqueado")
+        ? "GitHub"
+        : pasantes[idx].currentModuleTitle,
+      moduleRoute: pasantes[idx].moduleRoute.map((m, i) =>
+        isUnassigned
+          ? { ...m, status: "Bloqueado" }
+          : m.status === "Bloqueado"
+          ? { ...m, status: i === 0 ? "En curso" : "Pendiente" }
+          : m
+      ),
+    };
+
+    this.setPasantes(pasantes);
+    void postLiveAction({
+      type: "assign_pasante",
+      pasanteId,
+      department,
+      project,
+    });
+    return pasantes[idx];
+  },
+
+  updatePasante(pasanteId: string, patch: Partial<PasanteUser>): PasanteUser | null {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx === -1) return null;
+    pasantes[idx] = { ...pasantes[idx], ...patch };
+    this.setPasantes(pasantes);
+    void postLiveAction({ type: "update_pasante", pasanteId, patch });
+    return pasantes[idx];
+  },
+
+  deletePasante(pasanteId: string): void {
+    const filtered = this.getPasantes().filter((p) => p.id !== pasanteId);
+    this.setPasantes(filtered);
+    void postLiveAction({ type: "delete_pasante", pasanteId });
+  },
+
+  toggleBlockPasante(pasanteId: string): boolean {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx === -1) return false;
+
+    pasantes[idx].status =
+      pasantes[idx].status === "bloqueado" ? "activo" : "bloqueado";
+    this.setPasantes(pasantes);
+    void postLiveAction({ type: "toggle_block_pasante", pasanteId });
+    return pasantes[idx].status === "bloqueado";
+  },
+
+  approvePasante(pasanteId: string): void {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx === -1) return;
+
+    if (
+      pasantes[idx].status === "pendiente_departamento" ||
+      pasantes[idx].status === "bloqueado"
+    ) {
+      pasantes[idx].status = "activo";
+    }
+    this.setPasantes(pasantes);
+    void postLiveAction({
+      type: "update_pasante",
+      pasanteId,
+      patch: { status: "activo" },
+    });
+  },
+
+  registerNewPasante(name: string, email: string): PasanteUser {
+    const cleanEmail = email.trim().toLowerCase();
+    const pasantes = this.getPasantes();
+    const exists = pasantes.find(
+      (p) => p.email.toLowerCase() === cleanEmail
+    );
+    if (exists) {
+      exists.lastConnection = "En línea";
+      exists.connectedToday = true;
+      exists.lastSeenAt = Date.now();
+      this.setPasantes(pasantes);
+      void postLiveAction({ type: "register_pasante", name, email: cleanEmail });
+      return exists;
+    }
+
+    const newPasante: PasanteUser = {
+      id: `pas-${Date.now()}`,
+      name: name.trim() || cleanEmail.split("@")[0] || "Nuevo Pasante",
+      email: cleanEmail,
+      role: "pasante",
+      status: "pendiente_departamento",
+      department: "Sin asignar",
+      project: "Sin asignar",
+      rejectedDepartments: [],
+      modulesCompleted: 0,
+      totalModules: 8,
+      streakDays: 1,
+      badgesCount: 0,
+      points: 50,
+      lastActivity: "Recién registrado",
+      lastConnection: "En línea",
+      connectedToday: true,
+      lastSeenAt: Date.now(),
+      avatarColor: "bg-[#F05A28] text-white",
+      currentModuleTitle: "Bloqueado hasta asignación",
+      overallPercent: 0,
+      moduleRoute: [
+        { id: "1", title: "GitHub", status: "Bloqueado" },
+        { id: "2", title: "React / Next.js", status: "Bloqueado" },
+        { id: "3", title: "Node.js / Express", status: "Bloqueado" },
+        { id: "4", title: "Supabase / Firebase", status: "Bloqueado" },
+        { id: "5", title: "Notion", status: "Bloqueado" },
+        { id: "6", title: "Make", status: "Bloqueado" },
+        { id: "7", title: "n8n", status: "Bloqueado" },
+        { id: "8", title: "IA (Gemini Studio)", status: "Bloqueado" },
+      ],
+    };
+
+    pasantes.unshift(newPasante);
+    this.setPasantes(pasantes);
+    void postLiveAction({ type: "register_pasante", name, email: cleanEmail });
+    return newPasante;
+  },
+
+  pingPasantePresence(email: string): void {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
+
+    const now = Date.now();
+    if (now - (lastPresencePingAt[cleanEmail] || 0) < 10000) return;
+    lastPresencePingAt[cleanEmail] = now;
+
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex(
+      (p) => p.email.toLowerCase() === cleanEmail
+    );
+    if (idx !== -1) {
+      pasantes[idx].lastConnection = "En línea";
+      pasantes[idx].connectedToday = true;
+      pasantes[idx].lastSeenAt = now;
+      safeSet(STORAGE_KEYS.PASANTES, pasantes, false);
+    }
+    void postLiveAction({ type: "ping_presence", email: cleanEmail });
+  },
+
+  syncPasanteProgress(payload: {
+    email: string;
+    modulesCompleted: number;
+    overallPercent: number;
+    badgesCount: number;
+    points: number;
+    currentModuleTitle: string;
+    moduleRoute: PasanteUser["moduleRoute"];
+  }): void {
+    const cleanEmail = payload.email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
+
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex(
+      (p) => p.email.toLowerCase() === cleanEmail
+    );
+    if (idx !== -1) {
+      pasantes[idx] = {
+        ...pasantes[idx],
+        modulesCompleted: payload.modulesCompleted,
+        overallPercent: payload.overallPercent,
+        badgesCount: payload.badgesCount,
+        points: payload.points,
+        currentModuleTitle: payload.currentModuleTitle,
+        moduleRoute: payload.moduleRoute,
+        lastActivity: "Avance actualizado",
+        lastConnection: "En línea",
+        connectedToday: true,
+        lastSeenAt: Date.now(),
+      };
+      this.setPasantes(pasantes);
+    }
+
+    void postLiveAction({
+      type: "sync_pasante_progress",
+      ...payload,
+      email: cleanEmail,
+    });
+  },
+
+  // Leaders / Supervisores (Departamento asignado por Super Admin)
+  getLeaders(): LeaderUser[] {
+    return safeGet<LeaderUser[]>(STORAGE_KEYS.LEADERS, INITIAL_LEADERS);
+  },
+
+  setLeaders(list: LeaderUser[]) {
+    safeSet(STORAGE_KEYS.LEADERS, list);
+  },
+
+  getLeaderDepartment(leaderEmail = "supervisor@gmail.com"): string {
+    const list = this.getLeaders();
+    const found =
+      list.find((l) => l.email.toLowerCase() === leaderEmail.toLowerCase()) ||
+      list[0];
+    if (found?.sector && found.sector !== "Sin asignar") {
+      return found.sector;
+    }
+    return leaderEmail.trim().toLowerCase() === "supervisor@gmail.com"
+      ? "Todos los departamentos"
+      : "Ingeniería - R&D";
+  },
+
+  assignLeaderDepartment(leaderId: string, sector: string): void {
+    const list = this.getLeaders().map((l) =>
+      l.id === leaderId ? { ...l, sector } : l
+    );
+    this.setLeaders(list);
+    void postLiveAction({
+      type: "assign_leader_department",
+      leaderId,
+      sector,
+    });
+  },
+
+  addLeader(leader: Omit<LeaderUser, "id">): LeaderUser {
+    const leaders = this.getLeaders();
+    const newL: LeaderUser = {
+      ...leader,
+      id: `lead-${Date.now()}`,
+    };
+    leaders.unshift(newL);
+    this.setLeaders(leaders);
+    void postLiveAction({ type: "add_leader", leader });
+    return newL;
+  },
+
+  toggleLeaderStatus(leaderId: string): void {
+    const leaders = this.getLeaders();
+    const idx = leaders.findIndex((l) => l.id === leaderId);
+    if (idx !== -1) {
+      leaders[idx].status =
+        leaders[idx].status === "activo" ? "bloqueado" : "activo";
+      this.setLeaders(leaders);
+      void postLiveAction({ type: "toggle_leader_status", leaderId });
+    }
+  },
+
+  approveLeader(
+    leaderId: string,
+    sector?: string,
+    permissions?: LeaderUser["permissions"]
+  ): void {
+    const leaders = this.getLeaders();
+    const idx = leaders.findIndex((l) => l.id === leaderId);
+    if (idx !== -1) {
+      leaders[idx] = {
+        ...leaders[idx],
+        status: "activo",
+        sector: sector || leaders[idx].sector,
+        permissions: permissions ?? {
+          viewModuleProgress: true,
+          viewConnections: true,
+          viewDeliveries: true,
+          viewRanking: true,
+          editModules: true,
+          gradeInterns: true,
+        },
+        lastAccess: "Autorizado por Super Admin",
+      };
+      this.setLeaders(leaders);
+    }
+    void postLiveAction({
+      type: "approve_leader",
+      leaderId,
+      sector,
+      permissions,
+    });
+  },
+
+  deleteLeader(leaderId: string): void {
+    const next = this.getLeaders().filter((l) => l.id !== leaderId);
+    this.setLeaders(next);
+    void postLiveAction({ type: "delete_leader", leaderId });
+  },
+
+  convertPasanteToLeader(pasanteId: string, sector?: string): void {
+    const pasante = this.getPasantes().find((p) => p.id === pasanteId);
+    if (!pasante) return;
+    const nextSector =
+      sector ||
+      (pasante.department && pasante.department !== "Sin asignar"
+        ? pasante.department
+        : "Sin asignar");
+
+    this.setPasantes(this.getPasantes().filter((p) => p.id !== pasanteId));
+    const leaders = this.getLeaders();
+    const existing = leaders.find(
+      (l) => l.email.toLowerCase() === pasante.email.toLowerCase()
+    );
+    if (!existing) {
+      leaders.unshift({
+        id: `lead-${Date.now()}`,
+        name: pasante.name,
+        email: pasante.email,
+        role: "lider",
+        sector: nextSector,
+        status: "activo",
+        assignedPasanteIds: [],
+        permissions: {
+          viewModuleProgress: true,
+          viewConnections: true,
+          viewDeliveries: true,
+          viewRanking: true,
+          editModules: true,
+          gradeInterns: true,
+        },
+        accessExpiry: "30 jun 2027",
+        twoFactorActive: false,
+        lastAccess: "Promovido por Super Admin",
+      });
+      this.setLeaders(leaders);
+    }
+    void postLiveAction({
+      type: "convert_pasante_to_leader",
+      pasanteId,
+      sector: nextSector,
+    });
+  },
+
+  convertLeaderToPasante(leaderId: string): void {
+    const leader = this.getLeaders().find((l) => l.id === leaderId);
+    if (!leader) return;
+
+    this.setLeaders(this.getLeaders().filter((l) => l.id !== leaderId));
+    const hasSector = leader.sector && leader.sector !== "Sin asignar";
+    const pasantes = this.getPasantes();
+    if (
+      !pasantes.some((p) => p.email.toLowerCase() === leader.email.toLowerCase())
+    ) {
+      pasantes.unshift({
+        id: `pas-${Date.now()}`,
+        name: leader.name,
+        email: leader.email,
+        role: "pasante",
+        status: hasSector ? "activo" : "pendiente_departamento",
+        department: hasSector ? leader.sector : "Sin asignar",
+        project: hasSector ? "Plataforma Onboarding" : "Sin asignar",
+        rejectedDepartments: [],
+        modulesCompleted: 0,
+        totalModules: 8,
+        streakDays: 1,
+        badgesCount: 0,
+        points: 50,
+        lastActivity: "Reasignado a Pasante por Super Admin",
+        lastConnection: "En línea",
+        connectedToday: true,
+        lastSeenAt: Date.now(),
+        avatarColor: "bg-[#F05A28] text-white",
+        currentModuleTitle: hasSector ? "GitHub" : "Bloqueado hasta asignación",
+        overallPercent: 0,
+        moduleRoute: [
+          { id: "m1", title: "GitHub", status: hasSector ? "En curso" : "Bloqueado" },
+          { id: "m2", title: "React / Next.js", status: hasSector ? "Pendiente" : "Bloqueado" },
+          { id: "m3", title: "Node.js / Express", status: hasSector ? "Pendiente" : "Bloqueado" },
+          { id: "m4", title: "Supabase / Firebase", status: hasSector ? "Pendiente" : "Bloqueado" },
+          { id: "m5", title: "Notion", status: hasSector ? "Pendiente" : "Bloqueado" },
+          { id: "m6", title: "Make", status: hasSector ? "Pendiente" : "Bloqueado" },
+          { id: "m7", title: "n8n", status: hasSector ? "Pendiente" : "Bloqueado" },
+          { id: "m8", title: "IA (Gemini)", status: hasSector ? "Pendiente" : "Bloqueado" },
+        ],
+      });
+      this.setPasantes(pasantes);
+    }
+    void postLiveAction({ type: "convert_leader_to_pasante", leaderId });
+  },
+
+  updatePasanteDetails(pasanteId: string, patch: Partial<PasanteUser>): void {
+    const next = this.getPasantes().map((p) =>
+      p.id === pasanteId ? { ...p, ...patch } : p
+    );
+    this.setPasantes(next);
+    void postLiveAction({ type: "update_pasante", pasanteId, patch });
+  },
+
+  // Módulos reales (8 módulos base + modificaciones en vivo del Supervisor)
+  getModuleOverrides(): Record<string, ModuleOverrideData> {
+    return safeGet<Record<string, ModuleOverrideData>>(
+      STORAGE_KEYS.MODULE_OVERRIDES,
+      {}
+    );
+  },
+
+  getMergedOnboardingModules(department?: string): MergedOnboardingModule[] {
+    const overrides = this.getModuleOverrides();
+    return ONBOARDING_MODULES.map((base) => {
+      const ov = overrides[base.id];
+      if (!ov) return base;
+      // Si el override es específico de otro departamento, aplicar solo si coincide o es global
+      if (
+        department &&
+        ov.department &&
+        ov.department !== "Todos" &&
+        ov.department !== department
+      ) {
+        return base;
+      }
+      return {
+        ...base,
+        technology: ov.technology ?? base.technology,
+        shortTitle: ov.shortTitle ?? base.shortTitle,
+        whatInternLearns: ov.whatInternLearns ?? base.whatInternLearns,
+        overview: ov.overview ?? base.overview,
+        practiceTitle: ov.practiceTitle ?? base.practiceTitle,
+        practiceDescription: ov.practiceDescription ?? base.practiceDescription,
+        practiceChecklist: ov.practiceChecklist ?? base.practiceChecklist,
+        lessons: ov.lessons ?? base.lessons,
+        quiz: ov.quiz !== undefined ? ov.quiz : base.quiz,
+        department: ov.department,
+        whyImportant: ov.whyImportant,
+        videoUrl: ov.videoUrl,
+        videoTitle: ov.videoTitle,
+        customDocuments: ov.customDocuments,
+      };
+    });
+  },
+
+  saveModuleOverride(override: ModuleOverrideData): void {
+    const map = this.getModuleOverrides();
+    map[override.moduleId] = override;
+    safeSet(STORAGE_KEYS.MODULE_OVERRIDES, map);
+    void postLiveAction({ type: "upsert_module_override", override });
+  },
+
+  getModules(): EditableModule[] {
+    return safeGet<EditableModule[]>(STORAGE_KEYS.MODULES, INITIAL_MODULES);
+  },
+
+  setModules(list: EditableModule[]) {
+    safeSet(STORAGE_KEYS.MODULES, list);
+  },
+
+  updateModule(mod: EditableModule): void {
+    const list = this.getModules();
+    const idx = list.findIndex((m) => m.id === mod.id);
+    if (idx !== -1) {
+      list[idx] = mod;
+    } else {
+      list.push(mod);
+    }
+    this.setModules(list);
+    void postLiveAction({ type: "upsert_module", module: mod });
+  },
+
+  // Chat
+  getChatMessages(): ChatMessage[] {
+    return safeGet<ChatMessage[]>(STORAGE_KEYS.CHAT, INITIAL_CHAT_MESSAGES);
+  },
+
+  sendChatMessage(
+    msg: Omit<ChatMessage, "id" | "timestamp" | "read">
+  ): ChatMessage {
+    const messages = this.getChatMessages();
+    const newMsg: ChatMessage = {
+      ...msg,
+      id: `msg-${Date.now()}`,
+      timestamp: new Date().toLocaleTimeString("es-CO", {
+        hour: "2-digit",
+        minute: "2-digit",
+      }),
+      read: false,
+    };
+    messages.push(newMsg);
+    safeSet(STORAGE_KEYS.CHAT, messages);
+    void postLiveAction({ type: "send_chat", message: msg });
+    return newMsg;
+  },
+
+  // Tasks (CRUD Tasklist)
+  getTasks(): PasanteTask[] {
+    return safeGet<PasanteTask[]>(STORAGE_KEYS.TASKS, INITIAL_TASKS);
+  },
+
+  setTasks(list: PasanteTask[]): void {
+    safeSet(STORAGE_KEYS.TASKS, list);
+  },
+
+  createTask(data: Omit<PasanteTask, "id">): PasanteTask {
+    const list = this.getTasks();
+    const created: PasanteTask = {
+      ...data,
+      id: `tsk-${Date.now()}`,
+    };
+    const next = [created, ...list];
+    this.setTasks(next);
+    void postLiveAction({ type: "upsert_task", task: created });
+    return created;
+  },
+
+  updateTask(task: PasanteTask): void {
+    const list = this.getTasks();
+    const idx = list.findIndex((t) => t.id === task.id);
+    if (idx !== -1) {
+      list[idx] = task;
+    } else {
+      list.unshift(task);
+    }
+    this.setTasks(list);
+    void postLiveAction({ type: "upsert_task", task });
+  },
+
+  deleteTask(taskId: string): void {
+    const filtered = this.getTasks().filter((t) => t.id !== taskId);
+    this.setTasks(filtered);
+    void postLiveAction({ type: "delete_task", taskId });
+  },
+
+  submitTaskReview(taskId: string, link: string, note: string): void {
+    const tasks = this.getTasks();
+    const idx = tasks.findIndex((t) => t.id === taskId);
+    if (idx !== -1) {
+      tasks[idx].submissionLink = link;
+      tasks[idx].noteForSupervisor = note;
+      tasks[idx].status = "entregado";
+      safeSet(STORAGE_KEYS.TASKS, tasks);
+      void postLiveAction({ type: "submit_task", taskId, link, note });
+    }
+  },
+
+  // Feedbacks
+  getFeedbacks(): SupervisorFeedback[] {
+    return safeGet<SupervisorFeedback[]>(
+      STORAGE_KEYS.FEEDBACKS,
+      INITIAL_FEEDBACKS
+    );
+  },
+
+  addFeedbackReply(feedbackId: string, text: string, isIntern = true): void {
+    const list = this.getFeedbacks();
+    const idx = list.findIndex((f) => f.id === feedbackId);
+    if (idx !== -1) {
+      list[idx].messages.push({
+        author: isIntern ? "Tú" : "Supervisor R&D",
+        role: isIntern ? "pasante" : "supervisor",
+        text,
+        time: "Ahora",
+        isIntern,
+      });
+      safeSet(STORAGE_KEYS.FEEDBACKS, list);
+      void postLiveAction({
+        type: "add_feedback_reply",
+        feedbackId,
+        text,
+        isIntern,
+      });
+    }
+  },
+
+  // Agenda en tiempo real
+  getAgenda(): AgendaEvent[] {
+    return safeGet<AgendaEvent[]>(STORAGE_KEYS.AGENDA, INITIAL_AGENDA);
+  },
+
+  addAgendaEvent(
+    input: Omit<AgendaEvent, "id" | "createdAt">
+  ): AgendaEvent {
+    const agenda = this.getAgenda();
+    const newEvent: AgendaEvent = {
+      ...input,
+      id: `ag-${Date.now()}`,
+      createdAt: Date.now(),
+    };
+    const next = [...agenda, newEvent];
+    safeSet(STORAGE_KEYS.AGENDA, next);
+    void postLiveAction({ type: "upsert_agenda_event", event: newEvent });
+    return newEvent;
+  },
+
+  toggleAgendaEvent(eventId: string): void {
+    const agenda = this.getAgenda();
+    const next = agenda.map((ev) =>
+      ev.id === eventId ? { ...ev, completed: !ev.completed } : ev
+    );
+    safeSet(STORAGE_KEYS.AGENDA, next);
+    void postLiveAction({ type: "toggle_agenda_event", eventId });
+  },
+
+  deleteAgendaEvent(eventId: string): void {
+    const agenda = this.getAgenda();
+    const next = agenda.filter((ev) => ev.id !== eventId);
+    safeSet(STORAGE_KEYS.AGENDA, next);
+    void postLiveAction({ type: "delete_agenda_event", eventId });
+  },
+
+  bookMentorship(
+    dayLabel: string,
+    time: string,
+    topic: string,
+    department = "Ingeniería - R&D",
+    authorName = "Pasante",
+    authorEmail = ""
+  ): AgendaEvent {
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(
+      2,
+      "0"
+    )}-${String(today.getDate()).padStart(2, "0")}`;
+    return this.addAgendaEvent({
+      date,
+      dayLabel,
+      time,
+      title: topic.trim() ? `Mentoría: ${topic.trim()}` : "Mentoría técnica",
+      type: "mentoria",
+      department,
+      authorName,
+      authorEmail,
+      authorRole: "pasante",
+    });
+  },
+
+  // Ranking
+  getRanking(): RankingEntry[] {
+    const pasantes = this.getPasantes();
+    const sorted = [...pasantes].sort((a, b) => b.points - a.points);
+    return sorted.map((p, index) => ({
+      rank: index + 1,
+      name: p.name,
+      email: p.email,
+      modulesText: `${p.modulesCompleted}/${p.totalModules}`,
+      streakText: `${p.streakDays} días`,
+      points: p.points,
+      avatar: p.name.charAt(0).toUpperCase(),
+    }));
+  },
+
+  // Super Admins
+  getSuperAdmins(): SuperAdminUser[] {
+    return safeGet<SuperAdminUser[]>(
+      STORAGE_KEYS.SUPER_ADMINS,
+      INITIAL_SUPER_ADMINS
+    );
+  },
+
+  // Capital Humano: Asistencia, Códigos, Ausencias y Buzón
+  getAttendanceConfig(): AttendanceConfig {
+    return safeGet<AttendanceConfig>(
+      STORAGE_KEYS.ATTENDANCE_CONFIG,
+      INITIAL_ATTENDANCE_CONFIG
+    );
+  },
+
+  updateAttendanceConfig(config: AttendanceConfig): void {
+    safeSet(STORAGE_KEYS.ATTENDANCE_CONFIG, config);
+    void postLiveAction({ type: "update_attendance_config", config });
+  },
+
+  getAttendanceCodes(): AttendanceDailyCode[] {
+    return safeGet<AttendanceDailyCode[]>(
+      STORAGE_KEYS.ATTENDANCE_CODES,
+      INITIAL_ATTENDANCE_CODES
+    );
+  },
+
+  regenerateAttendanceCode(
+    date: string,
+    shift: AttendanceShift,
+    generatedBy: string
+  ): void {
+    void postLiveAction({
+      type: "regenerate_attendance_code",
+      date,
+      shift,
+      generatedBy,
+    });
+  },
+
+  getAttendanceRecords(): AttendanceRecord[] {
+    return safeGet<AttendanceRecord[]>(
+      STORAGE_KEYS.ATTENDANCE_RECORDS,
+      INITIAL_ATTENDANCE_RECORDS
+    );
+  },
+
+  recordAttendance(
+    input: Omit<AttendanceRecord, "id" | "createdAt">
+  ): AttendanceRecord {
+    const records = this.getAttendanceRecords();
+    const record: AttendanceRecord = {
+      ...input,
+      id: `att-${Date.now()}`,
+      createdAt: Date.now(),
+    };
+    const next = [
+      record,
+      ...records.filter(
+        (r) =>
+          !(
+            r.date === record.date &&
+            r.shift === record.shift &&
+            r.userEmail.toLowerCase() === record.userEmail.toLowerCase()
+          )
+      ),
+    ];
+    safeSet(STORAGE_KEYS.ATTENDANCE_RECORDS, next);
+    void postLiveAction({ type: "record_attendance", record });
+    return record;
+  },
+
+  getAbsences(): AbsenceReport[] {
+    return safeGet<AbsenceReport[]>(STORAGE_KEYS.ABSENCES, INITIAL_ABSENCES);
+  },
+
+  submitAbsence(
+    input: Omit<AbsenceReport, "id" | "status" | "createdAt">
+  ): AbsenceReport {
+    const list = this.getAbsences();
+    const absence: AbsenceReport = {
+      ...input,
+      id: `abs-${Date.now()}`,
+      status: "pendiente",
+      createdAt: Date.now(),
+    };
+    safeSet(STORAGE_KEYS.ABSENCES, [absence, ...list]);
+    void postLiveAction({ type: "submit_absence", absence });
+    return absence;
+  },
+
+  updateAbsenceStatus(absenceId: string, status: AbsenceReport["status"]): void {
+    const list = this.getAbsences().map((a) =>
+      a.id === absenceId ? { ...a, status } : a
+    );
+    safeSet(STORAGE_KEYS.ABSENCES, list);
+    void postLiveAction({ type: "update_absence_status", absenceId, status });
+  },
+
+  getSuggestions(): SuggestionMailboxItem[] {
+    return safeGet<SuggestionMailboxItem[]>(
+      STORAGE_KEYS.SUGGESTIONS,
+      INITIAL_SUGGESTIONS
+    );
+  },
+
+  submitSuggestion(
+    input: Omit<SuggestionMailboxItem, "id" | "status" | "createdAt">
+  ): SuggestionMailboxItem {
+    const list = this.getSuggestions();
+    const item: SuggestionMailboxItem = {
+      ...input,
+      id: `sug-${Date.now()}`,
+      status: "nuevo",
+      createdAt: Date.now(),
+    };
+    safeSet(STORAGE_KEYS.SUGGESTIONS, [item, ...list]);
+    void postLiveAction({ type: "submit_suggestion", item });
+    return item;
+  },
+
+  updateSuggestionStatus(
+    suggestionId: string,
+    status: SuggestionMailboxItem["status"]
+  ): void {
+    const list = this.getSuggestions().map((s) =>
+      s.id === suggestionId ? { ...s, status } : s
+    );
+    safeSet(STORAGE_KEYS.SUGGESTIONS, list);
+    void postLiveAction({
+      type: "update_suggestion_status",
+      suggestionId,
+      status,
+    });
+  },
+};

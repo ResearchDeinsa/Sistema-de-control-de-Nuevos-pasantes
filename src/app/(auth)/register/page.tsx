@@ -6,7 +6,9 @@ import { FormEvent, useState } from "react";
 import { useRouter } from "next/navigation";
 import { registerWithFirebase, loginWithGoogle } from "@/src/lib/firebase/authService";
 import { signup as supabaseSignup } from "@/src/actions/auth";
+import { signOutAdminSession } from "@/src/actions/adminAuth";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
+import { AdminStateService } from "@/src/services/adminStateService";
 
 export default function RegisterPage() {
   const router = useRouter();
@@ -28,26 +30,64 @@ export default function RegisterPage() {
     const password = String(formData.get("password"));
 
     try {
-      // 1. Registro con Firebase Auth
+      // 1. Registro real con Firebase Auth
       const fbRes = await registerWithFirebase(name, email, password);
 
       if (fbRes.success) {
-        setMessage("Registro completado con éxito. Redirigiendo al centro de mando...");
+        await signOutAdminSession();
+        // Registrar en el estado central y servidor en vivo como pendiente_departamento
+        AdminStateService.registerNewPasante(name, email);
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "deinsa_lap_current_user_email",
+            email.toLowerCase()
+          );
+        }
+        await fetch("/api/live-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "register_pasante",
+            name,
+            email: email.toLowerCase(),
+          }),
+        }).catch(() => {});
+
+        setMessage(
+          "¡Registro completado! Tu perfil quedó en espera hasta que tu supervisor te asigne un departamento."
+        );
         setTimeout(() => {
           router.push("/dashboard");
           router.refresh();
-        }, 1200);
+        }, 800);
         return;
       }
 
-      // 2. Fallback a Supabase
+      // 2. Fallback a Supabase si está configurado
       const sbRes = await supabaseSignup({ name, email, password });
       if (sbRes.suscess) {
+        await signOutAdminSession();
+        AdminStateService.registerNewPasante(name, email);
+        if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "deinsa_lap_current_user_email",
+            email.toLowerCase()
+          );
+        }
+        await fetch("/api/live-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            type: "register_pasante",
+            name,
+            email: email.toLowerCase(),
+          }),
+        }).catch(() => {});
         setMessage(sbRes.message);
         return;
       }
 
-      setError(fbRes.message || sbRes.message || "Error al registrar la cuenta.");
+      setError(fbRes.message || sbRes.message || "No fue posible registrar la cuenta.");
     } catch (err) {
       setError(err instanceof Error ? err.message : "Algo salió mal");
     } finally {
@@ -61,6 +101,7 @@ export default function RegisterPage() {
     try {
       const result = await loginWithGoogle();
       if (result.success) {
+        await signOutAdminSession();
         router.push("/dashboard");
         router.refresh();
         return;

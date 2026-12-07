@@ -3,7 +3,7 @@ import type { Metadata } from "next";
 import { TrelloBoardView } from "@/src/components/dashboard/TrelloBoardView";
 
 export const metadata: Metadata = {
-  title: "Tablero Trello de Proyectos | Deinsa Global R&D",
+  title: "TableroLab · Proyectos R&D | Deinsa Global",
   description: "Seguimiento de proyectos en creación: CRM, Plataforma de Aprendizaje y asignaciones de pasantes.",
 };
 
