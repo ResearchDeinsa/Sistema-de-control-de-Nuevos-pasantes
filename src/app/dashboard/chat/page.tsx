@@ -43,7 +43,12 @@ export default function PasanteChatPage() {
       const { bestEmail, bestName } = resolveIdentity();
       const curr = AdminStateService.getCurrentPasante(bestEmail);
 
-      if (!curr && bestEmail && !ensuredRef.current) {
+      if (
+        !curr &&
+        bestEmail &&
+        bestEmail !== "pasante@deinsaglobal.com" &&
+        !ensuredRef.current
+      ) {
         ensuredRef.current = true;
         AdminStateService.registerNewPasante(bestName, bestEmail);
       }

@@ -6,6 +6,7 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useState,
   useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
@@ -166,6 +167,8 @@ export type IngenierosViewMode = "completed" | "incomplete";
 interface DashboardContextValue {
   profile: UserProfile;
   authenticated: boolean;
+  sessionResolved: boolean;
+  isAuthorizedSession: boolean;
   isSuperAdminPreview: boolean;
   isFixedIngenieros: boolean;
   ingenierosViewMode: IngenierosViewMode;
@@ -230,8 +233,23 @@ export function DashboardProvider({
       isFixedIngenierosEmail(initialProfile.email) ||
       activeUserId === "usr_admin_ingenieros2026");
 
+  const [firebaseAuthChecked, setFirebaseAuthChecked] = useState(false);
+  const [firebasePasanteSignedIn, setFirebasePasanteSignedIn] = useState(false);
+
   const ingenierosViewMode: IngenierosViewMode =
     rawViewMode === "incomplete" ? "incomplete" : "completed";
+
+  const isAuthorizedSession =
+    authenticated ||
+    isSuperAdminPreview ||
+    isFixedIngenieros ||
+    firebasePasanteSignedIn;
+
+  const sessionResolved =
+    authenticated ||
+    isSuperAdminPreview ||
+    isFixedIngenieros ||
+    firebaseAuthChecked;
 
   const progressKey = getStorageKey(
     activeUserId,
@@ -294,16 +312,22 @@ export function DashboardProvider({
           cleanEmail === "supervisor@gmail.com" ||
           cleanEmail === "superadmin@gmail.com"
         ) {
+          setFirebasePasanteSignedIn(false);
+          setFirebaseAuthChecked(true);
           return;
         }
         if (isSuperAdminPreview) {
+          setFirebaseAuthChecked(true);
           void signOutAdminSession().then(() => {
             router.refresh();
           });
           return;
         }
+        setFirebasePasanteSignedIn(true);
+        setFirebaseAuthChecked(true);
         window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
         window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+        emitStorageChange();
 
         const existingProfileKey = getStorageKey(fbUser.uid, "profile_v1");
         if (!readRawStorage(existingProfileKey)) {
@@ -334,10 +358,34 @@ export function DashboardProvider({
             );
           }
         });
+      } else {
+        setFirebasePasanteSignedIn(false);
+        setFirebaseAuthChecked(true);
+        if (
+          typeof window !== "undefined" &&
+          !authenticated &&
+          !isSuperAdminPreview &&
+          !isFixedIngenieros
+        ) {
+          const currEmail = window.localStorage
+            .getItem("deinsa_lap_current_user_email")
+            ?.toLowerCase();
+          if (!currEmail || currEmail === "pasante@deinsaglobal.com") {
+            window.localStorage.removeItem("deinsa_lap_current_user_id");
+            window.localStorage.removeItem("deinsa_lap_current_user_email");
+            emitStorageChange();
+          }
+        }
       }
     });
     return () => unsub();
-  }, [initialProfile, isSuperAdminPreview, router]);
+  }, [
+    authenticated,
+    initialProfile,
+    isFixedIngenieros,
+    isSuperAdminPreview,
+    router,
+  ]);
 
   const persistProgress = useCallback(
     (next: OnboardingProgressState) => {
@@ -589,6 +637,8 @@ export function DashboardProvider({
     () => ({
       profile,
       authenticated,
+      sessionResolved,
+      isAuthorizedSession,
       isSuperAdminPreview,
       isFixedIngenieros,
       ingenierosViewMode,
@@ -621,6 +671,7 @@ export function DashboardProvider({
       getModuleProgressPercent,
       getModuleStatus,
       ingenierosViewMode,
+      isAuthorizedSession,
       isFixedIngenieros,
       isSuperAdminPreview,
       markQuizPassed,
@@ -628,6 +679,7 @@ export function DashboardProvider({
       profile,
       progress,
       resetIngenierosIncompleteProgress,
+      sessionResolved,
       setIngenierosViewMode,
       toggleLessonComplete,
       toggleVideoWatched,
