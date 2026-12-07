@@ -33,6 +33,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const router = useRouter();
   const {
     profile,
+    sessionResolved,
+    isAuthorizedSession,
     isSuperAdminPreview,
     isFixedIngenieros,
     ingenierosViewMode,
@@ -54,6 +56,18 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const [stateLoaded, setStateLoaded] = useState(false);
 
   useEffect(() => {
+    if (sessionResolved && !isAuthorizedSession) {
+      const target =
+        pathname && pathname.startsWith("/dashboard")
+          ? `/login?next=${encodeURIComponent(pathname)}`
+          : "/login";
+      router.replace(target);
+    }
+  }, [isAuthorizedSession, pathname, router, sessionResolved]);
+
+  useEffect(() => {
+    if (!sessionResolved || !isAuthorizedSession) return;
+
     const sync = () => {
       const list = AdminStateService.getPasantes();
       const currEmail =
@@ -81,12 +95,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
       (typeof window !== "undefined" &&
         window.localStorage.getItem("deinsa_lap_current_user_email")) ||
       profile.email;
-    if (currEmail) {
+    if (currEmail && currEmail !== "pasante@deinsaglobal.com") {
       AdminStateService.pingPasantePresence(currEmail);
     }
 
     return AdminStateService.subscribeLiveState(sync, 1500);
-  }, [profile.email]);
+  }, [isAuthorizedSession, profile.email, sessionResolved]);
 
   const bypassDepartmentLock = isSuperAdminPreview || isFixedIngenieros;
   const isBlocked =
@@ -544,6 +558,36 @@ export function DashboardShell({ children }: DashboardShellProps) {
       </div>
     </div>
   );
+
+  if (!sessionResolved || !isAuthorizedSession) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-[#131418] px-4 text-white">
+        <div className="w-full max-w-md rounded-3xl border border-white/10 bg-[#1C1E24] p-8 text-center shadow-2xl space-y-4">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[#F05A28]/20 text-[#F05A28]">
+            <MaterialIcon name="lock" size={24} />
+          </div>
+          <h1 className="text-lg font-extrabold tracking-tight">
+            {!sessionResolved
+              ? "Verificando autorización..."
+              : "Inicia sesión para continuar"}
+          </h1>
+          <p className="text-xs leading-relaxed text-neutral-400">
+            {!sessionResolved
+              ? "Validando tu sesión institucional en Deinsa Global..."
+              : "No tienes una sesión activa. Inicia sesión con tu correo y contraseña para entrar a Asistencia, Ausencias y demás secciones."}
+          </p>
+          {sessionResolved && (
+            <Link
+              href={`/login?next=${encodeURIComponent(pathname || "/dashboard")}`}
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white hover:bg-[#E04D1B] transition-colors"
+            >
+              Ir a iniciar sesión
+            </Link>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div
