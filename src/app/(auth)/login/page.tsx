@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { loginWithFirebase, loginWithGoogle } from "@/src/lib/firebase/authService";
 import { login as supabaseLogin } from "@/src/actions/auth";
@@ -17,6 +17,29 @@ export default function LoginPage() {
   const [emailInput, setEmailInput] = useState("");
   const [passwordInput, setPasswordInput] = useState("");
   const [showPassword, setShowPassword] = useState(false);
+  const [nextPath, setNextPath] = useState<string>("/dashboard");
+  const [redirectNotice, setRedirectNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      if (typeof window === "undefined") return;
+      const params = new URLSearchParams(window.location.search);
+      const rawNext = params.get("next") || "";
+      if (rawNext.startsWith("/dashboard")) {
+        setNextPath(rawNext);
+        if (rawNext.includes("asistencia") || rawNext.includes("ausencias")) {
+          setRedirectNotice(
+            "Para registrar tu asistencia o marcar una ausencia, primero inicia sesión con tu correo y contraseña; luego entra a Asistencia o Ausencias y buzón."
+          );
+        } else {
+          setRedirectNotice(
+            "Inicia sesión con tu correo y contraseña institucional para ingresar a la plataforma."
+          );
+        }
+      }
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -30,7 +53,7 @@ export default function LoginPage() {
       const fbResult = await loginWithFirebase(email, password);
       if (fbResult.success) {
         await signOutAdminSession();
-        router.push("/dashboard");
+        router.push(nextPath);
         router.refresh();
         return;
       }
@@ -53,7 +76,7 @@ export default function LoginPage() {
             email: email.toLowerCase(),
           }),
         }).catch(() => {});
-        router.push("/dashboard");
+        router.push(nextPath);
         router.refresh();
         return;
       }
@@ -77,7 +100,7 @@ export default function LoginPage() {
       const result = await loginWithGoogle();
       if (result.success) {
         await signOutAdminSession();
-        router.push("/dashboard");
+        router.push(nextPath);
         router.refresh();
         return;
       }
@@ -131,6 +154,17 @@ export default function LoginPage() {
           Ingresa tus credenciales institucionales para acceder a tus módulos de capacitación y proyectos activos.
         </p>
       </div>
+
+      {redirectNotice && (
+        <div className="mt-4 flex items-start gap-2.5 rounded-2xl border border-[#F05A28]/30 bg-[#FFF5EF] p-3.5 text-xs font-semibold text-[#7C361D]">
+          <MaterialIcon
+            name="verified_user"
+            size={16}
+            className="text-[#F05A28] shrink-0 mt-0.5"
+          />
+          <span>{redirectNotice}</span>
+        </div>
+      )}
 
       {/* Botón oficial de Google Institucional */}
       <div className="mt-6">

@@ -213,24 +213,28 @@ export function CapitalHumanoPanel({
       });
   }, [allCollaborators, liveFilter, todayShiftRecords]);
 
-  const platformAttendanceLink =
+  const platformLoginLink =
     typeof window !== "undefined"
-      ? `${window.location.origin}/dashboard/asistencia`
-      : "https://plataforma.deinsaglobal.com/dashboard/asistencia";
+      ? `${window.location.origin}/login`
+      : "https://sistema-de-control-de-nuevos-pasant.vercel.app/login";
 
   const whatsappMessage = useMemo(() => {
     return `Buenas tardes, estimados Project Managers:
 Comparto los datos de acceso para nuestra sesión de hoy:
-🔗 Enlace de ingreso: ${STATIC_ZOOM_URL}
+🔗 Enlace de ingreso (Zoom): ${STATIC_ZOOM_URL}
 🔑 Código de asistencia: ${activeCode}
-💻 Enlace de plataforma: ${platformAttendanceLink}
+💻 Enlace de plataforma (iniciar sesión): ${platformLoginLink}
 Horarios por país:
 - 1:00 p. m. 🇨🇷 CR | 🇬🇹 GT | 🇸🇻 SV | 🇲🇽 MX
 - 2:00 p. m. 🇵🇦 PA | 🇨🇴 CO | 🇵🇪 PE
 - 3:00 p. m. 🇻🇪 VE
 - 4:00 p. m. 🇦🇷 AR | 🇨🇱 CL | 🇺🇾 UY
-Les agradecemos conectarse con unos minutos de anticipación para iniciar puntualmente. En caso de presentar algún inconveniente y no poder asistir, por favor entrar a la plataforma con su correo y en la sección de ausencias implementar su ausencia.`;
-  }, [activeCode, platformAttendanceLink]);
+Les agradecemos conectarse con unos minutos de anticipación para iniciar puntualmente.
+📌 Instrucciones:
+1. Entra al enlace de la plataforma e inicia sesión con tu correo y contraseña.
+2. Ve a la sección de "Asistencia" e ingresa el código del día.
+3. En caso de presentar algún inconveniente y no poder asistir, inicia sesión en la plataforma, ve a la sección de "Ausencias y buzón" y marca tu ausencia indicando el motivo.`;
+  }, [activeCode, platformLoginLink]);
 
   async function copyText(flag: string, text: string) {
     try {
