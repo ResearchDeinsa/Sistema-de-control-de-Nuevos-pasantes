@@ -169,14 +169,14 @@ git branch -d feature/nombre-descriptivo`,
           "Prueba antes de subir: corre los tests localmente.",
           "Comunicate: si dos personas van a tocar el mismo archivo, avisen.",
           "Borra las ramas ya integradas, para que el repositorio no se llene de ramas muertas.",
-          "No commitees directo a main.",
+          "NO commitees directo a main.",
           ],
         codeTitle: "Flujo diario esencial en terminal",
         codeLanguage: "bash",
         codeSnippet: `#El ciclo de trabajo en equipo - Cada persona parte de main actualizado, trabaja en su rama y mantiene su rama al día mientras otros integran cambios.
 git checkout main
 git pull                              #Traigo los últimos cambios de main remoto a mi main local
-git checkout -b feature/mi-tarea      #Creo una nueva rama a partir de mi main local
+git checkout -b feature/mi-tarea      #Creo una nueva rama a partir de mi main local actualizado
 git push -u origin feature/mi-tarea   #Luego de programar y commitear, subo los cambios al repositorio
 
 #Mantener tu rama actualizada - Si otros integraron cambios en main mientras trabajabas, conviene traerlos seguido para detectar conflictos temprano, cuando son chicos.
