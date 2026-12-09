@@ -70,6 +70,56 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
     lessons: [
       {
         id: "gh-l1",
+        title: "¿Qué es GitHub?",
+        duration: "5 min",
+        summary:
+          "Imagina que es como un repositorio gigante donde puedes almacenar, compartir y colaborar en proyectos de programación. GitHub utiliza un sistema de control de versiones llamado Git. Git te permite crear \"versiones\" de tu código, llamadas \"commits\". Cada commit es como una instantánea de tu proyecto en un momento dado. Al subir cambios en tu código al repositorio, creas un nuevo commit y una nueva instantánea del código.",
+        keyPoints: [
+          "Permite la COLABORACIÓN facilitando el trabajo en equipo al permitir a varias personas trabajar en un proyecto al mismo tiempo.",
+          "Actúa como RESPALDO. Si no dispones de tu computadora, igualmente puedes acceder a tu código desde cualquier lado.",
+          "TIP: también funciona como portfolio público. Los reclutadores pueden ver tus proyectos.",
+        ]
+      },
+      {
+        id: "gh-l2",
+        title: "Términos importantes de Github",
+        duration: "5 min",
+        summary:
+          "A continuación, vamos a repasar terminología relevante dentro de GitHub",
+        keyPoints: [
+          "Repositorio (Repository): lugar donde se almacena un proyecto, que puede incluir código, archivos relacionados, documentación y más. Existen repositorios públicos (visibles para todos) y privados (acceso restringido).",
+          "Commits: Cada vez que realizas un cambio en tu código y lo subes al repositorio (haces \"commit\"). Permite generar como un historial de versiones del proyecto.",
+          "Branches (Ramas): Permiten trabajar en diferentes versiones del proyecto al mismo tiempo. Por ejemplo, puedes tener una rama principal (main) y otra para desarrollar una nueva característica.",
+          "Pull Requests: Una herramienta para proponer cambios de una rama a otra, normalmente para revisión antes de fusionarlos (merge). Un buen PR explica qué se hizo, por qué se hizo y cómo probarlo.",
+          "Issues: son tickets que permiten para documentar tareas, errores o mejoras dentro de un proyecto, además de rastrear su estado.",
+          "README (o README.md): es uno de los elementos más importantes en un proyecto, sirve como la introducción y guía principal para quienes interactúan con él. Su función principal es proporcionar información esencial sobre el proyecto de manera clara y accesible."
+        ]
+      },
+      {
+        id: "gh-l3",
+        title: "Comandos importantes de Git",
+        duration: "10 min",
+        summary:
+          "Los comandos de Git son las instrucciones que uno escribe en la terminal para decirle a Git qué hacer con tu proyecto. Todos empiezan con la palabra git, seguida de la acción que uno quiere realizar. A continuación, vamos a repasar comandos relevantes dentro de Git",
+        keyPoints: [
+          "git status: muestra qué archivos cambiaron y cuáles están listos para commitear.",
+          "git diff: muestra las diferencias línea por línea de los cambios realizados.",
+          "git log: muestra el historial de commits.",
+          "git add . : prepara todos los cambios de la carpeta actual.",
+          "git commit -m \"mensaje\": crea el commit con los cambios preparados.",
+          "git branch: lista las ramas locales.",
+          "git branch <nombre>: crea una rama nueva.",
+          "git checkout <rama>: cambia de rama.",
+          "git checkout -b <rama>: crea una rama y se cambia a ella.",
+          "git merge <rama>: integra la rama indicada en la rama actual.",
+          "git push: sube tus commits al remoto.",
+          "git push -u origin <rama>: sube una rama por primera vez y la deja vinculada.",
+          "git fetch: descarga los cambios del remoto sin aplicarlos.",
+          "git pull: descarga los cambios del remoto y los integra (fetch + merge).",
+        ]
+      },
+      {
+        id: "gh-l4",
         title: "Fundamentos de control de versiones con Git",
         duration: "12 min",
         summary:
@@ -89,7 +139,7 @@ git commit -m "feat: agregar componente inicial de modulo"
 git push -u origin feat/mi-modulo`,
       },
       {
-        id: "gh-l2",
+        id: "gh-l5",
         title: "Flujo de ramas (Branching) y sincronización segura",
         duration: "15 min",
         summary:
@@ -108,7 +158,7 @@ git merge origin/dev
 npm run build`,
       },
       {
-        id: "gh-l3",
+        id: "gh-l6",
         title: "Pull Requests y revisión de código profesional",
         duration: "18 min",
         summary:
