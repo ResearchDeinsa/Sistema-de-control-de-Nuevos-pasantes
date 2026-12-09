@@ -120,6 +120,71 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
       },
       {
         id: "gh-l4",
+        title: "Flujo diario con Git y GitHub",
+        duration: "12 min",
+        summary:
+          "Cuando trabajas en un proyecto, no escribes código directamente sobre la versión \"oficial\" (main). Lo que se hace es trabajar en una rama aparte, guardar tu progreso con commits, subirlo a GitHub y pedir que lo revisen con un pull request. Recién cuando se aprueba, tu trabajo se integra a main.",
+        keyPoints: [
+          "Así el código principal siempre se mantiene estable, y cada cambio queda registrado, revisado y es reversible.",
+          "El ciclo tiene cinco momentos: sincronizar → ramificar → trabajar y guardar → subir → integrar.",
+          "Agrupa cambios relacionados en commits pequeños con prefijos claros (feat, fix, docs)."
+        ],
+        codeTitle: "Flujo diario esencial en terminal",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Sincronizar - Asegura que arrancas con la última versión del proyecto, para evitar conflictos más adelante.
+git checkout main
+git pull
+
+#2. Crear una rama - Abre una línea de trabajo paralela, aislada de main. Ahí puedes romper y probar sin afectar a nadie.
+git checkout -b feature/nombre-descriptivo
+
+#3. Trabajar y guardar cambios - Mientras programas, revisas qué cambió, eliges qué archivos van al próximo commit y creas el commit (una "foto" del proyecto con un mensaje explicativo).
+git status                      # ver qué archivos cambiaron
+git diff                        # ver los cambios línea por línea
+git add .                       # preparar los cambios para el commit
+git commit -m "Describe qué cambiaste"
+
+#4. Subir la rama a GitHub - Envía tus commits al repositorio remoto, así quedan respaldados y visibles para el equipo.
+git push -u origin feature/nombre-descriptivo.
+
+#5. Abrir el pull request - Le pides al equipo que revise tus cambios antes de integrarlos. Esto se hace en la web de GitHub (botón "Compare & pull request"), no con comandos. 
+Si te piden correcciones, vuelves a la rama y reputes el paso 3 y el 4. El PR se actualiza solo.
+
+#6. Integrar y limpiar - Una vez aprobado, se hace el merge desde GitHub. Después, vuelves a main, traes la versión actualizada y borras la rama que ya no necesitas.
+git checkout main
+git pull
+git branch -d feature/nombre-descriptivo`,
+      },
+      {
+        id: "gh-l4",
+        title: "Trabajo en equipo con distintas ramas",
+        duration: "12 min",
+        summary:
+          "Cuando varias personas trabajan sobre el mismo código, las ramas son lo que evita que se pisen entre sí. Cada persona trabaja en su propia línea de desarrollo y, cuando termina, integra sus cambios al resto. El objetivo es que main siempre esté estable y que el trabajo en paralelo no genere caos. Para que funcione, el equipo tiene que ponerse de acuerdo en cómo usar las ramas. Esa convención se llama flujo de trabajo. Los siguientes son tips para facilitar el trabajo en equipo utilizando branches.",
+        keyPoints: [
+          "Ramas cortas y enfocadas: una rama, una tarea. Cuanto más dura una rama, más difícil es el merge.",
+          "Actualiza tu rama seguido con los cambios de main.",
+          "Commits chicos y con mensajes claros: explican el qué y el por qué.",
+          "Usa pull requests siempre, incluso para cambios chicos, para que otra persona revise.",
+          "Prueba antes de subir: corre los tests localmente.",
+          "Comunicate: si dos personas van a tocar el mismo archivo, avisen.",
+          "Borra las ramas ya integradas, para que el repositorio no se llene de ramas muertas.",
+          "No commitees directo a main.",
+          ],
+        codeTitle: "Flujo diario esencial en terminal",
+        codeLanguage: "bash",
+        codeSnippet: `#El ciclo de trabajo en equipo - Cada persona parte de main actualizado, trabaja en su rama y mantiene su rama al día mientras otros integran cambios.
+git checkout main
+git pull                              #Traigo los últimos cambios de main remoto a mi main local
+git checkout -b feature/mi-tarea      #Creo una nueva rama a partir de mi main local
+git push -u origin feature/mi-tarea   #Luego de programar y commitear, subo los cambios al repositorio
+
+#Mantener tu rama actualizada - Si otros integraron cambios en main mientras trabajabas, conviene traerlos seguido para detectar conflictos temprano, cuando son chicos.
+git fetch origin
+git merge origin/main      # opción 1: merge (conserva el historial tal cual)`,
+},
+      {
+        id: "gh-l4",
         title: "Fundamentos de control de versiones con Git",
         duration: "12 min",
         summary:
