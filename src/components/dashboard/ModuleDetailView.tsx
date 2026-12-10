@@ -743,14 +743,22 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
                 Para completar el módulo y recibir tu Insignia debes cumplir:
               </p>
               <ul className="space-y-1 list-disc pl-4 font-medium text-neutral-700">
-                {!allLessonsDone && (
+                {!allLessonsDone ? (
                   <li>Marcar todas las lecciones del Paso 1 como vistas ({completedLessons.length}/{module.lessons.length}).</li>
+                ) : (
+                  <li style={{color: "darkgreen"}}>Marcar todas las lecciones del Paso 1 como vistas ({completedLessons.length}/{module.lessons.length}).</li>
                 )}
-                {!isVideoWatched && (
+                {!isVideoWatched ? (
                   <li>Ver y marcar el video de YouTube del Paso 3 como completado.</li>
+                ) : (
+                  <li style={{color: "darkgreen"}}>Ver y marcar el video de YouTube del Paso 3 como completado.</li>
                 )}
-                {!quizAlreadyPassed && module.quiz.length > 0 && (
+                {!quizAlreadyPassed && module.quiz.length > 0 ? (
                   <li>
+                    Aprobar la evaluación rápida del Paso 2 ({module.quiz.length}/{module.quiz.length} respuestas correctas).
+                  </li>
+                ) : (
+                  <li style={{color: "darkgreen"}}>
                     Aprobar la evaluación rápida del Paso 2 ({module.quiz.length}/{module.quiz.length} respuestas correctas).
                   </li>
                 )}
