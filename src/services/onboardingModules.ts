@@ -125,7 +125,7 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
         summary:
           "El primer paso para usar GitHub es crearse una cuenta. GitHub es el sitio donde vas a guardar tus proyectos en la nube, compartirlos con otras personas y armar un perfil público que muestre tu trabajo. Pero la cuenta sola no alcanza: para que tu computadora pueda manejar el historial de cambios de tu código y comunicarse con GitHub, también necesitás instalar Git, la herramienta que hace el control de versiones. Dicho simple, Git es el programa que usás en tu máquina y GitHub es el servicio en la nube donde subís lo que hacés con Git. En esta lección vamos a dejar las dos cosas listas.",
         keyPoints: [],
-        codeTitle: "Flujo diario esencial en terminal",
+        codeTitle: "Crear cuenta en Github y descargar Git",
         codeLanguage: "bash",
         codeSnippet: `#1. Crear cuenta de GitHub en https://github.com/.
 
@@ -134,11 +134,11 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
 #3. Configurar el VS Code
 Ingresar a la terminal de Visual estos comandos usando los datos de la cuenta previamente creada en Git hub:
 
-git config --global user.name: "Tu Nombre”
-git config --global user.email: tu-email@example.com
+> git config --global user.name: "Tu Nombre”
+> git config --global user.email: tu-email@example.com
 
 Para verificar el funcionamiento correcto de Git Hub después de la instalación:
-git --version
+> git --version
 
 #4. Conectar Git con Github
 Para subir código tienes que autenticarte. Hay dos caminos habituales:
@@ -153,7 +153,7 @@ Para subir código tienes que autenticarte. Hay dos caminos habituales:
         summary:
           "Una vez que tienes tu cuenta y Git instalado, el siguiente paso es crear tu primer repositorio. Como ya vimos, un repositorio es la carpeta de un proyecto con todo su historial de cambios. Crearlo en GitHub te da un lugar en la nube donde vive tu código, y clonarlo lo trae a tu computadora para que puedas trabajar localmente y después subir los cambios. En esta lección vamos a hacer ese recorrido completo: crear el repo y bajarlo a tu máquina. En esta lección vamos a hacer ese recorrido completo: crear el repo y bajarlo a tu máquina.",
         keyPoints: [],
-        codeTitle: "Flujo diario esencial en terminal",
+        codeTitle: "Crear y clonar un repositorio",
         codeLanguage: "bash",
         codeSnippet: `#1. Crear el repositorio
 Una vez creada la cuenta, ingresa a Git hub y:
@@ -172,7 +172,7 @@ Una vez creada la cuenta, ingresa a Git hub y:
   4. Después de haber creado el repositorio, en GitHub, en la parte derecha aparecerá la opción:
   CODE, donde al clickear se abrirá una opción donde mostrará una URL.
   5. Copiar la URL y en el CMD anteriormente abierto, poner el siguiente comando junto a la URL:
-  git clone https://github.com/DEINSA/repositorioDEINSA.git
+  > git clone https://github.com/DEINSA/repositorioDEINSA.git
 
 Una vez terminado lo anterior, estás listo para interactuar con tu repositorio.
 `,
@@ -188,31 +188,31 @@ Una vez terminado lo anterior, estás listo para interactuar con tu repositorio.
           "El ciclo tiene cinco momentos: sincronizar → ramificar → trabajar y guardar → subir → integrar.",
           "Agrupa cambios relacionados en commits pequeños con prefijos claros (feat, fix, docs)."
         ],
-        codeTitle: "Flujo diario esencial en terminal",
+        codeTitle: "Flujo diario con Git y Github",
         codeLanguage: "bash",
         codeSnippet: `#1. Sincronizar - Asegura que arrancas con la última versión del proyecto, para evitar conflictos más adelante.
-git checkout main
-git pull
+> git checkout main
+> git pull
 
 #2. Crear una rama - Abre una línea de trabajo paralela, aislada de main. Ahí puedes romper y probar sin afectar a nadie.
-git checkout -b feature/nombre-descriptivo
+> git checkout -b feature/nombre-descriptivo
 
 #3. Trabajar y guardar cambios - Mientras programas, revisas qué cambió, eliges qué archivos van al próximo commit y creas el commit (una "foto" del proyecto con un mensaje explicativo).
-git status                      # ver qué archivos cambiaron
-git diff                        # ver los cambios línea por línea
-git add .                       # preparar los cambios para el commit
-git commit -m "Describe qué cambiaste"
+> git status                      # ver qué archivos cambiaron
+> git diff                        # ver los cambios línea por línea
+> git add .                       # preparar los cambios para el commit
+> git commit -m "Describe qué cambiaste"
 
 #4. Subir la rama a GitHub - Envía tus commits al repositorio remoto, así quedan respaldados y visibles para el equipo.
-git push -u origin feature/nombre-descriptivo.
+> git push -u origin feature/nombre-descriptivo.
 
 #5. Abrir el pull request - Le pides al equipo que revise tus cambios antes de integrarlos. Esto se hace en la web de GitHub (botón "Compare & pull request"), no con comandos. 
-Si te piden correcciones, vuelves a la rama y reputes el paso 3 y el 4. El PR se actualiza solo.
+Si te piden correcciones, vuelves a la rama y repites el paso 3 y el 4. El PR se actualiza solo.
 
 #6. Integrar y limpiar - Una vez aprobado, se hace el merge desde GitHub. Después, vuelves a main, traes la versión actualizada y borras la rama que ya no necesitas.
-git checkout main
-git pull
-git branch -d feature/nombre-descriptivo`,
+> git checkout main
+> git pull
+> git branch -d feature/nombre-descriptivo`,
       },
       {
         id: "gh-l7",
@@ -221,7 +221,7 @@ git branch -d feature/nombre-descriptivo`,
         summary:
           "Cuando varias personas trabajan sobre el mismo código, las ramas son lo que evita que se pisen entre sí. Cada persona trabaja en su propia línea de desarrollo y, cuando termina, integra sus cambios al resto. El objetivo es que main siempre esté estable y que el trabajo en paralelo no genere caos. Para que funcione, el equipo tiene que ponerse de acuerdo en cómo usar las ramas. Esa convención se llama flujo de trabajo. Los siguientes son tips para facilitar el trabajo en equipo utilizando branches.",
         keyPoints: [
-          "Ramas cortas y enfocadas: una rama, una tarea. Cuanto más dura una rama, más difícil es el merge.",
+          "Ramas cortas y enfocadas: una rama, una tarea. Cuanto más tiempo se extienda una rama, más difícil es el merge ya que otra gente habrá integrado sus cambios.",
           "Actualiza tu rama seguido con los cambios de main.",
           "Commits chicos y con mensajes claros: explican el qué y el por qué.",
           "Usa pull requests siempre, incluso para cambios chicos, para que otra persona revise.",
@@ -230,17 +230,17 @@ git branch -d feature/nombre-descriptivo`,
           "Borra las ramas ya integradas, para que el repositorio no se llene de ramas muertas.",
           "NO commitees directo a main.",
           ],
-        codeTitle: "Flujo diario esencial en terminal",
+        codeTitle: "Trabajo en equipo con distintas ramas",
         codeLanguage: "bash",
         codeSnippet: `#El ciclo de trabajo en equipo - Cada persona parte de main actualizado, trabaja en su rama y mantiene su rama al día mientras otros integran cambios.
-git checkout main
-git pull                              #Traigo los últimos cambios de main remoto a mi main local
-git checkout -b feature/mi-tarea      #Creo una nueva rama a partir de mi main local actualizado
-git push -u origin feature/mi-tarea   #Luego de programar y commitear, subo los cambios al repositorio
+> git checkout main
+> git pull                              #Traigo los últimos cambios de main remoto a mi main local
+> git checkout -b feature/mi-tarea      #Creo una nueva rama a partir de mi main local actualizado
+> git push -u origin feature/mi-tarea   #Luego de programar y commitear, subo los cambios al repositorio
 
 #Mantener tu rama actualizada - Si otros integraron cambios en main mientras trabajabas, conviene traerlos seguido para detectar conflictos temprano, cuando son chicos.
-git fetch origin
-git merge origin/main      # opción 1: merge (conserva el historial tal cual)`,
+> git fetch origin
+> git merge origin/main`,
       },
       {
         id: "gh-l8",
@@ -257,37 +257,37 @@ git merge origin/main      # opción 1: merge (conserva el historial tal cual)`,
 "Mantené tu rama actualizada. Si main avanzó, traé esos cambios (git pull origin main desde tu rama) para evitar conflictos al momento del merge.",
 "Nunca trabajes directo sobre main. Siempre creá una rama nueva para cada cambio.",
           ],
-        codeTitle: "Flujo diario esencial en terminal",
+        codeTitle: "Integrar cambios mediante pull requests",
         codeLanguage: "bash",
         codeSnippet: `#1. Crear una rama
   Ubicate en la carpeta de tu repositorio clonado y crea una rama nueva para tu cambio:
 
-  git checkout -b mi-nueva-funcionalidad
+  > git checkout -b mi-nueva-funcionalidad
 
 #2. Hacer cambios y subirlos
   Modifica o crea los archivos que necesites. Agrega los cambios y haz el commit:
 
-  git add .
-  git commit -m "Agrega la pantalla de login"
+  > git add .
+  > git commit -m "Agrega la pantalla de login"
 
   Sube la rama a GitHub:
 
-  git push -u origin mi-nueva-funcionalidad
+  > git push -u origin mi-nueva-funcionalidad
   
 #3: Abrir el Pull Request
-Entra a tu repositorio en github.com. Ve a la sección en Compare & pull request.
-Verifica que la rama base sea main (a donde van los cambios) y que la rama compare sea la tuya.
-Escribe un título claro y una descripción que explique qué cambiaste y por qué.
-Opcionalmente, asigna Reviewers (quienes van a revisar) en el panel de la derecha.
-Haz clic en Create pull request.
+  o Entra a tu repositorio en github.com. Ve a la sección en Compare & pull request.
+  o Verifica que la rama base sea main (a donde van los cambios) y que la rama compare sea la tuya.
+  o Escribe un título claro y una descripción que explique qué cambiaste y por qué.
+  o Opcionalmente, asigna Reviewers (quienes van a revisar) en el panel de la derecha.
+  o Haz clic en Create pull request.
 
 #4. Revisión y merge
-Quien revise puede dejar comentarios o pedir cambios. Si te piden ajustes, hazlos en la misma rama, con nuevos commit y push: el PR se actualiza solo.
-Cuando todo está aprobado, haz clic en Merge pull request y luego en Confirm merge.
-Después puedes borrar la rama desde el botón Delete branch y actualizar tu copia local:
+  o Quien revise puede dejar comentarios o pedir cambios. Si te piden ajustes, hazlos en la misma rama, con nuevos commit y push: el PR se actualiza solo.
+  o Cuando todo está aprobado, haz clic en Merge pull request y luego en Confirm merge.
+  o Después puedes borrar la rama desde el botón Delete branch y actualizar tu copia local:
 
-git checkout main
-git pull`,
+  > git checkout main
+  > git pull`,
       },
     ],
     practiceTitle: "Reto: tu primer aporte de punta a punta",
