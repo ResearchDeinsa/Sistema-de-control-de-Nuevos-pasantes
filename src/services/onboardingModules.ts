@@ -147,6 +147,37 @@ Para subir código tienes que autenticarte. Hay dos caminos habituales:
 `,
       },
       {
+        id: "gh-l3",
+        title: "Primeros pasos: crear y clonar un repositorio",
+        duration: "10 min",
+        summary:
+          "Una vez que tienes tu cuenta y Git instalado, el siguiente paso es crear tu primer repositorio. Como ya vimos, un repositorio es la carpeta de un proyecto con todo su historial de cambios. Crearlo en GitHub te da un lugar en la nube donde vive tu código, y clonarlo lo trae a tu computadora para que puedas trabajar localmente y después subir los cambios. En esta lección vamos a hacer ese recorrido completo: crear el repo y bajarlo a tu máquina. En esta lección vamos a hacer ese recorrido completo: crear el repo y bajarlo a tu máquina.",
+        keyPoints: [],
+        codeTitle: "Flujo diario esencial en terminal",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Crear el repositorio
+Una vez creada la cuenta, ingresa a Git hub y:
+  1. Haz clic en el botón New o Nuevo Repositorio.
+  2. Llena los campos:
+      o Repository name: Nombre del repositorio.
+      o Description: Descripción opcional. 
+      o Selecciona Public o Private. 
+      o Marca la casilla de agregar Readme
+  3. Haz clic en Create repository.
+
+#2. Clonar el repositorio
+  1. Ingresa al lugar donde alojara su proyecto
+  2. Haz clic derecho
+  3. Elige la opción Abrir en Terminal
+  4. Después de haber creado el repositorio, en GitHub, en la parte derecha aparecerá la opción:
+  CODE, donde al clickear se abrirá una opción donde mostrará una URL.
+  5. Copiar la URL y en el CMD anteriormente abierto, poner el siguiente comando junto a la URL:
+  git clone https://github.com/DEINSA/repositorioDEINSA.git
+
+Una vez terminado lo anterior, estás listo para interactuar con tu repositorio.
+`,
+      },
+      {
         id: "gh-l4",
         title: "Flujo diario con Git y GitHub",
         duration: "12 min",
@@ -210,7 +241,54 @@ git push -u origin feature/mi-tarea   #Luego de programar y commitear, subo los 
 #Mantener tu rama actualizada - Si otros integraron cambios en main mientras trabajabas, conviene traerlos seguido para detectar conflictos temprano, cuando son chicos.
 git fetch origin
 git merge origin/main      # opción 1: merge (conserva el historial tal cual)`,
-},
+      },
+      {
+        id: "gh-l4",
+        title: "Integrar cambios mediante Pull Requests",
+        duration: "12 min",
+        summary:
+          "Cuando trabajas en un proyecto con otras personas (o incluso solo, para ordenarte), no conviene hacer los cambios directamente sobre la rama principal. Lo habitual es crear una rama aparte, trabajar ahí y, cuando terminas, pedir que tus cambios se incorporen a la principal. Ese pedido se llama Pull Request (PR). Un PR permite que otras personas revisen tu código, dejen comentarios y lo aprueben antes de que se fusione con el proyecto. En esta lección vamos a revisar algunos tips para hacer buenos PRs y recorrer todo el proceso: crear una rama, subir cambios y abrir el PR.",
+        keyPoints: [
+          "Hacé PRs chicos y enfocados. Un PR que cambia una sola cosa es más fácil de revisar y se aprueba más rápido que uno gigante con diez cambios mezclados.",
+"Escribí un buen título y descripción. Explicá qué cambiaste, por qué y cómo probarlo. Quien revisa te lo va a agradecer.",
+"Revisá tu propio PR antes de pedir revisión. Mirá la pestaña Files changed y fijate que no haya código de debug, archivos de más o comentarios olvidados.",
+"Usá nombres de rama descriptivos. agregar-login o fix-error-footer dicen mucho más que cambios o prueba2.",
+"Hacé commits con mensajes claros. Un historial legible ayuda a entender el PR paso a paso.",
+"Mantené tu rama actualizada. Si main avanzó, traé esos cambios (git pull origin main desde tu rama) para evitar conflictos al momento del merge.",
+"Nunca trabajes directo sobre main. Siempre creá una rama nueva para cada cambio.",
+          ],
+        codeTitle: "Flujo diario esencial en terminal",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Crear una rama
+  Ubicate en la carpeta de tu repositorio clonado y crea una rama nueva para tu cambio:
+
+  git checkout -b mi-nueva-funcionalidad
+
+#2. Hacer cambios y subirlos
+  Modifica o crea los archivos que necesites. Agrega los cambios y haz el commit:
+
+  git add .
+  git commit -m "Agrega la pantalla de login"
+
+  Sube la rama a GitHub:
+
+  git push -u origin mi-nueva-funcionalidad
+  
+#3: Abrir el Pull Request
+Entra a tu repositorio en github.com. Ve a la sección en Compare & pull request.
+Verifica que la rama base sea main (a donde van los cambios) y que la rama compare sea la tuya.
+Escribe un título claro y una descripción que explique qué cambiaste y por qué.
+Opcionalmente, asigna Reviewers (quienes van a revisar) en el panel de la derecha.
+Haz clic en Create pull request.
+
+#4. Revisión y merge
+Quien revise puede dejar comentarios o pedir cambios. Si te piden ajustes, hazlos en la misma rama, con nuevos commit y push: el PR se actualiza solo.
+Cuando todo está aprobado, haz clic en Merge pull request y luego en Confirm merge.
+Después puedes borrar la rama desde el botón Delete branch y actualizar tu copia local:
+
+git checkout main
+git pull`,
+      },
       {
         id: "gh-l4",
         title: "Fundamentos de control de versiones con Git",
