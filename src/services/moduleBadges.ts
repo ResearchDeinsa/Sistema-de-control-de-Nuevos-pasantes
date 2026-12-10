@@ -26,7 +26,7 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     glowColor: "rgba(36, 41, 47, 0.35)",
     description: "Dominio de control de versiones, flujo de ramas (branching), commits atómicos y Pull Requests colaborativos.",
     youtubeId: "RGOj5yH7evk",
-    youtubeUrl: "https://www.youtube.com/embed/RGOj5yH7evk",
+    youtubeUrl: "https://www.youtube.com/embed/44ziZ12rJwU",
     videoTitle: "Masterclass: Git y GitHub desde Cero para Equipos de Desarrollo",
     videoDuration: "28 min",
     instructor: "Academia Técnica R&D",
