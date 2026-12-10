@@ -119,6 +119,34 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
         ]
       },
       {
+        id: "gh-l3",
+        title: "Primeros pasos: crear cuenta de GItHub y descargar Git",
+        duration: "10 min",
+        summary:
+          "El primer paso para usar GitHub es crearse una cuenta. GitHub es el sitio donde vas a guardar tus proyectos en la nube, compartirlos con otras personas y armar un perfil público que muestre tu trabajo. Pero la cuenta sola no alcanza: para que tu computadora pueda manejar el historial de cambios de tu código y comunicarse con GitHub, también necesitás instalar Git, la herramienta que hace el control de versiones. Dicho simple, Git es el programa que usás en tu máquina y GitHub es el servicio en la nube donde subís lo que hacés con Git. En esta lección vamos a dejar las dos cosas listas.",
+        keyPoints: [],
+        codeTitle: "Flujo diario esencial en terminal",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Crear cuenta de GitHub en https://github.com/.
+
+#2. Descargar Git en https://git-scm.com/
+
+#3. Configurar el VS Code
+Ingresar a la terminal de Visual estos comandos usando los datos de la cuenta previamente creada en Git hub:
+
+git config --global user.name: "Tu Nombre”
+git config --global user.email: tu-email@example.com
+
+Para verificar el funcionamiento correcto de Git Hub después de la instalación:
+git --version
+
+#4. Conectar Git con Github
+Para subir código tienes que autenticarte. Hay dos caminos habituales:
+  HTTPS con token
+  SSH
+`,
+      },
+      {
         id: "gh-l4",
         title: "Flujo diario con Git y GitHub",
         duration: "12 min",
