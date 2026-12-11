@@ -70,63 +70,237 @@ export const ONBOARDING_MODULES: OnboardingModule[] = [
     lessons: [
       {
         id: "gh-l1",
-        title: "Fundamentos de control de versiones con Git",
-        duration: "12 min",
+        title: "¿Qué es GitHub?",
+        duration: "5 min",
         summary:
-          "Comprende las tres áreas de Git (Directorio de trabajo, Staging Area y Repositorio) para controlar cada cambio sin perder código ni sobreescribir el trabajo de tu equipo.",
+          "Imagina que es como un repositorio gigante donde puedes almacenar, compartir y colaborar en proyectos de programación. GitHub utiliza un sistema de control de versiones llamado Git. Git te permite crear \"versiones\" de tu código, llamadas \"commits\". Cada commit es como una instantánea de tu proyecto en un momento dado. Al subir cambios en tu código al repositorio, creas un nuevo commit y una nueva instantánea del código.",
         keyPoints: [
-          "Usa git status antes y después de cada operación para validar el estado del árbol.",
-          "Agrupa cambios relacionados en commits pequeños con prefijos claros (feat, fix, docs).",
-          "Nunca subas archivos sensibles como .env o carpetas generadas como node_modules.",
-        ],
-        codeTitle: "Flujo diario esencial en terminal",
-        codeLanguage: "bash",
-        codeSnippet: `git status
-git fetch --all
-git checkout -b feat/mi-modulo
-git add src/components/MiComponente.tsx
-git commit -m "feat: agregar componente inicial de modulo"
-git push -u origin feat/mi-modulo`,
+          "Permite la COLABORACIÓN facilitando el trabajo en equipo al permitir a varias personas trabajar en un proyecto al mismo tiempo.",
+          "Actúa como RESPALDO. Si no dispones de tu computadora, igualmente puedes acceder a tu código desde cualquier lado.",
+          "TIP: también funciona como portfolio público. Los reclutadores pueden ver tus proyectos.",
+        ]
       },
       {
         id: "gh-l2",
-        title: "Flujo de ramas (Branching) y sincronización segura",
-        duration: "15 min",
+        title: "Términos importantes de Github",
+        duration: "5 min",
         summary:
-          "En equipos de Research & Development cada persona trabaja en su propia rama para mantener main y dev estables. Aprende a traer cambios recientes antes de abrir tu PR.",
+          "A continuación, vamos a repasar terminología relevante dentro de GitHub",
         keyPoints: [
-          "Mantén tu rama actualizada trayendo cambios desde dev con git pull origin dev.",
-          "Evita modificar archivos que pertenecen a otros módulos del equipo.",
-          "Ante un conflicto de fusión, revisa ambos bloques con calma y verifica que el proyecto compile.",
-        ],
-        codeTitle: "Sincronizar cambios del equipo en tu rama",
-        codeLanguage: "bash",
-        codeSnippet: `git checkout feature/mi-modulo
-git fetch origin
-git merge origin/dev
-# Verifica que no haya conflictos ni errores de compilacion
-npm run build`,
+          "Repositorio (Repository): lugar donde se almacena un proyecto, que puede incluir código, archivos relacionados, documentación y más. Existen repositorios públicos (visibles para todos) y privados (acceso restringido).",
+          "Commits: Cada vez que realizas un cambio en tu código y lo subes al repositorio (haces \"commit\"). Permite generar como un historial de versiones del proyecto.",
+          "Branches (Ramas): Permiten trabajar en diferentes versiones del proyecto al mismo tiempo. Por ejemplo, puedes tener una rama principal (main) y otra para desarrollar una nueva característica.",
+          "Pull Requests: Una herramienta para proponer cambios de una rama a otra, normalmente para revisión antes de fusionarlos (merge). Un buen PR explica qué se hizo, por qué se hizo y cómo probarlo.",
+          "Issues: son tickets que permiten para documentar tareas, errores o mejoras dentro de un proyecto, además de rastrear su estado.",
+          "README (o README.md): es uno de los elementos más importantes en un proyecto, sirve como la introducción y guía principal para quienes interactúan con él. Su función principal es proporcionar información esencial sobre el proyecto de manera clara y accesible."
+        ]
       },
       {
         id: "gh-l3",
-        title: "Pull Requests y revisión de código profesional",
-        duration: "18 min",
+        title: "Comandos importantes de Git",
+        duration: "10 min",
         summary:
-          "Un Pull Request (PR) es el puente entre tu rama y la integración con el equipo. Un buen PR explica qué se hizo, por qué se hizo y cómo probarlo.",
+          "Los comandos de Git son las instrucciones que uno escribe en la terminal para decirle a Git qué hacer con tu proyecto. Todos empiezan con la palabra git, seguida de la acción que uno quiere realizar. A continuación, vamos a repasar comandos relevantes dentro de Git",
         keyPoints: [
-          "Incluye un título concreto, resumen de cambios y capturas de pantalla si hay cambios de interfaz.",
-          "Revisa tu propio diff en GitHub antes de asignar revisores.",
-          "Responde a cada comentario del mentor con nuevos commits en la misma rama.",
+          "git status: muestra qué archivos cambiaron y cuáles están listos para commitear.",
+          "git diff: muestra las diferencias línea por línea de los cambios realizados.",
+          "git log: muestra el historial de commits.",
+          "git add . : prepara todos los cambios de la carpeta actual.",
+          "git commit -m \"mensaje\": crea el commit con los cambios preparados.",
+          "git branch: lista las ramas locales.",
+          "git branch <nombre>: crea una rama nueva.",
+          "git checkout <rama>: cambia de rama.",
+          "git checkout -b <rama>: crea una rama y se cambia a ella.",
+          "git merge <rama>: integra la rama indicada en la rama actual.",
+          "git push: sube tus commits al remoto.",
+          "git push -u origin <rama>: sube una rama por primera vez y la deja vinculada.",
+          "git fetch: descarga los cambios del remoto sin aplicarlos.",
+          "git pull: descarga los cambios del remoto y los integra (fetch + merge).",
+        ]
+      },
+      {
+        id: "gh-l4",
+        title: "Primeros pasos: crear cuenta de GItHub y descargar Git",
+        duration: "10 min",
+        summary:
+          "El primer paso para usar GitHub es crearse una cuenta. GitHub es el sitio donde vas a guardar tus proyectos en la nube, compartirlos con otras personas y armar un perfil público que muestre tu trabajo. Pero la cuenta sola no alcanza: para que tu computadora pueda manejar el historial de cambios de tu código y comunicarse con GitHub, también necesitás instalar Git, la herramienta que hace el control de versiones. Dicho simple, Git es el programa que usás en tu máquina y GitHub es el servicio en la nube donde subís lo que hacés con Git. En esta lección vamos a dejar las dos cosas listas.",
+        keyPoints: [],
+        codeTitle: "Crear cuenta en Github y descargar Git",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Crear cuenta de GitHub en https://github.com/.
+
+#2. Descargar Git en https://git-scm.com/
+
+#3. Configurar el VS Code
+Ingresar a la terminal de Visual estos comandos usando los datos de la cuenta previamente creada en Git hub:
+
+> git config --global user.name: "Tu Nombre”
+> git config --global user.email: tu-email@example.com
+
+Para verificar el funcionamiento correcto de Git Hub después de la instalación:
+> git --version
+
+#4. Conectar Git con Github
+Para subir código tienes que autenticarte. Hay dos caminos habituales:
+  HTTPS con token
+  SSH
+`,
+      },
+      {
+        id: "gh-l5",
+        title: "Primeros pasos: crear y clonar un repositorio",
+        duration: "10 min",
+        summary:
+          "Una vez que tienes tu cuenta y Git instalado, el siguiente paso es crear tu primer repositorio. Como ya vimos, un repositorio es la carpeta de un proyecto con todo su historial de cambios. Crearlo en GitHub te da un lugar en la nube donde vive tu código, y clonarlo lo trae a tu computadora para que puedas trabajar localmente y después subir los cambios. En esta lección vamos a hacer ese recorrido completo: crear el repo y bajarlo a tu máquina. En esta lección vamos a hacer ese recorrido completo: crear el repo y bajarlo a tu máquina.",
+        keyPoints: [],
+        codeTitle: "Crear y clonar un repositorio",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Crear el repositorio
+Una vez creada la cuenta, ingresa a Git hub y:
+  1. Haz clic en el botón New o Nuevo Repositorio.
+  2. Llena los campos:
+      o Repository name: Nombre del repositorio.
+      o Description: Descripción opcional. 
+      o Selecciona Public o Private. 
+      o Marca la casilla de agregar Readme
+  3. Haz clic en Create repository.
+
+#2. Clonar el repositorio
+  1. Ingresa al lugar donde alojara su proyecto
+  2. Haz clic derecho
+  3. Elige la opción Abrir en Terminal
+  4. Después de haber creado el repositorio, en GitHub, en la parte derecha aparecerá la opción:
+  CODE, donde al clickear se abrirá una opción donde mostrará una URL.
+  5. Copiar la URL y en el CMD anteriormente abierto, poner el siguiente comando junto a la URL:
+  > git clone https://github.com/DEINSA/repositorioDEINSA.git
+
+Una vez terminado lo anterior, estás listo para interactuar con tu repositorio.
+`,
+      },
+      {
+        id: "gh-l6",
+        title: "Flujo diario con Git y GitHub",
+        duration: "12 min",
+        summary:
+          "Cuando trabajas en un proyecto, no escribes código directamente sobre la versión \"oficial\" (main). Lo que se hace es trabajar en una rama aparte, guardar tu progreso con commits, subirlo a GitHub y pedir que lo revisen con un pull request. Recién cuando se aprueba, tu trabajo se integra a main.",
+        keyPoints: [
+          "Así el código principal siempre se mantiene estable, y cada cambio queda registrado, revisado y es reversible.",
+          "El ciclo tiene cinco momentos: sincronizar → ramificar → trabajar y guardar → subir → integrar.",
+          "Agrupa cambios relacionados en commits pequeños con prefijos claros (feat, fix, docs)."
         ],
+        codeTitle: "Flujo diario con Git y Github",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Sincronizar - Asegura que arrancas con la última versión del proyecto, para evitar conflictos más adelante.
+> git checkout main
+> git pull
+
+#2. Crear una rama - Abre una línea de trabajo paralela, aislada de main. Ahí puedes romper y probar sin afectar a nadie.
+> git checkout -b feature/nombre-descriptivo
+
+#3. Trabajar y guardar cambios - Mientras programas, revisas qué cambió, eliges qué archivos van al próximo commit y creas el commit (una "foto" del proyecto con un mensaje explicativo).
+> git status                      # ver qué archivos cambiaron
+> git diff                        # ver los cambios línea por línea
+> git add .                       # preparar los cambios para el commit
+> git commit -m "Describe qué cambiaste"
+
+#4. Subir la rama a GitHub - Envía tus commits al repositorio remoto, así quedan respaldados y visibles para el equipo.
+> git push -u origin feature/nombre-descriptivo.
+
+#5. Abrir el pull request - Le pides al equipo que revise tus cambios antes de integrarlos. Esto se hace en la web de GitHub (botón "Compare & pull request"), no con comandos. 
+Si te piden correcciones, vuelves a la rama y repites el paso 3 y el 4. El PR se actualiza solo.
+
+#6. Integrar y limpiar - Una vez aprobado, se hace el merge desde GitHub. Después, vuelves a main, traes la versión actualizada y borras la rama que ya no necesitas.
+> git checkout main
+> git pull
+> git branch -d feature/nombre-descriptivo`,
+      },
+      {
+        id: "gh-l7",
+        title: "Trabajo en equipo con distintas ramas",
+        duration: "12 min",
+        summary:
+          "Cuando varias personas trabajan sobre el mismo código, las ramas son lo que evita que se pisen entre sí. Cada persona trabaja en su propia línea de desarrollo y, cuando termina, integra sus cambios al resto. El objetivo es que main siempre esté estable y que el trabajo en paralelo no genere caos. Para que funcione, el equipo tiene que ponerse de acuerdo en cómo usar las ramas. Esa convención se llama flujo de trabajo. Los siguientes son tips para facilitar el trabajo en equipo utilizando branches.",
+        keyPoints: [
+          "Ramas cortas y enfocadas: una rama, una tarea. Cuanto más tiempo se extienda una rama, más difícil es el merge ya que otra gente habrá integrado sus cambios.",
+          "Actualiza tu rama seguido con los cambios de main.",
+          "Commits chicos y con mensajes claros: explican el qué y el por qué.",
+          "Usa pull requests siempre, incluso para cambios chicos, para que otra persona revise.",
+          "Prueba antes de subir: corre los tests localmente.",
+          "Comunicate: si dos personas van a tocar el mismo archivo, avisen.",
+          "Borra las ramas ya integradas, para que el repositorio no se llene de ramas muertas.",
+          "NO commitees directo a main.",
+          ],
+        codeTitle: "Trabajo en equipo con distintas ramas",
+        codeLanguage: "bash",
+        codeSnippet: `#El ciclo de trabajo en equipo - Cada persona parte de main actualizado, trabaja en su rama y mantiene su rama al día mientras otros integran cambios.
+> git checkout main
+> git pull                              #Traigo los últimos cambios de main remoto a mi main local
+> git checkout -b feature/mi-tarea      #Creo una nueva rama a partir de mi main local actualizado
+> git push -u origin feature/mi-tarea   #Luego de programar y commitear, subo los cambios al repositorio
+
+#Mantener tu rama actualizada - Si otros integraron cambios en main mientras trabajabas, conviene traerlos seguido para detectar conflictos temprano, cuando son chicos.
+> git fetch origin
+> git merge origin/main`,
+      },
+      {
+        id: "gh-l8",
+        title: "Integrar cambios mediante Pull Requests",
+        duration: "12 min",
+        summary:
+          "Cuando trabajas en un proyecto con otras personas (o incluso solo, para ordenarte), no conviene hacer los cambios directamente sobre la rama principal. Lo habitual es crear una rama aparte, trabajar ahí y, cuando terminas, pedir que tus cambios se incorporen a la principal. Ese pedido se llama Pull Request (PR). Un PR permite que otras personas revisen tu código, dejen comentarios y lo aprueben antes de que se fusione con el proyecto. En esta lección vamos a revisar algunos tips para hacer buenos PRs y recorrer todo el proceso: crear una rama, subir cambios y abrir el PR.",
+        keyPoints: [
+          "Hacé PRs chicos y enfocados. Un PR que cambia una sola cosa es más fácil de revisar y se aprueba más rápido que uno gigante con diez cambios mezclados.",
+"Escribí un buen título y descripción. Explicá qué cambiaste, por qué y cómo probarlo. Quien revisa te lo va a agradecer.",
+"Revisá tu propio PR antes de pedir revisión. Mirá la pestaña Files changed y fijate que no haya código de debug, archivos de más o comentarios olvidados.",
+"Usá nombres de rama descriptivos. agregar-login o fix-error-footer dicen mucho más que cambios o prueba2.",
+"Hacé commits con mensajes claros. Un historial legible ayuda a entender el PR paso a paso.",
+"Mantené tu rama actualizada. Si main avanzó, traé esos cambios (git pull origin main desde tu rama) para evitar conflictos al momento del merge.",
+"Nunca trabajes directo sobre main. Siempre creá una rama nueva para cada cambio.",
+          ],
+        codeTitle: "Integrar cambios mediante pull requests",
+        codeLanguage: "bash",
+        codeSnippet: `#1. Crear una rama
+  Ubicate en la carpeta de tu repositorio clonado y crea una rama nueva para tu cambio:
+
+  > git checkout -b mi-nueva-funcionalidad
+
+#2. Hacer cambios y subirlos
+  Modifica o crea los archivos que necesites. Agrega los cambios y haz el commit:
+
+  > git add .
+  > git commit -m "Agrega la pantalla de login"
+
+  Sube la rama a GitHub:
+
+  > git push -u origin mi-nueva-funcionalidad
+  
+#3: Abrir el Pull Request
+  o Entra a tu repositorio en github.com. Ve a la sección en Compare & pull request.
+  o Verifica que la rama base sea main (a donde van los cambios) y que la rama compare sea la tuya.
+  o Escribe un título claro y una descripción que explique qué cambiaste y por qué.
+  o Opcionalmente, asigna Reviewers (quienes van a revisar) en el panel de la derecha.
+  o Haz clic en Create pull request.
+
+#4. Revisión y merge
+  o Quien revise puede dejar comentarios o pedir cambios. Si te piden ajustes, hazlos en la misma rama, con nuevos commit y push: el PR se actualiza solo.
+  o Cuando todo está aprobado, haz clic en Merge pull request y luego en Confirm merge.
+  o Después puedes borrar la rama desde el botón Delete branch y actualizar tu copia local:
+
+  > git checkout main
+  > git pull`,
       },
     ],
-    practiceTitle: "Reto de Commit y Pull Request",
+    practiceTitle: "Reto: tu primer aporte de punta a punta",
     practiceDescription:
-      "Crea una rama nueva a partir de dev, realiza al menos dos commits limpios siguiendo la convención semántica y abre un Pull Request hacia dev con descripción de cambios y evidencia de pruebas.",
+      "Crea un repositorio propio con README, abre un Issue describiendo una mejora y trabaja en una rama nueva a partir de main actualizado. Realiza al menos dos commits siguiendo la convención semántica (feat, fix, docs). Simula el trabajo de un compañero editando main desde la web de GitHub y trae esos cambios a tu rama con git fetch y git merge. Finalmente, sube tu rama, abre un Pull Request que cierre el Issue, revisa tus propios cambios, haz el merge y deja tu copia local limpia y actualizada.",
     practiceChecklist: [
-      "Creé una rama propia sin modificar archivos de otros compañeros.",
-      "Realicé commits descriptivos y verifiqué con git status que el árbol quedó limpio.",
-      "Subí mi rama al repositorio remoto y preparé un Pull Request documentado.",
+      "Creé el repositorio con README, lo cloné y configuré mi nombre y email con git config.",
+      "Abrí un Issue que describe la tarea y trabajé en una rama con nombre descriptivo, sin commitear directo a main.",
+      "Realicé al menos dos commits con mensajes semánticos y verifiqué con git status y git diff antes de cada uno.",
+      "Edite el README en main desde Github",
+      "Actualicé mi rama con los cambios de main usando git fetch origin y git merge origin/main.",
+      "Subí mi rama con git push -u y abrí un Pull Request con título claro, descripción e informando que issue cierra.",
+      "Revisé mi PR en Files changed, hice el merge, borré la rama y actualicé mi main local con git pull.",
     ],
     evidencePlaceholder: "Enlace a tu Pull Request o repositorio en GitHub (ej. https://github.com/org/repo/pull/12)",
     quiz: [
@@ -158,6 +332,193 @@ npm run build`,
         ],
         correctIndex: 1,
         explanation: "Un PR documentado acelera la revisión y deja trazabilidad técnica para todo el equipo.",
+      },
+            {
+        id: "gh-q4",
+        question: "¿Cuál es la diferencia entre Git y GitHub?",
+        options: [
+          "Git es el servicio en la nube y GitHub es el programa que se instala en tu computadora.",
+          "Git es el programa de control de versiones que usás en tu máquina y GitHub es el servicio en la nube donde subís tus repositorios.",
+          "Son dos nombres distintos para exactamente la misma herramienta.",
+        ],
+        correctIndex: 1,
+        explanation: "Git maneja el historial de cambios de forma local; GitHub es la plataforma en la nube para almacenar, compartir y colaborar en esos repositorios.",
+      },
+      {
+        id: "gh-q5",
+        question: "¿Qué es un commit?",
+        options: [
+          "Una instantánea del proyecto en un momento dado, que queda registrada en el historial.",
+          "Una línea de trabajo paralela aislada de la rama principal.",
+          "Un pedido para que otras personas revisen tu código antes de integrarlo.",
+        ],
+        correctIndex: 0,
+        explanation: "Cada commit es una 'foto' del proyecto con un mensaje explicativo. La suma de commits forma el historial de versiones.",
+      },
+      {
+        id: "gh-q6",
+        question: "Tu computadora se rompió, pero ya habías subido tu proyecto a GitHub. ¿Qué ventaja te da esto?",
+        options: [
+          "Ninguna: si se rompe la computadora se pierde el proyecto igual.",
+          "Tenés que recrear el proyecto desde cero, pero GitHub te guarda el nombre.",
+          "Podés acceder a tu código desde otra computadora, porque GitHub actúa como respaldo.",
+        ],
+        correctIndex: 2,
+        explanation: "GitHub funciona como respaldo en la nube: podés acceder y clonar tu código desde cualquier lugar.",
+      },
+      {
+        id: "gh-q7",
+        question: "Encontraste un error en el proyecto y querés documentarlo para que el equipo pueda rastrear su estado. ¿Qué herramienta de GitHub corresponde usar?",
+        options: [
+          "Un Issue, que sirve para documentar tareas, errores o mejoras.",
+          "Un README, que sirve para registrar los errores del proyecto.",
+          "Un commit con el mensaje 'error encontrado'.",
+        ],
+        correctIndex: 0,
+        explanation: "Los Issues son tickets para documentar tareas, errores o mejoras y rastrear su estado dentro del proyecto.",
+      },
+      {
+        id: "gh-q8",
+        question: "¿Cuál es la función principal del archivo README?",
+        options: [
+          "Guardar las contraseñas y variables de entorno del proyecto.",
+          "Registrar automáticamente todos los commits realizados.",
+          "Ser la introducción y guía principal del proyecto, con información esencial para quien lo visite.",
+        ],
+        correctIndex: 2,
+        explanation: "El README es la página de presentación del proyecto: explica de qué trata y cómo usarlo de forma clara y accesible.",
+      },
+      {
+        id: "gh-q9",
+        question: "Para subir código a GitHub desde tu computadora necesitás autenticarte. ¿Cuáles son los dos caminos habituales?",
+        options: [
+          "Email y huella digital.",
+          "HTTPS con token o SSH.",
+          "FTP o Telnet.",
+        ],
+        correctIndex: 1,
+        explanation: "Los dos métodos habituales son HTTPS con un token de acceso personal y SSH con un par de claves.",
+      },
+      {
+        id: "gh-q10",
+        question: "Modificaste varios archivos y querés revisar los cambios línea por línea antes de hacer el commit. ¿Qué comando usás?",
+        options: [
+          "git diff",
+          "git log",
+          "git branch",
+        ],
+        correctIndex: 0,
+        explanation: "git diff muestra las diferencias línea por línea. git log muestra el historial de commits y git branch lista las ramas.",
+      },
+      {
+        id: "gh-q11",
+        question: "¿Qué diferencia hay entre git fetch y git pull?",
+        options: [
+          "git fetch integra los cambios en tu rama y git pull solo los descarga.",
+          "No hay diferencia, son comandos idénticos.",
+          "git fetch descarga los cambios del remoto sin aplicarlos; git pull los descarga y además los integra (fetch + merge).",
+        ],
+        correctIndex: 2,
+        explanation: "fetch solo trae la información del remoto para que puedas revisarla; pull hace fetch y luego merge sobre tu rama actual.",
+      },
+      {
+        id: "gh-q12",
+        question: "Terminaste de commitear en la rama feature/login y es la primera vez que la subís a GitHub. ¿Qué comando corresponde?",
+        options: [
+          "git pull origin feature/login",
+          "git push -u origin feature/login",
+          "git merge feature/login",
+        ],
+        correctIndex: 1,
+        explanation: "git push -u origin <rama> sube la rama por primera vez y la deja vinculada al remoto, así los siguientes push se hacen con git push a secas.",
+      },
+      {
+        id: "gh-q13",
+        question: "Instalaste Git y querés que tus commits queden asociados a tu cuenta de GitHub. ¿Qué comandos ejecutás?",
+        options: [
+          "git config --global user.name \"Tu Nombre\" y git config --global user.email \"tu@email.com\"",
+          "git init --name \"Tu Nombre\" y git init --email \"tu@email.com\"",
+          "git login --user \"Tu Nombre\" --password \"tu@email.com\"",
+        ],
+        correctIndex: 0,
+        explanation: "git config --global define el nombre y el email con los que se firman tus commits. Conviene usar el mismo email de tu cuenta de GitHub.",
+      },
+      {
+        id: "gh-q14",
+        question: "Terminaste de instalar Git y querés comprobar que quedó funcionando. ¿Qué comando usás?",
+        options: [
+          "git status",
+          "git clone",
+          "git --version",
+        ],
+        correctIndex: 2,
+        explanation: "git --version muestra la versión instalada; si responde, Git quedó instalado correctamente.",
+      },
+      {
+        id: "gh-q15",
+        question: "Creaste un repositorio en GitHub con un README y ahora querés trabajar en él desde tu computadora. ¿Qué hacés?",
+        options: [
+          "Crear una carpeta vacía y copiar los archivos a mano desde el navegador.",
+          "Copiar la URL desde el botón Code y ejecutar git clone <url> en la terminal.",
+          "Ejecutar git push sin haber descargado nada.",
+        ],
+        correctIndex: 1,
+        explanation: "git clone trae el repositorio completo, con su historial, a tu máquina. La URL se obtiene en el botón verde Code.",
+      },
+      {
+        id: "gh-q16",
+        question: "Vas a empezar una tarea nueva en un proyecto en equipo. ¿Cuál es la secuencia correcta para arrancar?",
+        options: [
+          "git checkout main → git pull → git checkout -b feature/mi-tarea",
+          "Editar los archivos directamente en main y crear la rama recién al momento de commitear.",
+          "git push -u origin main → git branch -d main",
+        ],
+        correctIndex: 0,
+        explanation: "Primero se sincroniza main con la última versión del remoto y recién después se crea la rama de trabajo, para evitar conflictos más adelante.",
+      },
+      {
+        id: "gh-q17",
+        question: "Hace varios días que trabajás en tu rama y otras personas integraron cambios en main. ¿Cómo traés esos cambios a tu rama para detectar conflictos temprano?",
+        options: [
+          "Borrás tu rama y empezás todo de nuevo.",
+          "Hacés un commit directo en main con el mensaje 'actualizar'.",
+          "Ejecutás git fetch origin y git merge origin/main estando en tu rama.",
+        ],
+        correctIndex: 2,
+        explanation: "Actualizar tu rama seguido con los cambios de main hace que los conflictos aparezcan cuando todavía son chicos y fáciles de resolver.",
+      },
+      {
+        id: "gh-q18",
+        question: "Abriste un Pull Request y quien lo revisó te pidió algunos ajustes. ¿Qué hacés?",
+        options: [
+          "Cerrás el PR y abrís uno nuevo desde cero.",
+          "Hacés los cambios en la misma rama, con nuevos commit y push: el PR se actualiza solo.",
+          "Hacés los ajustes directamente en main para ir más rápido.",
+        ],
+        correctIndex: 1,
+        explanation: "El PR está asociado a la rama, así que cualquier commit nuevo que subas a esa rama aparece automáticamente en el PR.",
+      },
+      {
+        id: "gh-q19",
+        question: "Tu Pull Request fue aprobado y ya se hizo el merge en GitHub. ¿Qué comandos usás para limpiar y actualizar tu copia local?",
+        options: [
+          "git checkout main → git pull → git branch -d feature/mi-tarea",
+          "git push -u origin main → git branch feature/mi-tarea",
+          "git merge feature/mi-tarea → git fetch",
+        ],
+        correctIndex: 0,
+        explanation: "Volvés a main, traés la versión actualizada con git pull y borrás la rama ya integrada para que el repositorio no se llene de ramas muertas.",
+      },
+      {
+        id: "gh-q20",
+        question: "Arreglaste un error en la validación del login. ¿Cuál de estos mensajes de commit sigue mejor la convención semántica y es más claro?",
+        options: [
+          "cambios",
+          "arreglos varios y otras cosas",
+          "fix: corrige la validación del campo email en el login",
+        ],
+        correctIndex: 2,
+        explanation: "Un prefijo claro (feat, fix, docs) junto a una descripción concreta del cambio hace que el historial sea fácil de leer.",
       },
     ],
     resources: [
