@@ -1580,66 +1580,803 @@ export async function crearUsuario(): Promise<Usuario> {
       "Encapsular la lógica de negocio en controladores y servicios desacoplados.",
     ],
     lessons: [
-      {
-        id: "ne-l1",
-        title: "Anatomía de un servidor en Node.js y Express",
-        duration: "15 min",
+            {
+        id: "ex-l1",
+        title: "Node.js, npm y tu primer servidor Express",
+        duration: "10 min",
         summary:
-          "Express simplifica la creación de endpoints HTTP sobre Node.js. Una arquitectura limpia separa la inicialización del servidor, las rutas, los middlewares y los controladores.",
+          "Node.js permite ejecutar JavaScript fuera del navegador, por ejemplo en un servidor. Express es un framework minimalista sobre Node que simplifica crear servidores HTTP: defines rutas, le dices qué responder y él se encarga del resto. npm es el gestor de paquetes con el que instalas Express y cualquier otra librería. En esta lección vamos a inicializar un proyecto, instalar Express y levantar un servidor que responde a dos rutas.",
         keyPoints: [
-          "Habilita express.json() para leer cuerpos JSON en las peticiones entrantes.",
-          "Carga puertos y secretos desde variables de entorno (process.env).",
-          "Devuelve siempre códigos HTTP semánticos (200, 201, 400, 401, 404, 500).",
+          "Node.js es el entorno que ejecuta JavaScript en el servidor. Express es una librería que se instala encima, no viene incluida.",
+          "npm init -y crea el package.json, el archivo que describe tu proyecto, sus dependencias y sus scripts. npm install express descarga la librería en node_modules/ y la registra en dependencies.",
+          "Agrega 'type': 'module' en el package.json para usar import/export (ES Modules) en lugar de require().",
+          "Un servidor Express se crea con express(), se le registran rutas (app.get, app.post...) y se pone a escuchar con app.listen(puerto).",
+          "Cada ruta recibe dos objetos: req (la request, con lo que envía el cliente) y res (la response, con la que respondes).",
+          "Los scripts del package.json estandarizan cómo se ejecuta el proyecto: npm start para producción y npm run dev con node --watch para reiniciar el servidor automáticamente al guardar cambios.",
+          "No subas node_modules/ a Git: agrégalo al .gitignore. Cualquiera puede regenerarlo con npm install.",
+          "Esta lección usa Express 5, que requiere Node 18 o superior. Verifica tu versión con node --version.",
         ],
-        codeTitle: "Servidor base con Express",
-        codeLanguage: "ts",
-        codeSnippet: `import express from "express";
-import { internRouter } from "./routes/interns.routes";
-import { errorHandler } from "./middlewares/errorHandler";
+        codeTitle: "Inicializar el proyecto y levantar un servidor",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== En la terminal =====
+// mkdir api-tareas && cd api-tareas
+// npm init -y
+// npm install express
+
+// ===== package.json (fragmento) =====
+// {
+//   "type": "module",
+//   "scripts": {
+//     "start": "node src/server.js",
+//     "dev": "node --watch src/server.js"
+//   },
+//   "dependencies": {
+//     "express": "^5.0.0"
+//   }
+// }
+
+// ===== src/server.js =====
+import express from "express";
 
 const app = express();
+const PORT = 4000;
+
+// Ruta GET a la raíz: responde con texto plano
+app.get("/", (req, res) => {
+  res.send("API de tareas funcionando");
+});
+
+// Ruta GET que responde con JSON
+app.get("/salud", (req, res) => {
+  res.json({ estado: "ok" });
+});
+
+app.listen(PORT, () => {
+  console.log("Servidor escuchando en http://localhost:" + PORT);
+});
+
+// Para probarlo:
+// npm run dev
+// y abre http://localhost:4000/salud en el navegador`,
+      },
+      {
+        id: "ex-l2",
+        title: "Estructura del proyecto por capas",
+        duration: "10 min",
+        summary:
+          "Cuando una API crece, meter todo en un solo archivo la vuelve imposible de mantener. La solución es dividir el código en capas, donde cada una tiene una única responsabilidad: las rutas definen las URLs, los controladores traducen entre HTTP y tu aplicación, y los servicios contienen la lógica de negocio. También separamos la configuración de Express (app.js) del arranque del servidor (server.js). En esta lección vamos a ver la estructura de carpetas y el recorrido de una request por las capas.",
+        keyPoints: [
+          "Capa de rutas (routes/): define qué URL y qué verbo HTTP corresponden a qué controlador. No tiene lógica.",
+          "Capa de controladores (controllers/): lee la request (params, query, body), llama al servicio y arma la response con el código de estado. Conoce HTTP.",
+          "Capa de servicios (services/): contiene las reglas de negocio y el acceso a los datos. No sabe nada de req ni de res, por eso es reutilizable y fácil de probar.",
+          "Middlewares (middlewares/): funciones que se ejecutan antes o después de los controladores (logs, validación, autenticación, errores).",
+          "Separa app.js (crea y configura la app Express y la exporta) de server.js (llama a listen). Así puedes importar la app en los tests sin abrir un puerto.",
+          "El flujo es: request → middlewares → ruta → controlador → servicio → controlador → response.",
+          "La regla de dependencia va en un solo sentido: las rutas conocen a los controladores, los controladores a los servicios y los servicios no conocen a nadie de arriba.",
+          "No hay una estructura única correcta. Lo importante es que el equipo la respete y que cada archivo tenga una sola razón para cambiar.",
+        ],
+        codeTitle: "Estructura de carpetas y separación app / server",
+        codeLanguage: "javascript",
+        codeSnippet: `// Estructura del proyecto:
+// api-tareas/
+// ├── src/
+// │   ├── app.js                      -> configura Express y lo exporta
+// │   ├── server.js                   -> arranca el servidor (listen)
+// │   ├── config/
+// │   │   └── env.js                  -> variables de entorno
+// │   ├── routes/
+// │   │   ├── index.js                -> agrupa todas las rutas
+// │   │   └── tareas.routes.js
+// │   ├── controllers/
+// │   │   └── tareas.controller.js
+// │   ├── services/
+// │   │   └── tareas.service.js
+// │   ├── middlewares/
+// │   │   ├── logger.js
+// │   │   ├── validar.js
+// │   │   ├── autenticar.js
+// │   │   └── errores.js
+// │   └── utils/
+// │       └── errors.js               -> clases de error propias
+// ├── .env
+// ├── .gitignore
+// └── package.json
+
+// Flujo de una request:
+// GET /api/tareas/5
+//   -> middleware logger
+//   -> router: tareas.routes.js
+//   -> controlador: tareas.controller.js (lee el id de la URL)
+//   -> servicio: tareas.service.js (busca la tarea)
+//   -> el controlador responde con res.json(...)
+
+// ===== src/app.js =====
+import express from "express";
+
+const app = express();
+
 app.use(express.json());
 
-app.use("/api/interns", internRouter);
-app.use(errorHandler);
+app.get("/salud", (req, res) => {
+  res.json({ estado: "ok" });
+});
 
-const PORT = process.env.PORT ?? 4000;
-app.listen(PORT, () => console.log(\`Servidor activo en puerto \${PORT}\`));`,
+// Más adelante: app.use("/api", routes) y los middlewares de errores
+
+export default app;
+
+// ===== src/server.js =====
+import app from "./app.js";
+
+const PORT = 4000;
+
+app.listen(PORT, () => {
+  console.log("Servidor escuchando en http://localhost:" + PORT);
+});`,
       },
       {
-        id: "ne-l2",
-        title: "Middlewares: interceptar, validar y proteger peticiones",
-        duration: "20 min",
+        id: "ex-l3",
+        title: "Rutas RESTful y express.Router",
+        duration: "12 min",
         summary:
-          "Un middleware es una función con acceso a req, res y next(). Permite validar payloads, verificar tokens y capturar errores antes de que lleguen al controlador.",
+          "REST es un estilo para diseñar APIs donde cada recurso (tareas, usuarios, productos) tiene su propia URL y el verbo HTTP indica la acción. Una buena API se puede adivinar: si sabes que existe /tareas, ya sabes cómo pedir una tarea, crearla o borrarla. En Express, las rutas de cada recurso se agrupan en un express.Router, un mini-servidor que luego se monta bajo un prefijo. En esta lección vamos a ver cómo diseñar las URLs y cómo organizarlas.",
         keyPoints: [
-          "Llama siempre a next() para pasar el control al siguiente eslabón de la cadena.",
-          "Usa un middleware final de cuatro argumentos (err, req, res, next) para centralizar errores.",
-          "Valida los datos de entrada antes de ejecutar consultas en base de datos.",
+          "Las URLs representan recursos (sustantivos en plural), no acciones: /tareas y /tareas/5, nunca /obtenerTareas ni /borrarTarea.",
+          "El verbo define la acción: GET (leer), POST (crear), PUT (reemplazar completo), PATCH (modificar parcialmente) y DELETE (eliminar).",
+          "GET y DELETE no llevan body. POST, PUT y PATCH reciben los datos en el body.",
+          "PUT reemplaza el recurso entero, por lo que el cliente debe enviar todos los campos. PATCH modifica solo los campos enviados. En la práctica PATCH es lo más habitual para ediciones.",
+          "Las rutas se agrupan con express.Router() en un archivo por recurso y se montan con app.use('/api/tareas', router). Dentro del router las rutas son relativas a ese prefijo.",
+          "Los segmentos variables se declaran con dos puntos (/:id) y los filtros opcionales van en la query string (/tareas?completada=true).",
+          "router.route('/:id') permite encadenar varios verbos sobre la misma URL sin repetirla.",
+          "Versionar la API con un prefijo (/api/v1) facilita hacer cambios incompatibles en el futuro sin romper a los clientes existentes.",
         ],
-        codeTitle: "Middleware de validación de datos",
-        codeLanguage: "ts",
-        codeSnippet: `import { Request, Response, NextFunction } from "express";
+        codeTitle: "Router de tareas con los cinco verbos",
+        codeLanguage: "javascript",
+        codeSnippet: `// Diseño de la API de tareas:
+// GET    /api/tareas          -> lista las tareas (admite ?completada=true)
+// GET    /api/tareas/:id      -> trae una tarea
+// POST   /api/tareas          -> crea una tarea
+// PUT    /api/tareas/:id      -> reemplaza una tarea completa
+// PATCH  /api/tareas/:id      -> modifica algunos campos
+// DELETE /api/tareas/:id      -> elimina una tarea
 
-export function validateInternPayload(req: Request, res: Response, next: NextFunction) {
-  const { name, email } = req.body;
-  if (!name || !email) {
-    return res.status(400).json({ error: "Nombre y correo son obligatorios." });
+// ===== src/routes/tareas.routes.js =====
+import { Router } from "express";
+
+const router = Router();
+
+// Por ahora los handlers son simples; en la lección 5 pasan a controladores
+router.get("/", (req, res) => {
+  res.json({ mensaje: "Listar tareas" });
+});
+
+router.post("/", (req, res) => {
+  res.status(201).json({ mensaje: "Crear tarea" });
+});
+
+// Varias acciones sobre la misma URL con route()
+router
+  .route("/:id")
+  .get((req, res) => res.json({ mensaje: "Obtener tarea " + req.params.id }))
+  .put((req, res) => res.json({ mensaje: "Reemplazar tarea " + req.params.id }))
+  .patch((req, res) => res.json({ mensaje: "Modificar tarea " + req.params.id }))
+  .delete((req, res) => res.status(204).send());
+
+export default router;
+
+// ===== src/routes/index.js =====
+import { Router } from "express";
+import tareasRoutes from "./tareas.routes.js";
+
+const router = Router();
+
+router.use("/tareas", tareasRoutes);
+// router.use("/usuarios", usuariosRoutes);  // futuros recursos
+
+export default router;
+
+// ===== src/app.js (fragmento) =====
+// import routes from "./routes/index.js";
+// app.use("/api", routes);   // todas las rutas quedan bajo /api`,
+      },
+      {
+        id: "ex-l4",
+        title: "Request, Response y códigos de estado",
+        duration: "12 min",
+        summary:
+          "Cada vez que un cliente llama a tu API, Express te entrega un objeto req con todo lo que envió y un objeto res para responderle. Saber de dónde sale cada dato (la URL, la query string o el body) y qué código de estado devolver es lo que distingue una API clara de una confusa. El código de estado es la primera pista que recibe el cliente sobre qué pasó, así que conviene usar los estándar. En esta lección vamos a ver cómo leer la request y cómo responder correctamente.",
+        keyPoints: [
+          "req.params contiene los segmentos de la URL (/tareas/:id). Siempre llegan como string, así que conviértelos con Number() cuando corresponda.",
+          "req.query contiene los parámetros de la query string (?completada=true). También son siempre strings. En Express 5 es de solo lectura: léelo, pero no lo reasignes.",
+          "req.body contiene los datos enviados por POST, PUT o PATCH. Solo existe si registraste el middleware express.json(). En Express 5, sin ese middleware o sin body, req.body es undefined.",
+          "res.json(datos) envía JSON y configura el header Content-Type. res.status(codigo) fija el código y se encadena: res.status(201).json(datos).",
+          "Éxito: 200 OK (lectura o modificación), 201 Created (se creó un recurso), 204 No Content (éxito sin body, típico de DELETE).",
+          "Error del cliente: 400 Bad Request (datos inválidos), 401 Unauthorized (falta autenticarse), 403 Forbidden (autenticado pero sin permiso), 404 Not Found (no existe), 409 Conflict (choca con el estado actual, por ejemplo un email repetido).",
+          "Error del servidor: 500 Internal Server Error. Indica que falló algo inesperado en tu código, no que el cliente se equivocó.",
+          "Mantén un formato de error consistente en toda la API, por ejemplo { error: 'mensaje' }, para que los clientes puedan manejarlo siempre igual.",
+        ],
+        codeTitle: "Leer la request y responder con el código correcto",
+        codeLanguage: "javascript",
+        codeSnippet: `import { Router } from "express";
+
+const router = Router();
+
+let tareas = [
+  { id: 1, titulo: "Aprender Express", completada: false },
+  { id: 2, titulo: "Armar mi primera API", completada: true },
+];
+let siguienteId = 3;
+
+// GET /api/tareas?completada=true -> usa req.query
+router.get("/", (req, res) => {
+  const { completada } = req.query; // siempre es string o undefined
+
+  if (completada === undefined) {
+    return res.status(200).json(tareas);
   }
-  next();
-}`,
+
+  const filtradas = tareas.filter((t) => t.completada === (completada === "true"));
+  res.json(filtradas);
+});
+
+// GET /api/tareas/:id -> usa req.params
+router.get("/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const tarea = tareas.find((t) => t.id === id);
+
+  if (!tarea) {
+    return res.status(404).json({ error: "Tarea no encontrada" });
+  }
+  res.json(tarea);
+});
+
+// POST /api/tareas -> usa req.body (requiere express.json())
+router.post("/", (req, res) => {
+  const { titulo } = req.body ?? {};
+
+  if (!titulo) {
+    return res.status(400).json({ error: "El título es obligatorio" });
+  }
+
+  const nueva = { id: siguienteId++, titulo, completada: false };
+  tareas.push(nueva);
+  res.status(201).json(nueva); // 201: se creó un recurso
+});
+
+// DELETE /api/tareas/:id -> 204 sin body
+router.delete("/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const existe = tareas.some((t) => t.id === id);
+
+  if (!existe) {
+    return res.status(404).json({ error: "Tarea no encontrada" });
+  }
+
+  tareas = tareas.filter((t) => t.id !== id);
+  res.status(204).send();
+});
+
+export default router;`,
       },
       {
-        id: "ne-l3",
-        title: "Controladores y diseño de rutas REST",
-        duration: "25 min",
+        id: "ex-l5",
+        title: "Controladores y servicios desacoplados",
+        duration: "12 min",
         summary:
-          "Las rutas definen qué URL atiende cada operación, mientras los controladores coordinan la respuesta y delegan el acceso a datos a la capa de servicios.",
+          "En la lección anterior, cada handler mezclaba tres cosas: leer la request, aplicar la lógica y armar la response. Eso funciona al principio, pero cuando la lógica crece se vuelve difícil de probar y de reutilizar. La solución es repartir las responsabilidades: el controlador se ocupa de HTTP y el servicio de la lógica de negocio. El servicio no importa Express, no conoce req ni res, y por eso puede usarse desde una API, un script o un test. En esta lección vamos a refactorizar las tareas en dos capas.",
         keyPoints: [
-          "Usa sustantivos en plural para recursos (/api/modules, /api/practices).",
-          "Mantén los controladores cortos y enfocados en HTTP (leer params/body y responder).",
-          "Prueba tus endpoints con Thunder Client, Postman o curl antes de integrarlos al frontend.",
+          "Controlador: lee req.params, req.query y req.body, llama al servicio, y decide el código de estado y el formato de la response. Es la única capa que habla HTTP.",
+          "Servicio: recibe datos simples (números, strings, objetos), aplica las reglas de negocio y devuelve resultados. No importa Express ni usa req/res.",
+          "Un servicio desacoplado se puede probar llamando a la función directamente, sin levantar un servidor ni simular requests.",
+          "El controlador debe ser delgado: si tiene muchos if con reglas del negocio, esa lógica pertenece al servicio.",
+          "Con esta separación, cambiar la fuente de datos (de un array en memoria a una base de datos) solo afecta al servicio. Los controladores y las rutas no se tocan.",
+          "Para que el servicio informe que algo no existe, por ahora devuelve null o undefined y el controlador lo traduce a un 404. En la lección 9 lo reemplazamos por errores propios.",
+          "Con ES Modules, exporta cada función con export y las importas juntas con import * as tareasService.",
+          "Las rutas quedan limpias: solo conectan verbo y URL con una función del controlador.",
         ],
+        codeTitle: "Servicio, controlador y ruta de tareas",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== src/services/tareas.service.js =====
+// Lógica de negocio y datos. No importa express: no conoce req ni res.
+
+let tareas = [
+  { id: 1, titulo: "Aprender Express", completada: false },
+  { id: 2, titulo: "Armar mi primera API", completada: true },
+];
+let siguienteId = 3;
+
+export function listar({ completada } = {}) {
+  if (completada === undefined) return tareas;
+  return tareas.filter((t) => t.completada === completada);
+}
+
+export function obtenerPorId(id) {
+  return tareas.find((t) => t.id === id) ?? null;
+}
+
+export function crear({ titulo, completada = false }) {
+  const nueva = { id: siguienteId++, titulo, completada };
+  tareas.push(nueva);
+  return nueva;
+}
+
+export function actualizar(id, cambios) {
+  const tarea = obtenerPorId(id);
+  if (!tarea) return null;
+  Object.assign(tarea, cambios);
+  return tarea;
+}
+
+export function eliminar(id) {
+  const existe = tareas.some((t) => t.id === id);
+  tareas = tareas.filter((t) => t.id !== id);
+  return existe; // true si había algo para borrar
+}
+
+// ===== src/controllers/tareas.controller.js =====
+// Traduce entre HTTP y el servicio. Es la única capa que usa req y res.
+import * as tareasService from "../services/tareas.service.js";
+
+export function listar(req, res) {
+  const { completada } = req.query;
+  const filtro = completada === undefined ? {} : { completada: completada === "true" };
+  res.json(tareasService.listar(filtro));
+}
+
+export function obtener(req, res) {
+  const tarea = tareasService.obtenerPorId(Number(req.params.id));
+  if (!tarea) return res.status(404).json({ error: "Tarea no encontrada" });
+  res.json(tarea);
+}
+
+export function crear(req, res) {
+  const nueva = tareasService.crear(req.body);
+  res.status(201).json(nueva);
+}
+
+export function actualizar(req, res) {
+  const tarea = tareasService.actualizar(Number(req.params.id), req.body);
+  if (!tarea) return res.status(404).json({ error: "Tarea no encontrada" });
+  res.json(tarea);
+}
+
+export function eliminar(req, res) {
+  const existia = tareasService.eliminar(Number(req.params.id));
+  if (!existia) return res.status(404).json({ error: "Tarea no encontrada" });
+  res.status(204).send();
+}
+
+// ===== src/routes/tareas.routes.js =====
+// Solo conecta verbo + URL con una función del controlador.
+import { Router } from "express";
+import * as controller from "../controllers/tareas.controller.js";
+
+const router = Router();
+
+router.get("/", controller.listar);
+router.get("/:id", controller.obtener);
+router.post("/", controller.crear);
+router.patch("/:id", controller.actualizar);
+router.delete("/:id", controller.eliminar);
+
+export default router;`,
+      },
+      {
+        id: "ex-l6",
+        title: "Middlewares: concepto y registro de logs",
+        duration: "12 min",
+        summary:
+          "Un middleware es una función que se ejecuta en el medio del camino entre la request y la response. Recibe req, res y next, y puede leer o modificar la request, cortar el flujo respondiendo ella misma, o pasarle el control al siguiente middleware llamando a next(). Con ellos resolvemos tareas transversales (registrar logs, validar, autenticar, manejar errores) sin repetir código en cada ruta. Ya usaste uno sin saberlo: express.json(). En esta lección vamos a ver cómo funcionan y cómo escribir uno propio para registrar logs.",
+        keyPoints: [
+          "Un middleware es una función (req, res, next). Si no responde, debe llamar a next(); si no lo hace, la request queda colgada.",
+          "Se ejecutan en el orden en que se registran. Por eso express.json() y el logger van antes de las rutas.",
+          "Alcance: a nivel de aplicación (app.use(mw)), a nivel de router (router.use(mw)) o en una ruta puntual (router.get('/ruta', mw, controlador)).",
+          "Un middleware puede cortar el flujo respondiendo directamente (por ejemplo con un 401). En ese caso no llama a next().",
+          "Un middleware puede agregar datos a req (por ejemplo req.usuario) para que los usen los middlewares y controladores siguientes.",
+          "Para el log de cada request, escucha el evento 'finish' de res: se dispara cuando la respuesta ya se envió, y ahí conoces el código de estado y el tiempo total.",
+          "En proyectos reales se suele usar la librería morgan, que hace esto mismo con formatos listos. Escribir uno propio ayuda a entender cómo funciona.",
+          "No registres datos sensibles en los logs: contraseñas, tokens ni el body completo de un login.",
+        ],
+        codeTitle: "Un middleware de logs y cómo registrarlo",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== src/middlewares/logger.js =====
+export function logger(req, res, next) {
+  const inicio = Date.now();
+
+  // 'finish' se dispara cuando la respuesta ya se envió al cliente
+  res.on("finish", () => {
+    const ms = Date.now() - inicio;
+    console.log(
+      new Date().toISOString() + " " +
+      req.method + " " +
+      req.originalUrl + " -> " +
+      res.statusCode + " (" + ms + " ms)"
+    );
+  });
+
+  next(); // pasa el control al siguiente middleware o ruta
+}
+
+// ===== src/app.js =====
+import express from "express";
+import { logger } from "./middlewares/logger.js";
+import routes from "./routes/index.js";
+
+const app = express();
+
+// El orden importa: se ejecutan de arriba hacia abajo
+app.use(logger);          // 1. registra todas las requests
+app.use(express.json());  // 2. parsea el body JSON
+app.use("/api", routes);  // 3. las rutas
+
+export default app;
+
+// Ejemplo de salida en la consola:
+// 2026-12-11T15:30:12.345Z GET /api/tareas -> 200 (3 ms)
+// 2026-12-11T15:30:15.801Z POST /api/tareas -> 201 (2 ms)
+
+// ===== Middleware a nivel de ruta (solo para algunas rutas) =====
+// function soloEnDesarrollo(req, res, next) {
+//   if (process.env.NODE_ENV === "production") {
+//     return res.status(404).json({ error: "No disponible" }); // corta el flujo
+//   }
+//   next();
+// }
+// router.get("/debug", soloEnDesarrollo, controladorDebug);
+
+// ===== Alternativa con librería =====
+// npm install morgan
+// import morgan from "morgan";
+// app.use(morgan("dev"));`,
+      },
+      {
+        id: "ex-l7",
+        title: "Validación de entradas con middlewares",
+        duration: "12 min",
+        summary:
+          "Nunca hay que confiar en lo que llega desde afuera: el cliente puede enviar un título vacío, un número donde esperabas un texto o un body que ni siquiera existe. Validar en cada controlador llena el código de if repetidos. La solución es un middleware de validación reutilizable: recibe un esquema, revisa el body y, si es inválido, responde 400 sin llegar nunca al controlador. Usaremos Zod, la misma librería que vimos para validar datos de una API, ahora aplicada del lado del servidor.",
+        keyPoints: [
+          "Valida en el borde: apenas la request entra a la aplicación. Así el controlador y el servicio pueden asumir que los datos son correctos.",
+          "Instala Zod con npm install zod y define un esquema por cada operación: uno para crear y otro (parcial) para modificar.",
+          "schema.safeParse(datos) no lanza excepciones: devuelve { success: true, data } o { success: false, error }. error.issues detalla qué campo falló y por qué.",
+          "Un middleware factory es una función que recibe un esquema y devuelve el middleware: validar(esquema). Así se reutiliza con cualquier recurso.",
+          "Si la validación falla, responde 400 con el detalle y no llames a next(). Si pasa, reemplaza req.body por los datos limpios (data) y llama a next().",
+          "Zod descarta por defecto las propiedades que no están en el esquema, lo que evita que alguien envíe campos que no debería (por ejemplo id o rol).",
+          "schema.partial() convierte todos los campos en opcionales, ideal para PATCH. Para PUT usa el esquema completo.",
+          "Valida también req.params cuando importe (por ejemplo, que id sea un número). Evita reasignar req.query, que en Express 5 es de solo lectura.",
+        ],
+        codeTitle: "Middleware de validación reutilizable con Zod",
+        codeLanguage: "javascript",
+        codeSnippet: `// npm install zod
+
+// ===== src/schemas/tareas.schema.js =====
+import { z } from "zod";
+
+export const crearTareaSchema = z.object({
+  titulo: z.string().min(3, "El título debe tener al menos 3 caracteres"),
+  completada: z.boolean().optional(),
+});
+
+// PATCH: todos los campos pasan a ser opcionales
+export const actualizarTareaSchema = crearTareaSchema.partial();
+
+// ===== src/middlewares/validar.js =====
+// Middleware factory: recibe un esquema y devuelve el middleware
+export function validar(esquema) {
+  return (req, res, next) => {
+    const resultado = esquema.safeParse(req.body);
+
+    if (!resultado.success) {
+      return res.status(400).json({
+        error: "Datos inválidos",
+        detalles: resultado.error.issues.map((i) => ({
+          campo: i.path.join("."),
+          mensaje: i.message,
+        })),
+      });
+    }
+
+    req.body = resultado.data; // datos ya validados y limpios
+    next();
+  };
+}
+
+// ===== src/routes/tareas.routes.js =====
+import { Router } from "express";
+import * as controller from "../controllers/tareas.controller.js";
+import { validar } from "../middlewares/validar.js";
+import {
+  crearTareaSchema,
+  actualizarTareaSchema,
+} from "../schemas/tareas.schema.js";
+
+const router = Router();
+
+router.get("/", controller.listar);
+router.get("/:id", controller.obtener);
+router.post("/", validar(crearTareaSchema), controller.crear);
+router.patch("/:id", validar(actualizarTareaSchema), controller.actualizar);
+router.delete("/:id", controller.eliminar);
+
+export default router;
+
+// Ejemplo: POST /api/tareas con { "titulo": "ab" } responde 400:
+// {
+//   "error": "Datos inválidos",
+//   "detalles": [
+//     { "campo": "titulo", "mensaje": "El título debe tener al menos 3 caracteres" }
+//   ]
+// }`,
+      },
+      {
+        id: "ex-l8",
+        title: "Autenticación con JWT",
+        duration: "15 min",
+        summary:
+          "La autenticación responde a la pregunta 'quién eres'. Una forma muy usada en APIs REST es el JWT (JSON Web Token): el usuario envía sus credenciales una vez a una ruta de login, el servidor verifica la contraseña y le devuelve un token firmado. A partir de ahí, el cliente envía ese token en el header Authorization de cada request y un middleware lo verifica antes de dejar pasar. En esta lección vamos a armar el login y el middleware que protege las rutas.",
+        keyPoints: [
+          "Las contraseñas nunca se guardan en texto plano: se guardan hasheadas con bcrypt (bcrypt.hash al registrar, bcrypt.compare al hacer login).",
+          "Un JWT es un token firmado con una clave secreta del servidor. Contiene datos (por ejemplo el id del usuario) y una fecha de expiración. Cualquiera puede leerlo, pero nadie puede modificarlo sin invalidar la firma.",
+          "No guardes información sensible dentro del token (contraseñas, datos personales): su contenido es legible.",
+          "El cliente envía el token en el header Authorization con el formato Bearer <token>.",
+          "El middleware de autenticación lee el header, verifica el token con jwt.verify y, si es válido, agrega los datos a req.usuario y llama a next(). Si no, responde 401.",
+          "Diferencia entre 401 y 403: 401 significa que no estás autenticado (token ausente o inválido). 403 significa que estás autenticado pero no tienes permiso para esa acción.",
+          "En el login responde con el mismo mensaje genérico tanto si el usuario no existe como si la contraseña es incorrecta, para no revelar qué emails están registrados.",
+          "La clave secreta (JWT_SECRET) vive en una variable de entorno, nunca escrita en el código ni subida a Git.",
+        ],
+        codeTitle: "Login con JWT y middleware que protege rutas",
+        codeLanguage: "javascript",
+        codeSnippet: `// npm install jsonwebtoken bcrypt
+
+// ===== src/services/auth.service.js =====
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
+
+// Usuarios en memoria (luego irán a una base de datos).
+// La contraseña se guarda como hash, nunca en texto plano.
+// El hash se genera así: await bcrypt.hash("secreto123", 10)
+const usuarios = [
+  { id: 1, email: "nico@example.com", passwordHash: "<hash generado con bcrypt>" },
+];
+
+export async function login(email, password) {
+  const usuario = usuarios.find((u) => u.email === email);
+  if (!usuario) return null;
+
+  const coincide = await bcrypt.compare(password, usuario.passwordHash);
+  if (!coincide) return null;
+
+  // sub (subject) es el nombre estándar para el id del usuario
+  return jwt.sign({ sub: usuario.id, email: usuario.email }, process.env.JWT_SECRET, {
+    expiresIn: "1h",
+  });
+}
+
+// ===== src/controllers/auth.controller.js =====
+import * as authService from "../services/auth.service.js";
+
+export async function login(req, res) {
+  const { email, password } = req.body;
+  const token = await authService.login(email, password);
+
+  if (!token) {
+    // mismo mensaje si falla el email o la contraseña
+    return res.status(401).json({ error: "Credenciales inválidas" });
+  }
+  res.json({ token });
+}
+
+// ===== src/middlewares/autenticar.js =====
+import jwt from "jsonwebtoken";
+
+export function autenticar(req, res, next) {
+  const header = req.headers.authorization; // "Bearer eyJhbGciOi..."
+
+  if (!header || !header.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Falta el token de autenticación" });
+  }
+
+  const token = header.slice("Bearer ".length);
+
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    req.usuario = { id: payload.sub, email: payload.email }; // disponible más adelante
+    next();
+  } catch {
+    // token vencido, alterado o malformado
+    return res.status(401).json({ error: "Token inválido o vencido" });
+  }
+}
+
+// ===== src/routes/index.js =====
+import { Router } from "express";
+import tareasRoutes from "./tareas.routes.js";
+import authRoutes from "./auth.routes.js"; // POST /auth/login
+import { autenticar } from "../middlewares/autenticar.js";
+
+const router = Router();
+
+router.use("/auth", authRoutes);               // pública
+router.use("/tareas", autenticar, tareasRoutes); // protegida: exige token
+
+export default router;
+
+// Uso desde el cliente:
+// 1. POST /api/auth/login  con { email, password }  -> { token }
+// 2. GET  /api/tareas  con el header  Authorization: Bearer <token>`,
+      },
+      {
+        id: "ex-l9",
+        title: "Manejo centralizado de errores",
+        duration: "12 min",
+        summary:
+          "Hasta ahora cada controlador respondía sus propios errores, con el mismo código repetido en muchos lugares. Express permite concentrar todo en un único middleware de errores, que recibe cuatro parámetros (err, req, res, next) y se registra al final. Cualquier parte de la aplicación puede lanzar un error y este middleware lo convierte en una respuesta JSON consistente, con el código de estado adecuado. Además, un error inesperado se registra en el servidor pero nunca expone detalles internos al cliente. En esta lección vamos a armar ese sistema.",
+        keyPoints: [
+          "Un middleware de errores se reconoce por tener exactamente cuatro parámetros: (err, req, res, next). Aunque no uses next, debes declararlo, o Express no lo tratará como manejador de errores.",
+          "Se registra después de todas las rutas y los demás middlewares, porque Express lo busca hacia adelante en la cadena.",
+          "Crea una clase propia (AppError) que extienda Error y guarde un código de estado. Los servicios lanzan AppError y el middleware lo traduce a la response.",
+          "Los errores inesperados (bugs, caída de la base de datos) llegan al middleware sin ser AppError: se registran con console.error y se responde un 500 genérico, sin mostrar el stack ni el mensaje interno.",
+          "Express 5 captura automáticamente las excepciones de los handlers async y las envía al middleware de errores. En Express 4 hay que usar try/catch con next(err) o un wrapper.",
+          "Agrega un middleware 404 antes del de errores para las rutas que no existen. Es un middleware común, sin el parámetro err.",
+          "Los errores de body-parser (por ejemplo un JSON mal formado) llegan con err.type igual a 'entity.parse.failed': tradúcelos a 400.",
+          "Con este esquema los controladores se simplifican: ya no hacen if (!tarea) return res.status(404)..., sino que el servicio lanza el error y listo.",
+        ],
+        codeTitle: "AppError, middleware de errores y 404",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== src/utils/errors.js =====
+export class AppError extends Error {
+  constructor(mensaje, status = 500) {
+    super(mensaje);
+    this.name = "AppError";
+    this.status = status;
+  }
+}
+
+export const noEncontrado = (mensaje = "Recurso no encontrado") =>
+  new AppError(mensaje, 404);
+
+// ===== src/services/tareas.service.js (ahora lanza errores) =====
+import { noEncontrado } from "../utils/errors.js";
+
+let tareas = [{ id: 1, titulo: "Aprender Express", completada: false }];
+
+export function obtenerPorId(id) {
+  const tarea = tareas.find((t) => t.id === id);
+  if (!tarea) throw noEncontrado("Tarea no encontrada");
+  return tarea;
+}
+
+// ===== src/controllers/tareas.controller.js (más simple) =====
+import * as tareasService from "../services/tareas.service.js";
+
+export function obtener(req, res) {
+  // si no existe, el servicio lanza AppError y el error llega al middleware
+  const tarea = tareasService.obtenerPorId(Number(req.params.id));
+  res.json(tarea);
+}
+
+// ===== src/middlewares/errores.js =====
+import { AppError } from "../utils/errors.js";
+
+// Rutas que no existen
+export function rutaNoEncontrada(req, res) {
+  res.status(404).json({
+    error: "Ruta no encontrada: " + req.method + " " + req.originalUrl,
+  });
+}
+
+// Manejador central: DEBE tener 4 parámetros
+export function manejarErrores(err, req, res, next) {
+  // Errores esperados, lanzados por nosotros
+  if (err instanceof AppError) {
+    return res.status(err.status).json({ error: err.message });
+  }
+
+  // JSON mal formado en el body
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "El body no es un JSON válido" });
+  }
+
+  // Errores inesperados: se registran, pero no se exponen detalles
+  console.error(err);
+  res.status(500).json({ error: "Error interno del servidor" });
+}
+
+// ===== src/app.js (el orden es clave) =====
+// import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
+//
+// app.use(logger);
+// app.use(express.json());
+// app.use("/api", routes);
+//
+// app.use(rutaNoEncontrada);   // 1. si ninguna ruta respondió -> 404
+// app.use(manejarErrores);     // 2. siempre al final
+
+// En Express 4 un handler async necesitaría try/catch + next(err).
+// En Express 5 alcanza con lanzar el error.`,
+      },
+      {
+        id: "ex-l10",
+        title: "Configuración y seguridad básica",
+        duration: "10 min",
+        summary:
+          "Una API robusta no solo funciona: se configura sin tocar el código y se protege de los problemas más comunes. Los valores que cambian según el entorno (el puerto, la clave del JWT, la URL de la base de datos) se guardan en variables de entorno, y los secretos nunca se suben a Git. Además, dos librerías pequeñas aportan una base de seguridad con muy poco esfuerzo: helmet agrega headers HTTP de protección y cors controla qué sitios web pueden llamar a tu API desde el navegador. En esta lección vamos a ver cómo armarlo y cómo dejar el proyecto listo para integrarlo con el frontend.",
+        keyPoints: [
+          "Las variables de entorno viven en un archivo .env que no se sube a Git (agrégalo al .gitignore). Se sube un .env.example con los nombres de las variables y valores de ejemplo, sin secretos.",
+          "Desde Node 20.6 puedes cargar el archivo con el flag --env-file=.env, sin instalar dotenv. Luego lees los valores con process.env.NOMBRE. Todos llegan como string.",
+          "Centraliza la lectura en un único archivo config/env.js y valídalo con Zod: si falta una variable obligatoria, la app falla al arrancar con un mensaje claro, en lugar de romperse más tarde.",
+          "helmet agrega headers de seguridad estándar con una sola línea: app.use(helmet()).",
+          "CORS: los navegadores bloquean por defecto las llamadas entre orígenes distintos (por ejemplo, tu frontend en localhost:3000 llamando a la API en localhost:4000). Con cors indicas qué orígenes están permitidos. Evita dejarlo abierto a todos en producción.",
+          "Registra helmet y cors al principio de la cadena, antes de las rutas.",
+          "Otras buenas prácticas: limitar el tamaño del body con express.json({ limit: '1mb' }), usar rate limiting (express-rate-limit) para frenar abusos y no devolver nunca el stack de un error al cliente.",
+          "Antes de dar por terminada la API, pruébala con herramientas como Postman o Thunder Client, y para tests automáticos importa app.js en un test con supertest.",
+        ],
+        codeTitle: "Variables de entorno validadas, helmet y cors",
+        codeLanguage: "javascript",
+        codeSnippet: `// npm install helmet cors
+
+// ===== .env (NO se sube a Git) =====
+// PORT=4000
+// JWT_SECRET=una-clave-larga-y-aleatoria-de-al-menos-32-caracteres
+// FRONTEND_URL=http://localhost:3000
+
+// ===== .env.example (SÍ se sube a Git, sin secretos reales) =====
+// PORT=4000
+// JWT_SECRET=cambia-esto
+// FRONTEND_URL=http://localhost:3000
+
+// ===== .gitignore =====
+// node_modules/
+// .env
+
+// ===== package.json (scripts) =====
+// "scripts": {
+//   "start": "node --env-file=.env src/server.js",
+//   "dev": "node --watch --env-file=.env src/server.js"
+// }
+
+// ===== src/config/env.js =====
+import { z } from "zod";
+
+const esquema = z.object({
+  PORT: z.coerce.number().default(4000), // coerce: de string a number
+  JWT_SECRET: z.string().min(16, "JWT_SECRET debe tener al menos 16 caracteres"),
+  FRONTEND_URL: z.string().url(),
+});
+
+// Si falta algo o es inválido, lanza un error claro al arrancar
+export const env = esquema.parse(process.env);
+
+// ===== src/app.js =====
+import express from "express";
+import helmet from "helmet";
+import cors from "cors";
+import { env } from "./config/env.js";
+import { logger } from "./middlewares/logger.js";
+import routes from "./routes/index.js";
+import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
+
+const app = express();
+
+app.use(helmet());                                  // headers de seguridad
+app.use(cors({ origin: env.FRONTEND_URL }));        // solo tu frontend
+app.use(logger);
+app.use(express.json({ limit: "1mb" }));
+
+app.use("/api", routes);
+
+app.use(rutaNoEncontrada);
+app.use(manejarErrores);
+
+export default app;
+
+// ===== src/server.js =====
+import app from "./app.js";
+import { env } from "./config/env.js";
+
+app.listen(env.PORT, () => {
+  console.log("API escuchando en http://localhost:" + env.PORT);
+});`,
       },
     ],
     practiceTitle: "Construcción de API REST propia con Express",
