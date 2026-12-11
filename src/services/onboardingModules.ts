@@ -548,6 +548,213 @@ Si te piden correcciones, vuelves a la rama y repites el paso 3 y el 4. El PR se
     ],
     lessons: [
       {
+        id: "ts-l1",
+        title: "TypeScript esencial",
+        duration: "10 min",
+        summary:
+          "TypeScript es JavaScript con tipos. Los tipos te permiten describir qué forma tienen tus datos (un texto, un número, un objeto con ciertas propiedades) y el editor te avisa de los errores mientras escribes, antes de ejecutar el programa. Esto evita bugs típicos como llamar a una función con un argumento equivocado o acceder a una propiedad que no existe. En esta lección vamos a ver los tipos básicos, cómo describir objetos con interface y type, y cómo combinar tipos con uniones.",
+        keyPoints: [
+          "Tipos básicos: string, number, boolean, arrays (string[]) y objetos. TypeScript puede inferir muchos tipos solo, así que no hace falta anotar todo.",
+          "interface describe la forma de un objeto y se puede extender. type es más flexible y permite uniones y combinaciones. Para props de componentes, cualquiera de los dos funciona: lo importante es ser consistente en el equipo.",
+          "Las uniones (string | number) permiten que un valor tenga más de un tipo. Con strings literales ('admin' | 'user') limitás los valores posibles y evitás errores de tipeo.",
+          "Propiedades opcionales con ?: indican que el dato puede no estar. TypeScript te obliga a contemplar ese caso antes de usarlo.",
+          "Evitá any: desactiva el chequeo de tipos y pierde el sentido de usar TypeScript. Si no sabés el tipo, usá unknown y verificalo antes de usarlo.",
+        ],
+        codeTitle: "Tipos básicos, interface y uniones",
+        codeLanguage: "typescript",
+        codeSnippet: `# 1. Tipos básicos
+const nombre: string = "Deinsa";
+const edad: number = 34;
+const activo: boolean = true;
+const tecnologias: string[] = ["React", "TypeScript"];
+
+# 2. Describir un objeto con interface
+interface Usuario {
+  id: number;
+  nombre: string;
+  email: string;
+  telefono?: string; // opcional
+}
+
+const usuario: Usuario = {
+  id: 1,
+  nombre: "Deinsa",
+  email: "deinsa@example.com",
+};
+
+# 3. Uniones y strings literales con type
+type Rol = "admin" | "editor" | "lector";
+type Id = string | number;
+
+let rol: Rol = "admin";
+rol = "superadmin"; // Error: no es un valor permitido
+
+# 4. Funciones con parámetros y retorno tipados
+function saludar(user: Usuario): string {
+  return \`Hola, \${user.nombre}\`;
+}
+
+# 5. Manejar un valor opcional
+function mostrarTelefono(user: Usuario): string {
+  return user.telefono ?? "Sin teléfono";
+}`,
+      },
+      {
+        id: "ts-l2",
+        title: "Componentes React tipados",
+        duration: "12 min",
+        summary:
+          "Un componente de React es una función que recibe props y devuelve una interfaz. Si tipás esas props con una interface, el editor te autocompleta, te avisa si te olvidas una prop obligatoria y documenta el componente sin escribir una línea de documentación. En esta lección vamos a ver cómo tipar props, children, valores por defecto y eventos como onClick u onChange.",
+        keyPoints: [
+          "Define una interface para las props del componente (por convención, NombreProps) y usala en el parámetro de la función.",
+          "Las props opcionales se marcan con ? y se les puede dar un valor por defecto al desestructurar.",
+          "Para el contenido anidado utiliza children con el tipo React.ReactNode, que acepta texto, elementos, arrays o null.",
+          "Los eventos tienen sus propios tipos: React.MouseEvent para clicks y React.ChangeEvent<HTMLInputElement> para inputs. Para los handlers que recibe como prop, tipá la función: (id: number) => void.",
+          "useState infiere el tipo del valor inicial. Cuando arranca vacío o en null, indicalo con genéricos: useState<Usuario | null>(null).",
+        ],
+        codeTitle: "Props, children y eventos tipados",
+        codeLanguage: "tsx",
+        codeSnippet: `import { useState } from "react";
+
+# 1. Props tipadas con valores opcionales
+interface TarjetaUsuarioProps {
+  nombre: string;
+  email: string;
+  activo?: boolean; // opcional
+  onSeleccionar: (email: string) => void; // función como prop
+}
+
+function TarjetaUsuario({
+  nombre,
+  email,
+  activo = true, // valor por defecto
+  onSeleccionar,
+}: TarjetaUsuarioProps) {
+  return (
+    <div>
+      <h3>{nombre}</h3>
+      <p>{email}</p>
+      <span>{activo ? "Activo" : "Inactivo"}</span>
+      <button onClick={() => onSeleccionar(email)}>Seleccionar</button>
+    </div>
+  );
+}
+
+# 2. children tipado
+interface PanelProps {
+  titulo: string;
+  children: React.ReactNode;
+}
+
+function Panel({ titulo, children }: PanelProps) {
+  return (
+    <section>
+      <h2>{titulo}</h2>
+      {children}
+    </section>
+  );
+}
+
+# 3. Eventos y estado tipados
+function Buscador() {
+  const [texto, setTexto] = useState<string>("");
+
+  const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setTexto(e.target.value);
+  };
+
+  const handleClick = (e: React.MouseEvent<HTMLButtonElement>) => {
+    console.log("Buscando:", texto);
+  };
+
+  return (
+    <Panel titulo="Buscar usuarios">
+      <input value={texto} onChange={handleChange} />
+      <button onClick={handleClick}>Buscar</button>
+      <TarjetaUsuario
+        nombre="Deinsa"
+        email="deinsa@example.com"
+        onSeleccionar={(email) => console.log(email)}
+      />
+    </Panel>
+  );
+}`,
+      },
+      {
+        id: "ts-l3",
+        title: "Componentes reutilizables",
+        duration: "12 min",
+        summary:
+          "Un componente es reutilizable cuando sirve en muchos lugares sin tener que copiarlo y modificarlo. Para lograrlo, TypeScript te ayuda a definir variantes controladas (por ejemplo, un botón primario o secundario), a componer componentes chicos en otros más grandes y a escribir componentes genéricos que funcionan con distintos tipos de datos. En esta lección vamos a ver esas tres herramientas con ejemplos concretos.",
+        keyPoints: [
+          "Variantes con uniones de strings: type Variante = 'primario' | 'secundario' limita las opciones y el editor las autocompleta.",
+          "Extiende las props nativas de HTML con React.ComponentPropsWithoutRef<'button'> para que tu componente acepte onClick, disabled, type y demás sin redefinirlos.",
+          "Es preferible la composición: arma componentes chicos con una única responsabilidad y combinalos con children en lugar de crear uno gigante con decenas de props.",
+          "Los genéricos (<T>) permiten que un componente funcione con cualquier tipo de dato manteniendo el chequeo de tipos. Ideales para listas, tablas y selectores.",
+          "Evita la sobre-ingeniería: generaliza cuando tengas al menos dos usos reales, no antes.",
+        ],
+        codeTitle: "Variantes, props nativas y genéricos",
+        codeLanguage: "tsx",
+        codeSnippet: `// 1. Variantes con uniones y props nativas de <button>
+type Variante = "primario" | "secundario" | "peligro";
+
+interface BotonProps extends React.ComponentPropsWithoutRef<"button"> {
+  variante?: Variante;
+}
+
+function Boton({ variante = "primario", children, ...resto }: BotonProps) {
+  return (
+    <button className={\`btn btn-\${variante}\`} {...resto}>
+      {children}
+    </button>
+  );
+}
+
+// Uso: acepta onClick, disabled, type, etc. sin redefinirlos
+// <Boton variante="peligro" onClick={eliminar} disabled>Eliminar</Boton>
+
+// 2. Componente genérico: lista que sirve para cualquier tipo de dato
+interface ListaProps<T> {
+  items: T[];
+  renderItem: (item: T) => React.ReactNode;
+  getKey: (item: T) => string | number;
+}
+
+function Lista<T>({ items, renderItem, getKey }: ListaProps<T>) {
+  return (
+    <ul>
+      {items.map((item) => (
+        <li key={getKey(item)}>{renderItem(item)}</li>
+      ))}
+    </ul>
+  );
+}
+
+// 3. Uso con distintos tipos
+interface Producto {
+  id: number;
+  nombre: string;
+  precio: number;
+}
+
+function CatalogoProductos({ productos }: { productos: Producto[] }) {
+  return (
+    <Lista
+      items={productos}
+      getKey={(p) => p.id}
+      renderItem={(p) => (
+        <span>
+          {p.nombre} - $\{p.precio}
+        </span>
+      )}
+    />
+  );
+}
+
+// El mismo componente sirve para strings
+// <Lista items={["React", "Next"]} getKey={(s) => s} renderItem={(s) => <b>{s}</b>} />`,
+      },
+      {
         id: "rn-l1",
         title: "Componentes reutilizables y props tipadas con TypeScript",
         duration: "15 min",
