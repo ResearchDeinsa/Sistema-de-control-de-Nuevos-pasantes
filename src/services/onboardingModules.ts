@@ -2136,7 +2136,7 @@ import bcrypt from "bcrypt";
 // La contraseña se guarda como hash, nunca en texto plano.
 // El hash se genera así: await bcrypt.hash("secreto123", 10)
 const usuarios = [
-  { id: 1, email: "nico@example.com", passwordHash: "<hash generado con bcrypt>" },
+  { id: 1, email: "deinsa@example.com", passwordHash: "<hash generado con bcrypt>" },
 ];
 
 export async function login(email, password) {
@@ -2417,6 +2417,193 @@ app.listen(env.PORT, () => {
         ],
         correctIndex: 0,
         explanation: "La separación de responsabilidades evita archivos monolíticos y facilita el mantenimiento.",
+      },
+            {
+        id: "ne-q4",
+        question: "¿Cuál es la diferencia entre Node.js y Express?",
+        options: [
+          "Express es el entorno que ejecuta JavaScript en el servidor y Node.js es una librería que se instala encima.",
+          "Node.js es el entorno que ejecuta JavaScript fuera del navegador y Express es un framework que se instala sobre Node para crear servidores HTTP más fácilmente.",
+          "Son dos nombres distintos para exactamente la misma herramienta.",
+        ],
+        correctIndex: 1,
+        explanation: "Node.js ejecuta JavaScript en el servidor. Express no viene incluido: se instala con npm y simplifica la creación de rutas, middlewares y respuestas.",
+      },
+      {
+        id: "ne-q5",
+        question: "Estás desarrollando tu API y quieres que el servidor se reinicie solo cada vez que guardas un cambio. ¿Qué script conviene definir en el package.json?",
+        options: [
+          "\"dev\": \"node src/server.js --restart\"",
+          "\"dev\": \"npm install --watch\"",
+          "\"dev\": \"node --watch src/server.js\"",
+        ],
+        correctIndex: 2,
+        explanation: "El flag --watch de Node vuelve a ejecutar el archivo cada vez que detecta cambios, sin instalar nada extra. Se ejecuta con npm run dev.",
+      },
+      {
+        id: "ne-q6",
+        question: "En una API con separación por capas, ¿cuál de estas capas NO debería conocer los objetos req ni res?",
+        options: [
+          "Los controladores.",
+          "Los servicios.",
+          "Las rutas.",
+        ],
+        correctIndex: 1,
+        explanation: "El servicio contiene la lógica de negocio y recibe datos simples. Al no depender de HTTP, se puede reutilizar y probar sin levantar un servidor.",
+      },
+      {
+        id: "ne-q7",
+        question: "¿Por qué se recomienda separar app.js (configuración de Express) de server.js (donde se llama a listen)?",
+        options: [
+          "Porque Express no permite llamar a listen en el mismo archivo donde se crea la app.",
+          "Para que cada request se procese más rápido.",
+          "Para poder importar la app en los tests sin abrir un puerto.",
+        ],
+        correctIndex: 2,
+        explanation: "Al exportar la app desde app.js, un test puede importarla y simular requests sin ocupar un puerto. server.js solo se encarga de arrancar el servidor.",
+      },
+      {
+        id: "ne-q8",
+        question: "¿Cuál de estas rutas sigue mejor las convenciones de una API RESTful para eliminar la tarea con id 5?",
+        options: [
+          "GET /borrarTarea/5",
+          "POST /tareas/eliminar?id=5",
+          "DELETE /tareas/5",
+        ],
+        correctIndex: 2,
+        explanation: "En REST la URL representa el recurso (sustantivo en plural) y el verbo HTTP indica la acción. DELETE /tareas/5 se entiende sin documentación.",
+      },
+      {
+        id: "ne-q9",
+        question: "Un cliente solo quiere marcar una tarea como completada, sin reenviar el título ni los demás campos. ¿Qué verbo conviene usar?",
+        options: [
+          "PATCH, porque modifica solo los campos enviados.",
+          "PUT, porque siempre es el verbo para editar.",
+          "POST, porque envía datos en el body.",
+        ],
+        correctIndex: 0,
+        explanation: "PUT reemplaza el recurso completo, por lo que exige todos los campos. PATCH modifica solo los que se envían, ideal para ediciones parciales.",
+      },
+      {
+        id: "ne-q10",
+        question: "Un cliente llama a GET /api/tareas?completada=true. ¿Dónde encuentras el valor 'true' dentro del controlador?",
+        options: [
+          "En req.params.completada, como booleano.",
+          "En req.query.completada, como string.",
+          "En req.body.completada, como booleano.",
+        ],
+        correctIndex: 1,
+        explanation: "Los parámetros de la query string llegan en req.query y siempre son strings, así que hay que comparar con 'true' o convertirlos.",
+      },
+      {
+        id: "ne-q11",
+        question: "Un cliente pide GET /api/tareas/999 y esa tarea no existe. ¿Qué código de estado corresponde?",
+        options: [
+          "200 OK, con un body vacío.",
+          "500 Internal Server Error.",
+          "404 Not Found.",
+        ],
+        correctIndex: 2,
+        explanation: "404 indica que el recurso solicitado no existe. Un 500 se reserva para fallos inesperados del servidor, y un 200 daría a entender que todo salió bien.",
+      },
+      {
+        id: "ne-q12",
+        question: "Tienes la regla de negocio 'una tarea no puede tener el mismo título que otra ya existente'. ¿En qué capa debería implementarse?",
+        options: [
+          "En el servicio, porque las reglas de negocio no dependen de HTTP.",
+          "En el controlador, porque es el que recibe la request.",
+          "En el archivo de rutas, antes de llamar al controlador.",
+        ],
+        correctIndex: 0,
+        explanation: "Los controladores deben ser delgados. Las reglas del negocio van en el servicio, así se reutilizan y se prueban sin simular requests.",
+      },
+      {
+        id: "ne-q13",
+        question: "Quieres registrar en consola el método, la URL, el código de estado y el tiempo de cada request. ¿Cómo obtienes el código de estado dentro de un middleware de logs?",
+        options: [
+          "Leyendo req.statusCode apenas entra la request.",
+          "Escuchando el evento 'finish' de res, que se dispara cuando la respuesta ya se envió.",
+          "Llamando a next() dos veces seguidas.",
+        ],
+        correctIndex: 1,
+        explanation: "Cuando el middleware se ejecuta, la respuesta todavía no existe. Con res.on('finish') se espera a que se envíe y recién ahí se conocen el status final y la duración total.",
+      },
+      {
+        id: "ne-q14",
+        question: "Un cliente envía POST /api/tareas con un título de solo dos caracteres y tu middleware de validación detecta que es inválido. ¿Qué debe hacer ese middleware?",
+        options: [
+          "Llamar a next() igual y que el controlador decida qué hacer.",
+          "Guardar la tarea y avisar después por consola.",
+          "Responder 400 con el detalle del error y no llamar a next().",
+        ],
+        correctIndex: 2,
+        explanation: "Validar en el borde permite que el controlador asuma datos correctos. Si son inválidos, se responde 400 y la request nunca llega al controlador.",
+      },
+      {
+        id: "ne-q15",
+        question: "Ya tienes un esquema de Zod para crear tareas. ¿Cómo obtienes fácilmente un esquema para PATCH, donde todos los campos son opcionales?",
+        options: [
+          "Con crearTareaSchema.partial().",
+          "Escribiendo un middleware nuevo que ignore la validación.",
+          "Usando el mismo esquema, porque PATCH exige todos los campos.",
+        ],
+        correctIndex: 0,
+        explanation: "schema.partial() convierte todos los campos en opcionales, justo lo que necesita PATCH. PUT, en cambio, usa el esquema completo.",
+      },
+      {
+        id: "ne-q16",
+        question: "Un usuario inició sesión correctamente, pero intenta borrar una tarea que solo pueden borrar los administradores. ¿Qué código corresponde?",
+        options: [
+          "403 Forbidden: está autenticado, pero no tiene permiso.",
+          "401 Unauthorized: porque no tiene permiso.",
+          "404 Not Found: para ocultar que la acción existe.",
+        ],
+        correctIndex: 0,
+        explanation: "401 significa que no estás autenticado (falta el token o es inválido). 403 significa que sabemos quién eres, pero no tienes permiso para esa acción.",
+      },
+      {
+        id: "ne-q17",
+        question: "Al armar el JWT de un usuario, ¿qué información NO deberías incluir en su payload?",
+        options: [
+          "El id del usuario.",
+          "La fecha de expiración del token.",
+          "La contraseña o datos personales sensibles.",
+        ],
+        correctIndex: 2,
+        explanation: "El contenido de un JWT está firmado pero no cifrado: cualquiera puede leerlo. Solo se incluyen datos mínimos, como el id, y nunca información sensible.",
+      },
+      {
+        id: "ne-q18",
+        question: "Escribiste un middleware de errores con la forma function manejarErrores(err, req, res), pero Express nunca lo ejecuta cuando hay un error. ¿Cuál es la causa más probable?",
+        options: [
+          "Le falta el cuarto parámetro: Express solo reconoce un manejador de errores si declara (err, req, res, next).",
+          "Los middlewares de errores no pueden usar res.json().",
+          "Debería registrarse antes que las rutas con app.use().",
+        ],
+        correctIndex: 0,
+        explanation: "Express identifica los manejadores de errores por tener exactamente cuatro parámetros, aunque next no se use. Además, deben registrarse después de las rutas.",
+      },
+      {
+        id: "ne-q19",
+        question: "Dentro de un servicio ocurre un error inesperado (por ejemplo, un bug que lanza una excepción). ¿Qué debe hacer el middleware de errores centralizado?",
+        options: [
+          "Responder con el mensaje y el stack del error para ayudar a quien consume la API.",
+          "Registrar el error en el servidor y responder un 500 genérico, sin exponer detalles internos.",
+          "Responder siempre 400, porque el error vino de una request.",
+        ],
+        correctIndex: 1,
+        explanation: "Los errores inesperados se registran con console.error (o un logger) para investigarlos, pero al cliente solo se le devuelve un mensaje genérico para no filtrar información interna.",
+      },
+      {
+        id: "ne-q20",
+        question: "Tu frontend en http://localhost:3000 llama a tu API en http://localhost:4000 y el navegador bloquea la petición por una política de CORS. ¿Qué haces?",
+        options: [
+          "Desactivar el navegador del usuario para que no aplique CORS.",
+          "Cambiar el verbo de la request de GET a POST.",
+          "Instalar el middleware cors y permitir únicamente el origen del frontend, por ejemplo cors({ origin: env.FRONTEND_URL }).",
+        ],
+        correctIndex: 2,
+        explanation: "CORS lo aplica el navegador y se resuelve del lado del servidor indicando qué orígenes están permitidos. Conviene no dejarlo abierto a todos los orígenes en producción.",
       },
     ],
     resources: [
