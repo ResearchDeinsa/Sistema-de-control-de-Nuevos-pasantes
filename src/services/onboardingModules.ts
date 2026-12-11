@@ -2379,13 +2379,16 @@ app.listen(env.PORT, () => {
 });`,
       },
     ],
-    practiceTitle: "Construcción de API REST propia con Express",
+      practiceTitle: "Reto: API de tareas con autenticación y manejo de errores",
     practiceDescription:
-      "Implementa una API REST en Node.js + Express con al menos 4 endpoints (GET, POST, PATCH, DELETE) organizados en rutas, controladores y un middleware de validación.",
+      "Construye una API REST con Node.js y Express para gestionar tareas (en memoria). Organiza el código en rutas, controladores y servicios, y expone GET, POST, PATCH y DELETE sobre /api/tareas. Agrega un middleware de logs, un middleware que valida el body con Zod, un login que devuelva un JWT (POST /api/auth/login) y un middleware que proteja las rutas de tareas. Centraliza los errores con una clase AppError, un middleware 404 y un manejador final. Lee la configuración desde variables de entorno y prueba todos los endpoints con Postman o Thunder Client.",
     practiceChecklist: [
-      "Estructuré el proyecto separando routes, controllers y middlewares.",
-      "Implementé un middleware que valida el cuerpo de las solicitudes POST.",
-      "Probé todos los endpoints y verifiqué los códigos de estado HTTP.",
+      "Separa el proyecto en routes, controllers, services y middlewares, y divide app.js de server.js.",
+      "Implementa GET, POST, PATCH y DELETE bajo /api/tareas, con los códigos 200, 201, 204 y 404 según corresponda.",
+      "Valida el body de POST y PATCH con un middleware basado en Zod que responde 400 con el detalle de los errores.",
+      "Crea el login con JWT y un middleware que responde 401 si el token falta o es inválido.",
+      "Centraliza los errores con AppError, un middleware 404 y un manejador final que no expone detalles internos en los 500.",
+      "Guarda el puerto y el JWT_SECRET en variables de entorno, con un .env.example y el .env fuera de Git.",
     ],
     evidencePlaceholder: "Enlace al repositorio de tu API en Express o colección de pruebas",
     quiz: [
