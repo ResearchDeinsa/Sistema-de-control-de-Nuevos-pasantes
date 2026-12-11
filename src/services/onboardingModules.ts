@@ -294,13 +294,13 @@ Si te piden correcciones, vuelves a la rama y repites el paso 3 y el 4. El PR se
     practiceDescription:
       "Crea un repositorio propio con README, abre un Issue describiendo una mejora y trabaja en una rama nueva a partir de main actualizado. Realiza al menos dos commits siguiendo la convención semántica (feat, fix, docs). Simula el trabajo de un compañero editando main desde la web de GitHub y trae esos cambios a tu rama con git fetch y git merge. Finalmente, sube tu rama, abre un Pull Request que cierre el Issue, revisa tus propios cambios, haz el merge y deja tu copia local limpia y actualizada.",
     practiceChecklist: [
-      "Creé el repositorio con README, lo cloné y configuré mi nombre y email con git config.",
-      "Abrí un Issue que describe la tarea y trabajé en una rama con nombre descriptivo, sin commitear directo a main.",
-      "Realicé al menos dos commits con mensajes semánticos y verifiqué con git status y git diff antes de cada uno.",
+      "Cree el repositorio con README, clonelo y configure su nombre y email con git config.",
+      "Abra un Issue que describe la tarea y trabaje en una rama con nombre descriptivo, sin commitear directo a main.",
+      "Realice al menos dos commits con mensajes semánticos y verifique con git status y git diff antes de cada uno.",
       "Edite el README en main desde Github",
-      "Actualicé mi rama con los cambios de main usando git fetch origin y git merge origin/main.",
-      "Subí mi rama con git push -u y abrí un Pull Request con título claro, descripción e informando que issue cierra.",
-      "Revisé mi PR en Files changed, hice el merge, borré la rama y actualicé mi main local con git pull.",
+      "Actualice su rama con los cambios de main usando git fetch origin y git merge origin/main.",
+      "Suba su rama con git push -u y abra un Pull Request con título claro, descripción e informando que issue cierra.",
+      "Revise su PR en Files changed, haga el merge, borre la rama y actualice su main local con git pull.",
     ],
     evidencePlaceholder: "Enlace a tu Pull Request o repositorio en GitHub (ej. https://github.com/org/repo/pull/12)",
     quiz: [
@@ -695,7 +695,7 @@ function Buscador() {
         ],
         codeTitle: "Variantes, props nativas y genéricos",
         codeLanguage: "tsx",
-        codeSnippet: `// 1. Variantes con uniones y props nativas de <button>
+        codeSnippet: `# 1. Variantes con uniones y props nativas de <button>
 type Variante = "primario" | "secundario" | "peligro";
 
 interface BotonProps extends React.ComponentPropsWithoutRef<"button"> {
@@ -713,7 +713,7 @@ function Boton({ variante = "primario", children, ...resto }: BotonProps) {
 // Uso: acepta onClick, disabled, type, etc. sin redefinirlos
 // <Boton variante="peligro" onClick={eliminar} disabled>Eliminar</Boton>
 
-// 2. Componente genérico: lista que sirve para cualquier tipo de dato
+# 2. Componente genérico: lista que sirve para cualquier tipo de dato
 interface ListaProps<T> {
   items: T[];
   renderItem: (item: T) => React.ReactNode;
@@ -730,7 +730,7 @@ function Lista<T>({ items, renderItem, getKey }: ListaProps<T>) {
   );
 }
 
-// 3. Uso con distintos tipos
+# 3. Uso con distintos tipos
 interface Producto {
   id: number;
   nombre: string;
@@ -981,11 +981,7 @@ export default async function ArticulosPage() {
       ))}
     </div>
   );
-}
-
-// Resumen:
-// - Server Component: obtiene y muestra los datos (no envía JS al cliente)
-// - Client Component: solo lo interactivo, con "use client"`,
+}`,
       },
       {
         id: "ts-l7",
@@ -1014,12 +1010,12 @@ export default function EjemplosEfectos() {
   const [corriendo, setCorriendo] = useState(true);
   const [ancho, setAncho] = useState(0);
 
-  // 1. Dependencias: se ejecuta al montar y cuando "segundos" cambia
+  # 1. Dependencias: se ejecuta al montar y cuando "segundos" cambia
   useEffect(() => {
     document.title = "Segundos: " + segundos;
   }, [segundos]);
 
-  // 2. Limpieza: el intervalo se cancela al pausar o al desmontar
+  # 2. Limpieza: el intervalo se cancela al pausar o al desmontar
   useEffect(() => {
     if (!corriendo) return;
 
@@ -1030,7 +1026,7 @@ export default function EjemplosEfectos() {
     return () => clearInterval(id); // cleanup
   }, [corriendo]);
 
-  // 3. Array vacío: se ejecuta una sola vez (suscripción a un evento)
+  # 3. Array vacío: se ejecuta una sola vez (suscripción a un evento)
   useEffect(() => {
     const actualizar = () => setAncho(window.innerWidth);
     actualizar();
@@ -1327,13 +1323,17 @@ export async function crearUsuario(): Promise<Usuario> {
 // no una Promise. Se define una función async adentro y se la ejecuta.`,
       },
     ],
-    practiceTitle: "Mini Proyecto: Listado interactivo con filtros en Next.js",
+    practiceTitle: "Mini Proyecto: Gestor de tareas con filtros en Next.js",
     practiceDescription:
-      "Construye una vista en Next.js con TypeScript que consuma una API o fuente de datos tipada, permita filtrar por estado y búsqueda de texto, y muestre un formulario controlado.",
+      "Construye una app en Next.js con TypeScript que consuma https://jsonplaceholder.typicode.com/todos?_limit=30. La ruta /tareas debe obtener los datos en un Server Component, validarlos con Zod y mostrarlos en un listado interactivo (Client Component) con filtro por estado (todas, completadas, pendientes), búsqueda de texto con debounce y un formulario controlado para agregar tareas nuevas en el estado local. La ruta /tareas/[id] debe mostrar el detalle de una tarea y permitir volver al listado. Incluye loading.tsx y error.tsx para los estados de carga y error.",
     practiceChecklist: [
-      "Definí interfaces TypeScript para los datos y las props de los componentes.",
-      "Separé la interfaz en componentes reutilizables dentro de src/components.",
-      "Implementé filtros reactivos con useState y manejo adecuado de estados vacíos.",
+      "Define una interface (o un tipo inferido con z.infer) para Tarea y tipea las props de todos los componentes.",
+      "Valida la respuesta de la API con un esquema Zod dentro de la función que hace el fetch y revise response.ok.",
+      "Separe la interfaz en componentes reutilizables (por ejemplo Badge con variantes y una lista genérica) dentro de components/.",
+      "Deje el fetch en un Server Component y marque con 'use client' solo el componente que necesita estado y eventos.",
+      "Implemente el filtro por estado y la búsqueda con useState, useMemo y un hook useDebounce, y muestre un mensaje cuando no hay resultados.",
+      "Cree un formulario controlado que valida el título con Zod (mínimo 3 caracteres) antes de agregar la tarea a la lista.",
+      "Agregue la ruta dinámica /tareas/[id] con Link para navegar, y los archivos loading.tsx y error.tsx.",
     ],
     evidencePlaceholder: "Enlace al repositorio o captura de tu mini proyecto en React / Next.js",
     quiz: [
@@ -1366,6 +1366,193 @@ export async function crearUsuario(): Promise<Usuario> {
         correctIndex: 0,
         explanation: "TypeScript valida contratos de datos en desarrollo y reduce errores en producción.",
       },
+      {
+      id: "rn-q4",
+      question: "¿Cuál es la principal diferencia entre interface y type en TypeScript?",
+      options: [
+        "interface permite describir objetos y extender otras interfaces, mientras que type también permite definir uniones y combinaciones de tipos.",
+        "interface solamente sirve para definir variables y type solamente para funciones.",
+        "No existe ninguna diferencia: ambos permiten exactamente las mismas operaciones."
+      ],
+      correctIndex: 0,
+      explanation: "Ambos permiten describir estructuras de datos, pero type es más flexible porque también permite definir uniones, intersecciones y otros tipos.",
+    },
+    {
+      id: "rn-q5",
+      question: "Situación: estás desarrollando un sistema donde un usuario puede tener un teléfono, pero ese dato no siempre está disponible. ¿Cómo deberías definir esa propiedad en TypeScript?",
+      options: [
+        "telefono: any;",
+        "telefono?: string;",
+        "telefono: string | undefined = false;"
+      ],
+      correctIndex: 1,
+      explanation: "El operador ? indica que una propiedad es opcional. TypeScript obliga a contemplar que puede no existir antes de utilizarla.",
+    },
+    {
+      id: "rn-q6",
+      question: "¿Por qué se recomienda evitar el uso de any en TypeScript?",
+      options: [
+        "Porque impide ejecutar funciones asíncronas.",
+        "Porque obliga a convertir todos los datos a strings.",
+        "Porque desactiva el chequeo de tipos y elimina gran parte de la seguridad que ofrece TypeScript."
+      ],
+      correctIndex: 2,
+      explanation: "El uso de any desactiva el control de tipos para ese valor. Cuando no conocemos el tipo, es preferible utilizar unknown y verificarlo antes de operar con él.",
+    },
+    {
+      id: "rn-q7",
+      question: "Situación: creás un componente React que recibe un nombre, un email y una función que se ejecuta cuando el usuario hace click en un botón. ¿Cómo deberías definir sus props?",
+      options: [
+        "Mediante una interface que defina nombre y email como strings y la función como una propiedad de tipo (email: string) => void.",
+        "Mediante una variable global que almacene todos los datos del componente.",
+        "Mediante una interface donde todas las propiedades tengan tipo any."
+      ],
+      correctIndex: 0,
+      explanation: "Tipar las props permite validar los datos que recibe el componente, obtener autocompletado y detectar errores durante el desarrollo.",
+    },
+    {
+      id: "rn-q8",
+      question: "¿Qué representa la propiedad children en un componente de React?",
+      options: [
+        "Una propiedad que contiene exclusivamente los eventos del navegador.",
+        "El contenido que se coloca dentro de las etiquetas de apertura y cierre del componente.",
+        "Una propiedad que permite almacenar automáticamente el estado de los componentes hijos."
+      ],
+      correctIndex: 1,
+      explanation: "children permite recibir contenido anidado. Se suele tipar con React.ReactNode, que acepta elementos, texto, arrays o null.",
+    },
+    {
+      id: "rn-q9",
+      question: "Situación: tenés que crear un botón que se utilice en distintas partes de la aplicación. Algunos deben ser primarios, otros secundarios y otros representar acciones peligrosas. ¿Qué enfoque es más adecuado?",
+      options: [
+        "Crear un componente independiente para cada botón, aunque compartan prácticamente toda su implementación.",
+        "Utilizar un único componente reutilizable con una propiedad variante tipada mediante una unión de strings.",
+        "Modificar directamente el código HTML de cada página donde se utiliza el botón."
+      ],
+      correctIndex: 1,
+      explanation: "Las variantes mediante uniones de strings permiten controlar las opciones disponibles y mantener un componente reutilizable y consistente.",
+    },
+    {
+      id: "rn-q10",
+      question: "¿Cuál es la principal ventaja de utilizar genéricos (<T>) en TypeScript?",
+      options: [
+        "Permiten crear componentes y funciones reutilizables que trabajan con distintos tipos de datos sin perder el chequeo de tipos.",
+        "Permiten evitar la utilización de interfaces y tipos.",
+        "Convierten automáticamente cualquier dato recibido en un string."
+      ],
+      correctIndex: 0,
+      explanation: "Los genéricos permiten reutilizar una misma implementación con diferentes tipos de datos, manteniendo la seguridad y el autocompletado de TypeScript.",
+    },
+    {
+      id: "rn-q11",
+      question: "Situación: necesitás mostrar una cabecera y un pie de página que se mantengan iguales al navegar entre distintas páginas de tu aplicación Next.js. ¿Qué deberías utilizar?",
+      options: [
+        "Un archivo CSS independiente para cada página.",
+        "Un componente layout.tsx que envuelva las páginas mediante children.",
+        "Un archivo page.tsx dentro de cada componente."
+      ],
+      correctIndex: 1,
+      explanation: "Los layouts permiten compartir estructuras entre distintas páginas. En Next.js pueden anidarse y mantienen su estado al navegar entre páginas hermanas.",
+    },
+    {
+      id: "rn-q12",
+      question: "¿Para qué sirven los archivos loading.tsx y error.tsx en Next.js App Router?",
+      options: [
+        "loading.tsx muestra un estado de carga y error.tsx permite gestionar errores de una ruta y ofrecer la posibilidad de reintentar.",
+        "loading.tsx configura las variables de entorno y error.tsx define las rutas dinámicas.",
+        "Ambos archivos se utilizan exclusivamente para modificar los estilos de una página."
+      ],
+      correctIndex: 0,
+      explanation: "Next.js reconoce estos archivos especiales: loading.tsx funciona como estado de carga y error.tsx captura errores de la ruta y sus componentes hijos.",
+    },
+    {
+      id: "rn-q13",
+      question: "Situación: estás desarrollando una página que únicamente obtiene productos de una base de datos y los muestra en pantalla. No necesita interacción del usuario. ¿Qué tipo de componente conviene utilizar en Next.js App Router?",
+      options: [
+        "Un Client Component, porque todos los componentes deben ejecutarse en el navegador.",
+        "Un Server Component, porque permite obtener y mostrar datos directamente desde el servidor.",
+        "Un componente que obligatoriamente utilice useEffect para consultar la base de datos."
+      ],
+      correctIndex: 1,
+      explanation: "Los Server Components son el comportamiento predeterminado en App Router. Son adecuados para obtener y mostrar datos sin agregar JavaScript innecesario al navegador.",
+    },
+    {
+      id: "rn-q14",
+      question: "¿Qué sucede cuando utilizás useEffect con un array de dependencias vacío ([])?",
+      options: [
+        "El efecto se ejecuta después de cada renderizado.",
+        "El efecto se ejecuta únicamente cuando cambia alguna propiedad del componente.",
+        "El efecto se ejecuta al montarse el componente, sin depender de cambios en otras variables."
+      ],
+      correctIndex: 2,
+      explanation: "Un array vacío indica que el efecto no tiene dependencias reactivas. Se ejecuta al montarse el componente y su función de limpieza al desmontarse.",
+    },
+    {
+      id: "rn-q15",
+      question: "Situación: creás un useEffect que inicia un setInterval para actualizar un contador cada segundo. ¿Qué deberías hacer para evitar que queden intervalos activos innecesariamente?",
+      options: [
+        "Devolver una función de limpieza que ejecute clearInterval.",
+        "Agregar un segundo useEffect que reinicie toda la aplicación.",
+        "Eliminar el array de dependencias para que el intervalo se reinicie constantemente."
+      ],
+      correctIndex: 0,
+      explanation: "La función de limpieza de useEffect permite cancelar el intervalo antes de volver a ejecutar el efecto o cuando el componente se desmonta.",
+    },
+    {
+      id: "rn-q16",
+      question: "¿Cuál es la diferencia entre useMemo y useCallback?",
+      options: [
+        "useMemo memoriza funciones y useCallback memoriza componentes completos.",
+        "useMemo memoriza el resultado de un cálculo y useCallback memoriza una función.",
+        "Ambos sirven exclusivamente para evitar llamadas innecesarias a una API."
+      ],
+      correctIndex: 1,
+      explanation: "useMemo conserva un valor calculado entre renderizados, mientras que useCallback conserva la identidad de una función mientras sus dependencias no cambien.",
+    },
+    {
+      id: "rn-q17",
+      question: "Situación: tenés una lista con miles de productos y cada vez que cambia el texto de búsqueda se vuelve a ejecutar un filtrado costoso. ¿Qué herramienta de React podría ayudar a optimizar este proceso?",
+      options: [
+        "useMemo, para memorizar el resultado del filtrado mientras sus dependencias no cambien.",
+        "useEffect, para ejecutar obligatoriamente todos los cálculos después de cada renderizado.",
+        "useState, para evitar que el componente vuelva a renderizarse."
+      ],
+      correctIndex: 0,
+      explanation: "useMemo permite reutilizar el resultado de un cálculo costoso mientras las dependencias se mantengan iguales. Es una optimización que conviene aplicar cuando existe un problema real de rendimiento.",
+    },
+    {
+      id: "rn-q18",
+      question: "¿Cuál de las siguientes situaciones viola las reglas de los hooks de React?",
+      options: [
+        "Llamar a useState directamente dentro de un componente funcional.",
+        "Llamar a useEffect dentro de una condición if.",
+        "Crear un custom hook cuyo nombre comienza con use."
+      ],
+      correctIndex: 1,
+      explanation: "Los hooks deben llamarse siempre en el nivel superior de un componente o de otro custom hook. No deben utilizarse dentro de condiciones, bucles o funciones anidadas.",
+    },
+    {
+      id: "rn-q19",
+      question: "Situación: necesitás crear una función que consulte una API REST para obtener una lista de usuarios. ¿Qué combinación de herramientas resulta adecuada?",
+      options: [
+        "fetch para realizar la solicitud HTTP y async/await para trabajar con las Promises de forma más sencilla.",
+        "useState para realizar directamente solicitudes HTTP y CSS para procesar el JSON.",
+        "JSON.stringify para realizar la solicitud y setTimeout para obtener la respuesta."
+      ],
+      correctIndex: 0,
+      explanation: "fetch realiza solicitudes HTTP y devuelve una Promise. async/await permite esperar la respuesta y procesar el JSON de manera más clara.",
+    },
+    {
+      id: "rn-q20",
+      question: "Situación: realizás una solicitud fetch a una API y el servidor responde con un código HTTP 404. ¿Qué deberías tener en cuenta?",
+      options: [
+        "fetch siempre lanza una excepción automáticamente ante cualquier código HTTP de error.",
+        "Un código 404 indica que el servidor no existe y que la aplicación debe cerrarse.",
+        "Debés verificar response.ok o response.status, porque fetch no rechaza automáticamente la Promise ante respuestas HTTP como 404 o 500."
+      ],
+      correctIndex: 2,
+      explanation: "fetch puede devolver una respuesta HTTP exitosa a nivel de Promise aunque el servidor responda con un error. response.ok permite comprobar si el estado pertenece al rango 200-299."
+    },
     ],
     resources: [
       { label: "Documentación oficial de Next.js", url: "https://nextjs.org/docs", type: "Documentación" },
