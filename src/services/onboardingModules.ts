@@ -754,74 +754,577 @@ function CatalogoProductos({ productos }: { productos: Producto[] }) {
 // El mismo componente sirve para strings
 // <Lista items={["React", "Next"]} getKey={(s) => s} renderItem={(s) => <b>{s}</b>} />`,
       },
-      {
-        id: "rn-l1",
-        title: "Componentes reutilizables y props tipadas con TypeScript",
-        duration: "15 min",
+            {
+        id: "ts-l4",
+        title: "Next.js: estructura, rutas y navegación",
+        duration: "14 min",
         summary:
-          "Divide la interfaz en piezas pequeñas con una única responsabilidad. TypeScript detecta errores de propiedades antes de ejecutar la aplicación.",
+          "React sirve para construir interfaces, pero no te dice cómo organizar rutas, cómo cargar datos en el servidor ni cómo publicar la app. Next.js es un framework construido sobre React que resuelve todo eso. Con el App Router, las carpetas dentro de app/ definen las rutas: cada carpeta es un segmento de la URL y el archivo page.tsx es lo que se muestra en esa ruta. En esta lección vamos a ver la estructura básica de un proyecto, cómo crear rutas estáticas y dinámicas, y cómo navegar entre páginas con Link y useRouter.",
         keyPoints: [
-          "Define interfaces explícitas para todas las props de tus componentes.",
-          "Mantén los componentes de presentación desacoplados de la lógica de datos.",
-          "Evita el tipo any; usa tipos concretos o genéricos.",
+          "React es una librería de UI; Next.js es un framework que agrega enrutamiento, renderizado en el servidor, optimización de imágenes y fuentes, y despliegue.",
+          "Las rutas se definen con carpetas dentro de app/. La carpeta app/productos corresponde a la URL /productos, y solo es accesible si contiene un page.tsx.",
+          "layout.tsx envuelve las páginas con una estructura compartida (header, footer, estilos). El layout raíz en app/layout.tsx es obligatorio y debe incluir las etiquetas <html> y <body>.",
+          "Los componentes dentro de app/ son Server Components por defecto: se ejecutan en el servidor y no envían su JavaScript al navegador. Más adelante vemos cuándo pasar a Client Components.",
+          "Ruta dinámica: una carpeta con corchetes, como app/productos/[id]/page.tsx, responde en /productos/1, /productos/2, etc. El valor llega en la prop params, siempre como string.",
+          "En las versiones actuales de Next.js, params es una Promise, así que se lee con await params en una página async. Los parámetros de búsqueda (?orden=precio) llegan igual, en searchParams.",
+          "Link (de next/link) es la forma estándar de navegar entre páginas. Evita usar <a> para rutas internas porque recarga toda la página.",
+          "useRouter (de next/navigation, no de next/router) permite navegar desde código con router.push(). Solo funciona en Client Components, por eso el archivo necesita 'use client'.",
         ],
-        codeTitle: "Componente tipado con TypeScript",
+        codeTitle: "Estructura, rutas dinámicas, Link y useRouter",
         codeLanguage: "tsx",
-        codeSnippet: `interface StatusBadgeProps {
-  label: string;
-  variant: "completed" | "active" | "locked";
+        codeSnippet: `// Crear el proyecto (en la terminal):
+// npx create-next-app@latest mi-app
+// (elegir TypeScript y App Router cuando lo pregunte)
+
+// Estructura típica:
+// mi-app/
+// ├── app/
+// │   ├── layout.tsx          -> layout raíz (obligatorio)
+// │   ├── page.tsx            -> ruta "/"
+// │   └── productos/
+// │       ├── page.tsx        -> ruta "/productos"
+// │       └── [id]/
+// │           └── page.tsx    -> /productos/1, /productos/2...
+// ├── components/             -> componentes reutilizables
+// └── public/                 -> archivos estáticos
+
+// app/layout.tsx - layout raíz
+import type { ReactNode } from "react";
+
+export const metadata = {
+  title: "Mi App",
+  description: "Mi primera app con Next.js",
+};
+
+export default function RootLayout({ children }: { children: ReactNode }) {
+  return (
+    <html lang="es">
+      <body>
+        <header>Mi App</header>
+        <main>{children}</main>
+      </body>
+    </html>
+  );
 }
 
-export function StatusBadge({ label, variant }: StatusBadgeProps) {
-  const styles = {
-    completed: "bg-emerald-50 text-emerald-700 border-emerald-200",
-    active: "bg-orange-50 text-orange-700 border-orange-200",
-    locked: "bg-neutral-100 text-neutral-500 border-neutral-200",
-  };
+// app/productos/page.tsx - listado con links
+import Link from "next/link";
+
+const productos = [
+  { id: 1, nombre: "Teclado" },
+  { id: 2, nombre: "Mouse" },
+];
+
+export default function ProductosPage() {
+  return (
+    <ul>
+      {productos.map((p) => (
+        <li key={p.id}>
+          <Link href={"/productos/" + p.id}>{p.nombre}</Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// app/productos/[id]/page.tsx - ruta dinámica
+interface ProductoPageProps {
+  params: Promise<{ id: string }>;
+}
+
+export default async function ProductoPage({ params }: ProductoPageProps) {
+  const { id } = await params; // el valor siempre llega como string
+  return <h1>Detalle del producto {id}</h1>;
+}
+
+// components/BotonVolver.tsx - navegación desde código
+"use client";
+
+import { useRouter } from "next/navigation";
+
+export default function BotonVolver() {
+  const router = useRouter();
 
   return (
-    <span className={\`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold \${styles[variant]}\`}>
-      {label}
-    </span>
+    <div>
+      <button onClick={() => router.back()}>Volver</button>
+      <button onClick={() => router.push("/productos")}>Ir al listado</button>
+    </div>
   );
 }`,
       },
       {
-        id: "rn-l2",
-        title: "Rutas en App Router: Server Components vs Client Components",
-        duration: "20 min",
+        id: "ts-l5",
+        title: "Layouts, loading y error",
+        duration: "8 min",
         summary:
-          "En Next.js App Router, cada carpeta con page.tsx define una ruta y layout.tsx envuelve las vistas hijas. Los componentes son Server Components por defecto; agrega 'use client' solo cuando necesites interactividad o hooks.",
+          "El App Router reconoce archivos con nombres especiales que resuelven situaciones comunes sin que tengas que programar la lógica a mano: loading.tsx muestra un estado de carga mientras la página obtiene datos y error.tsx captura errores y ofrece reintentar. Además, los layouts se anidan: cada carpeta puede tener el suyo y se envuelven entre sí, de modo que la parte compartida no se vuelve a renderizar al navegar. En esta lección vamos a ver cómo se combinan.",
         keyPoints: [
-          "Usa layout.tsx para barras laterales y navegación persistente entre rutas.",
-          "Usa 'use client' únicamente en componentes que manejan eventos, estado o hooks.",
-          "En Next.js 16, params en rutas dinámicas ([slug]) es una Promise y debe resolverse con await.",
+          "Los layouts se anidan: el layout de app/dashboard/ se renderiza dentro del layout raíz. Al navegar entre páginas hermanas, el layout compartido no se vuelve a montar ni pierde su estado.",
+          "layout.tsx siempre recibe children, que es la página (o el layout hijo) que debe renderizar.",
+          "loading.tsx se muestra automáticamente mientras la página de esa carpeta carga. Next.js lo usa como fallback de Suspense.",
+          "error.tsx captura los errores de esa ruta y sus hijos. Debe ser un Client Component ('use client') y recibe las props error y reset; reset() permite reintentar.",
+          "Estos archivos aplican a la carpeta donde están y a sus subcarpetas, así que puedes tener un error.tsx global y otro más específico en una sección.",
         ],
-      },
-      {
-        id: "rn-l3",
-        title: "Hooks y consumo de APIs con manejo de estados",
-        duration: "25 min",
-        summary:
-          "Toda petición externa pasa por tres estados: cargando, éxito y error. Encapsula tus llamadas con tipos explícitos y proporciona retroalimentación clara en la interfaz.",
-        keyPoints: [
-          "Valida response.ok antes de convertir el cuerpo con response.json().",
-          "Limpia suscripciones o usa AbortController dentro de useEffect para evitar fugas de memoria.",
-          "Muestra skeletons o mensajes claros mientras llegan los datos.",
-        ],
-        codeTitle: "Consumo tipado de API con React Hook",
+        codeTitle: "Layout anidado, loading y error",
         codeLanguage: "tsx",
-        codeSnippet: `interface TaskItem {
-  id: string;
-  title: string;
-  completed: boolean;
+        codeSnippet: `// Estructura:
+// app/
+// ├── layout.tsx                -> layout raíz
+// └── dashboard/
+//     ├── layout.tsx            -> layout del dashboard (anidado)
+//     ├── page.tsx
+//     ├── loading.tsx           -> estado de carga
+//     └── error.tsx             -> manejo de errores
+
+// app/dashboard/layout.tsx - se renderiza dentro del layout raíz
+import type { ReactNode } from "react";
+
+export default function DashboardLayout({ children }: { children: ReactNode }) {
+  return (
+    <div>
+      <nav>Menú del dashboard</nav>
+      <section>{children}</section>
+    </div>
+  );
 }
 
-async function fetchTasks(): Promise<TaskItem[]> {
-  const res = await fetch("/api/tasks");
-  if (!res.ok) throw new Error("No se pudieron cargar las tareas");
-  return res.json();
+// app/dashboard/loading.tsx
+export default function Loading() {
+  return <p>Cargando dashboard...</p>;
+}
+
+// app/dashboard/error.tsx - debe ser Client Component
+"use client";
+
+interface ErrorProps {
+  error: Error;
+  reset: () => void;
+}
+
+export default function Error({ error, reset }: ErrorProps) {
+  return (
+    <div>
+      <h2>Algo salió mal</h2>
+      <p>{error.message}</p>
+      <button onClick={() => reset()}>Reintentar</button>
+    </div>
+  );
 }`,
+      },
+       {
+        id: "ts-l6",
+        title: "Server vs Client Components",
+        duration: "15 min",
+        summary:
+          "En el App Router, todos los componentes son Server Components por defecto: se ejecutan en el servidor, pueden leer datos directamente y no mandan su JavaScript al navegador, lo que hace las páginas más livianas y rápidas. Pero no tienen acceso a estado, efectos ni eventos del navegador. Para eso existen los Client Components, que se marcan con 'use client' al inicio del archivo y funcionan como los componentes de React que ya conocés. La clave está en saber qué usar en cada caso y cómo combinarlos: la regla general es mantener todo en el servidor y mover al cliente solo lo que necesita interactividad.",
+        keyPoints: [
+          "Server Component (por defecto): corre en el servidor, puede ser async, acceder a bases de datos o variables secretas y no agrega JavaScript al navegador. No puede usar useState, useEffect ni eventos como onClick.",
+          "Client Component ('use client' en la primera línea): se renderiza también en el navegador. Es necesario para useState, useEffect, eventos, useRouter y APIs del navegador como localStorage.",
+          "'use client' define una frontera: el archivo y todo lo que importa pasan a ser parte del bundle del cliente. Por eso conviene marcar componentes chicos y no páginas enteras.",
+          "Criterio práctico: ¿necesita estado, efectos o eventos? Cliente. ¿Solo muestra datos o los obtiene? Servidor.",
+          "Un Server Component puede importar y renderizar Client Components. Un Client Component también puede recibir Server Components como children, lo que permite mantener la mayor parte del árbol en el servidor.",
+          "Los secretos (claves de API, credenciales) solo deben usarse en el servidor. Las variables de entorno que empiezan con NEXT_PUBLIC_ se exponen al navegador, así que nunca pongas claves privadas con ese prefijo.",
+          "Los datos que pasas de un Server Component a un Client Component como props deben poder serializarse (objetos, strings, números, arrays; no funciones ni instancias de clases).",
+        ],
+        codeTitle: "Server Component con un Client Component interactivo",
+        codeLanguage: "tsx",
+        codeSnippet: `// components/BotonLike.tsx - Client Component (necesita estado y eventos)
+"use client";
+
+import { useState } from "react";
+
+interface BotonLikeProps {
+  likesIniciales: number;
+}
+
+export default function BotonLike({ likesIniciales }: BotonLikeProps) {
+  const [likes, setLikes] = useState<number>(likesIniciales);
+
+  return (
+    <button onClick={() => setLikes(likes + 1)}>
+      Me gusta ({likes})
+    </button>
+  );
+}
+
+// app/articulos/page.tsx - Server Component (sin "use client")
+import BotonLike from "@/components/BotonLike";
+
+interface Articulo {
+  id: number;
+  titulo: string;
+  likes: number;
+}
+
+async function obtenerArticulos(): Promise<Articulo[]> {
+  // Se ejecuta en el servidor: acá podrías consultar una base de datos
+  // o usar una clave secreta sin exponerla al navegador
+  return [
+    { id: 1, titulo: "Introducción a Next.js", likes: 12 },
+    { id: 2, titulo: "Server vs Client Components", likes: 8 },
+  ];
+}
+
+export default async function ArticulosPage() {
+  const articulos = await obtenerArticulos();
+
+  return (
+    <div>
+      <h1>Artículos</h1>
+      {articulos.map((a) => (
+        <article key={a.id}>
+          <h2>{a.titulo}</h2>
+          {/* Solo el botón viaja como JavaScript al navegador */}
+          <BotonLike likesIniciales={a.likes} />
+        </article>
+      ))}
+    </div>
+  );
+}
+
+// Resumen:
+// - Server Component: obtiene y muestra los datos (no envía JS al cliente)
+// - Client Component: solo lo interactivo, con "use client"`,
+      },
+      {
+        id: "ts-l7",
+        title: "Efectos con useEffect",
+        duration: "15 min",
+        summary:
+          "Un efecto es código que se ejecuta después de que el componente se renderizó y que interactúa con algo externo a React: el título de la pestaña, un temporizador, un evento del navegador, una suscripción o una llamada a una API. Se escribe con useEffect, que recibe una función y un array de dependencias que le indica cuándo volver a ejecutarse. También puede devolver una función de limpieza (cleanup) para deshacer lo que el efecto dejó abierto. En esta lección vamos a ver los tres comportamientos del array de dependencias, cómo limpiar y cuáles son los errores más comunes.",
+        keyPoints: [
+          "useEffect(() => { ... }, [dependencias]) ejecuta el efecto después del renderizado. El array de dependencias controla cuándo se vuelve a ejecutar.",
+          "Sin array: se ejecuta después de cada renderizado (rara vez es lo que querés). Con array vacío []: se ejecuta una sola vez, al montarse el componente. Con [a, b]: se ejecuta al montarse y cada vez que a o b cambian.",
+          "Incluí en el array todos los valores (props, estado, funciones) que el efecto usa. La regla de ESLint react-hooks/exhaustive-deps te avisa cuando falta alguno.",
+          "La función de limpieza se ejecuta antes de volver a correr el efecto y cuando el componente se desmonta. Usala para cancelar temporizadores (clearInterval), quitar listeners (removeEventListener) o cancelar suscripciones.",
+          "Error común: loop infinito. Pasa cuando el efecto modifica un estado que está en sus propias dependencias, o cuando falta el array y el efecto cambia el estado en cada renderizado.",
+          "No uses useEffect para todo: si un valor se puede calcular durante el renderizado, no hace falta un efecto. Y para responder a un click, usá el manejador del evento.",
+          "En desarrollo, React en modo Strict ejecuta los efectos dos veces (monta, desmonta y vuelve a montar) para ayudarte a detectar limpiezas faltantes. En producción corre una sola vez.",
+          "Los efectos solo existen en Client Components. En Server Components los datos se obtienen directamente, sin useEffect.",
+        ],
+        codeTitle: "Dependencias, limpieza y errores comunes",
+        codeLanguage: "tsx",
+        codeSnippet: `"use client";
+
+import { useEffect, useState } from "react";
+
+export default function EjemplosEfectos() {
+  const [segundos, setSegundos] = useState(0);
+  const [corriendo, setCorriendo] = useState(true);
+  const [ancho, setAncho] = useState(0);
+
+  // 1. Dependencias: se ejecuta al montar y cuando "segundos" cambia
+  useEffect(() => {
+    document.title = "Segundos: " + segundos;
+  }, [segundos]);
+
+  // 2. Limpieza: el intervalo se cancela al pausar o al desmontar
+  useEffect(() => {
+    if (!corriendo) return;
+
+    const id = setInterval(() => {
+      setSegundos((prev) => prev + 1); // forma funcional: no depende de "segundos"
+    }, 1000);
+
+    return () => clearInterval(id); // cleanup
+  }, [corriendo]);
+
+  // 3. Array vacío: se ejecuta una sola vez (suscripción a un evento)
+  useEffect(() => {
+    const actualizar = () => setAncho(window.innerWidth);
+    actualizar();
+
+    window.addEventListener("resize", actualizar);
+    return () => window.removeEventListener("resize", actualizar); // cleanup
+  }, []);
+
+  return (
+    <div>
+      <p>Cronómetro: {segundos}s</p>
+      <button onClick={() => setCorriendo((c) => !c)}>
+        {corriendo ? "Pausar" : "Reanudar"}
+      </button>
+      <p>Ancho de la ventana: {ancho}px</p>
+    </div>
+  );
+}
+
+// ERRORES COMUNES
+
+// 1. Loop infinito: el efecto cambia un estado y ese estado dispara el efecto
+// useEffect(() => {
+//   setSegundos(segundos + 1);
+// }, [segundos]);
+
+// 2. Olvidar la limpieza: cada render deja un intervalo nuevo abierto
+// useEffect(() => {
+//   setInterval(() => console.log("tick"), 1000);
+// }, []);
+
+// 3. Efecto innecesario: esto se calcula directamente durante el render
+// const [doble, setDoble] = useState(0);
+// useEffect(() => setDoble(segundos * 2), [segundos]);
+// Mejor: const doble = segundos * 2;`,
+      },
+      {
+        id: "ts-l8",
+        title: "Memoización con useMemo y useCallback",
+        duration: "12 min",
+        summary:
+          "Cada vez que un componente se renderiza, se vuelve a ejecutar toda su función: se recalculan los valores y se crean funciones nuevas. Casi siempre eso es instantáneo, pero a veces hay un cálculo costoso o un componente hijo que se vuelve a renderizar sin necesidad. La memoización guarda un resultado y lo reutiliza mientras sus dependencias no cambien. useMemo memoriza un valor calculado, useCallback memoriza una función y React.memo evita que un componente se renderice si sus props no cambiaron. En esta lección vamos a ver cómo se usan y, sobre todo, cuándo conviene y cuándo no.",
+        keyPoints: [
+          "useMemo(() => calculo, [dependencias]) devuelve el valor calculado y solo lo recalcula cuando cambia alguna dependencia.",
+          "useCallback(fn, [dependencias]) devuelve la misma función entre renderizados mientras las dependencias no cambien. Es el equivalente de useMemo(() => fn, [dependencias]).",
+          "React.memo(Componente) hace que el componente solo se vuelva a renderizar si sus props cambiaron. useCallback es útil justamente para pasarle funciones estables a un hijo memorizado.",
+          "Usalos cuando: el cálculo es realmente costoso (filtrar o ordenar miles de elementos), o cuando un valor u función es dependencia de un efecto o se pasa a un componente con React.memo.",
+          "No los uses por defecto: memorizar tiene su propio costo y agrega complejidad. Mide primero y optimiza si hay un problema real de rendimiento.",
+          "La memoización es una optimización, no una garantía: tu código tiene que funcionar igual aunque se quitara useMemo o useCallback.",
+          "Las dependencias importan igual que en useEffect: si olvidas una, vas a trabajar con datos desactualizados.",
+          "Si tu proyecto usa el React Compiler, gran parte de esta memoización se aplica automáticamente. Igual conviene entender el concepto.",
+        ],
+        codeTitle: "useMemo, useCallback y React.memo",
+        codeLanguage: "tsx",
+        codeSnippet: `"use client";
+
+import { memo, useCallback, useMemo, useState } from "react";
+
+interface Producto {
+  id: number;
+  nombre: string;
+  precio: number;
+}
+
+// Componente memorizado: solo se renderiza si cambian sus props
+interface FilaProductoProps {
+  producto: Producto;
+  onEliminar: (id: number) => void;
+}
+
+const FilaProducto = memo(function FilaProducto({
+  producto,
+  onEliminar,
+}: FilaProductoProps) {
+  console.log("Render de", producto.nombre);
+  return (
+    <li>
+      {producto.nombre} - \${producto.precio}
+      <button onClick={() => onEliminar(producto.id)}>Eliminar</button>
+    </li>
+  );
+});
+
+const productosIniciales: Producto[] = [
+  { id: 1, nombre: "Teclado", precio: 50 },
+  { id: 2, nombre: "Mouse", precio: 25 },
+  { id: 3, nombre: "Monitor", precio: 300 },
+];
+
+export default function Catalogo() {
+  const [productos, setProductos] = useState<Producto[]>(productosIniciales);
+  const [busqueda, setBusqueda] = useState("");
+
+  // useMemo: el filtrado solo se repite si cambian productos o busqueda
+  const filtrados = useMemo(() => {
+    return productos.filter((p) =>
+      p.nombre.toLowerCase().includes(busqueda.toLowerCase())
+    );
+  }, [productos, busqueda]);
+
+  // useMemo: valor derivado
+  const total = useMemo(
+    () => filtrados.reduce((suma, p) => suma + p.precio, 0),
+    [filtrados]
+  );
+
+  // useCallback: la función mantiene la misma identidad entre renderizados,
+  // así React.memo puede evitar renderizar de nuevo cada fila
+  const eliminar = useCallback((id: number) => {
+    setProductos((prev) => prev.filter((p) => p.id !== id));
+  }, []);
+
+  return (
+    <div>
+      <input
+        value={busqueda}
+        onChange={(e) => setBusqueda(e.target.value)}
+        placeholder="Buscar producto"
+      />
+      <p>Total: \${total}</p>
+      <ul>
+        {filtrados.map((p) => (
+          <FilaProducto key={p.id} producto={p} onEliminar={eliminar} />
+        ))}
+      </ul>
+    </div>
+  );
+}
+
+// CUÁNDO NO HACE FALTA:
+// const doble = numero * 2;  // cálculo trivial, no necesita useMemo`,
+      },
+      {
+        id: "ts-l10",
+        title: "Reglas de los hooks y custom hooks",
+        duration: "9 min",
+        summary:
+          "Los hooks (useState, useEffect, useMemo y los demás) tienen un par de reglas estrictas que React necesita para saber a qué estado corresponde cada llamada. Además, cuando repites la misma combinación de hooks en varios componentes, puedes extraerla a un custom hook: una función cuyo nombre empieza con use y que reutiliza lógica con estado entre componentes. En esta lección vamos a ver las reglas, cómo crear tus propios hooks y cómo tiparlos con genéricos.",
+        keyPoints: [
+          "Regla 1: llama a los hooks solo en el nivel superior del componente o de otro hook. Nunca dentro de if, bucles, funciones anidadas ni después de un return condicional.",
+          "Regla 2: llama a los hooks solo desde componentes de React o desde custom hooks, nunca desde funciones comunes.",
+          "React identifica cada hook por el orden en que se llama en cada renderizado, por eso ese orden tiene que ser siempre el mismo.",
+          "Un custom hook es una función cuyo nombre empieza con use y que adentro llama a otros hooks. Permite compartir lógica, no estado: cada componente que lo usa obtiene su propia copia del estado.",
+          "Un buen custom hook tiene una única responsabilidad y devuelve solo lo necesario, como un valor, una tupla ([valor, setValor]) o un objeto.",
+          "Los genéricos permiten tipar hooks reutilizables: useDebounce<T> funciona para strings, números u objetos y conserva el chequeo de tipos.",
+          "En Next.js, un custom hook que usa useState o useEffect solo se puede usar en Client Components.",
+          "Activa el plugin eslint-plugin-react-hooks (viene con Next.js): detecta las violaciones de estas reglas automáticamente.",
+        ],
+        codeTitle: "Reglas de hooks y un custom hook tipado",
+        codeLanguage: "tsx",
+        codeSnippet: `"use client";
+
+import { useEffect, useState } from "react";
+
+// ===== REGLAS DE LOS HOOKS =====
+
+// MAL: hook dentro de una condición
+// function Perfil({ logueado }: { logueado: boolean }) {
+//   if (logueado) {
+//     const [nombre, setNombre] = useState(""); // el orden cambia entre renders
+//   }
+// }
+
+// BIEN: hook arriba de todo, la condición va después
+// function Perfil({ logueado }: { logueado: boolean }) {
+//   const [nombre, setNombre] = useState("");
+//   if (!logueado) return null;
+//   return <p>{nombre}</p>;
+// }
+
+// ===== CUSTOM HOOK: useDebounce (genérico) =====
+// Devuelve el valor recién después de que dejó de cambiar durante "espera" ms
+export function useDebounce<T>(valor: T, espera: number = 400): T {
+  const [debounced, setDebounced] = useState<T>(valor);
+
+  useEffect(() => {
+    const id = setTimeout(() => setDebounced(valor), espera);
+    return () => clearTimeout(id); // cancela el temporizador anterior
+  }, [valor, espera]);
+
+  return debounced;
+}
+
+// ===== USO EN UN COMPONENTE =====
+export default function Buscador() {
+  const [texto, setTexto] = useState("");
+  const textoDebounced = useDebounce(texto, 500);
+
+  return (
+    <div>
+      <input value={texto} onChange={(e) => setTexto(e.target.value)} />
+      <p>Buscando: {textoDebounced}</p>
+    </div>
+  );
+}
+
+// Más adelante, en la lección de carga y errores, armamos otro
+// custom hook genérico: useFetch<T>.`,
+      },
+      {
+        id: "ts-l11",
+        title: "Consumir APIs REST con fetch y async/await",
+        duration: "15 min",
+        summary:
+          "Una API REST es una forma de que dos programas se comuniquen por internet usando HTTP: tu aplicación (el cliente) envía una request a una URL y el servidor devuelve una response, normalmente con datos en JSON. fetch es la función nativa para hacer esas requests y devuelve una Promise, así que con async/await puedes escribir el código de forma lineal. Con TypeScript, además, describes la forma de los datos con una interface. En Next.js puedes hacer el fetch en dos lugares: en un Server Component, directamente con await, o en un Client Component, dentro de un useEffect. En esta lección repasamos lo esencial de REST y vemos las dos formas.",
+        keyPoints: [
+          "Repaso REST: cada recurso tiene su URL (/usuarios, /usuarios/5) y el verbo indica la acción: GET (leer), POST (crear), PUT (reemplazar), PATCH (modificar parcialmente) y DELETE (eliminar).",
+          "Códigos de estado: 2xx éxito (200 OK, 201 Created), 4xx error del cliente (400 datos inválidos, 401 no autenticado, 404 no existe) y 5xx error del servidor (500).",
+          "El body casi siempre es JSON. Para enviar datos usa method, headers (Content-Type) y body con JSON.stringify(); para leer la respuesta, response.json().",
+          "fetch(url) devuelve una Promise de Response. Hay que llamar a response.json(), que también es asíncrono, para obtener los datos. Con response.ok (códigos 200-299) sabes si salió bien.",
+          "response.json() devuelve any por defecto. Al tiparlo con una interface (const datos: Usuario[] = await res.json()) le dices a TypeScript qué esperas, pero no verifica que sea cierto: eso lo vemos en la lección de validación.",
+          "Para tipar la respuesta de una función asíncrona se usa Promise<T>: async function obtenerUsuarios(): Promise<Usuario[]>.",
+          "En un Server Component la página puede ser async y usar await directamente. No hace falta useState ni useEffect, y la clave de API no viaja al navegador.",
+          "En un Client Component no se puede usar await en el cuerpo del componente: se hace el fetch dentro de un useEffect (o con una librería como SWR o TanStack Query) y se guarda el resultado en el estado.",
+          "Criterio: datos que se necesitan al cargar la página y que no dependen de la interacción, en el servidor. Datos que dependen de lo que hace el usuario (búsqueda en vivo, filtros), en el cliente.",
+          "Next.js permite controlar el caché del fetch en el servidor: cache: 'no-store' pide datos frescos en cada request y next: { revalidate: 60 } los actualiza cada 60 segundos. El comportamiento por defecto cambió entre versiones, así que conviene indicarlo explícitamente.",
+        ],
+        codeTitle: "fetch en Server Component, Client Component y POST",
+        codeLanguage: "tsx",
+        codeSnippet: `// Tipo compartido (por ejemplo en types/usuario.ts)
+export interface Usuario {
+  id: number;
+  name: string;
+  email: string;
+}
+
+// ===== OPCIÓN 1: SERVER COMPONENT (app/usuarios/page.tsx) =====
+async function obtenerUsuarios(): Promise<Usuario[]> {
+  const respuesta = await fetch("https://jsonplaceholder.typicode.com/users", {
+    next: { revalidate: 60 }, // se actualiza como máximo cada 60 segundos
+  });
+  const datos: Usuario[] = await respuesta.json();
+  return datos;
+}
+
+export default async function UsuariosPage() {
+  const usuarios = await obtenerUsuarios(); // await directo, sin hooks
+
+  return (
+    <ul>
+      {usuarios.map((u) => (
+        <li key={u.id}>
+          {u.name} - {u.email}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// ===== OPCIÓN 2: CLIENT COMPONENT (components/UsuariosCliente.tsx) =====
+// "use client";
+//
+// import { useEffect, useState } from "react";
+// import type { Usuario } from "@/types/usuario";
+//
+// export default function UsuariosCliente() {
+//   const [usuarios, setUsuarios] = useState<Usuario[]>([]);
+//
+//   useEffect(() => {
+//     // el efecto no puede ser async, así que se define y se llama una función adentro
+//     async function cargar() {
+//       const respuesta = await fetch("https://jsonplaceholder.typicode.com/users");
+//       const datos: Usuario[] = await respuesta.json();
+//       setUsuarios(datos);
+//     }
+//     cargar();
+//   }, []);
+//
+//   return (
+//     <ul>
+//       {usuarios.map((u) => (
+//         <li key={u.id}>{u.name}</li>
+//       ))}
+//     </ul>
+//   );
+// }
+
+// ===== ENVIAR DATOS: POST con fetch =====
+export async function crearUsuario(): Promise<Usuario> {
+  const respuesta = await fetch("https://jsonplaceholder.typicode.com/users", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ name: "Deinsa", email: "deinsa@example.com" }),
+  });
+
+  console.log(respuesta.status); // 201 (Created)
+  console.log(respuesta.ok); // true (códigos 200-299)
+
+  return respuesta.json(); // convierte el body de JSON a objeto
+}
+
+// Error común: useEffect(async () => { ... }, [])
+// No funciona: un efecto debe devolver una función de limpieza o nada,
+// no una Promise. Se define una función async adentro y se la ejecuta.`,
       },
     ],
     practiceTitle: "Mini Proyecto: Listado interactivo con filtros en Next.js",
