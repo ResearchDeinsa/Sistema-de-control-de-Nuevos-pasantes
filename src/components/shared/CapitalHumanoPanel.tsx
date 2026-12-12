@@ -5,22 +5,40 @@ import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import {
   evaluateEntryWindow,
   formatTime12hCR,
+  getControlSessionTimesForDate,
   getCostaRicaNow,
+  getWeekdayFromDateStr,
+  parseHHMM,
 } from "@/src/lib/time/costaRicaTime";
 import { AdminStateService } from "@/src/services/adminStateService";
 import {
   INITIAL_ATTENDANCE_CONFIG,
+  INITIAL_WEEKDAY_CONTROL_SCHEDULES,
   type AbsenceReport,
   type AttendanceConfig,
   type AttendanceDailyCode,
   type AttendanceRecord,
   type AttendanceShift,
+  type ControlWeekdaySchedule,
   type LeaderUser,
   type PasanteUser,
   type SuggestionMailboxItem,
 } from "@/src/services/adminTypes";
 
 const STATIC_ZOOM_URL = "https://us06web.zoom.us/j/81037616585";
+
+const CR_FLAGS = "\u{1F1E8}\u{1F1F7} \u{1F1EC}\u{1F1F9} \u{1F1F8}\u{1F1FB} \u{1F1F2}\u{1F1FD}";
+const PA_FLAGS = "\u{1F1F5}\u{1F1E6} \u{1F1E8}\u{1F1F4} \u{1F1F5}\u{1F1EA} \u{1F1EA}\u{1F1E8}";
+const VE_FLAGS = "\u{1F1FB}\u{1F1EA}";
+const AR_FLAGS = "\u{1F1E6}\u{1F1F7} \u{1F1E8}\u{1F1F1} \u{1F1FA}\u{1F1FE}";
+
+function formatShiftedTime(hhmm: string, offsetHours: number): string {
+  const { hour, minute } = parseHHMM(hhmm, 15, 50);
+  const shifted24 = (hour + offsetHours + 24) % 24;
+  const suffix = shifted24 >= 12 ? "pm" : "am";
+  const h12 = shifted24 % 12 || 12;
+  return `${h12}:${String(minute).padStart(2, "0")} ${suffix}`;
+}
 
 interface CapitalHumanoPanelProps {
   userEmail: string;
@@ -35,15 +53,90 @@ interface CollaboratorRow {
   department: string;
 }
 
+function AttachmentPreview({
+  name,
+  type,
+  dataUrl,
+}: {
+  name?: string;
+  type?: string;
+  dataUrl?: string;
+}) {
+  if (!name && !dataUrl) return null;
+  const displayName = name || "Archivo adjunto";
+  const isImage = Boolean(
+    dataUrl &&
+      (type?.startsWith("image/") ||
+        dataUrl.startsWith("data:image/") ||
+        /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(displayName))
+  );
+  return (
+    <div className="pt-1 space-y-2">
+      {dataUrl && isImage && (
+        <a
+          href={dataUrl}
+          target="_blank"
+          rel="noreferrer"
+          className="block max-w-[200px] overflow-hidden rounded-xl border border-[#E5DFD5] bg-white"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={dataUrl}
+            alt={displayName}
+            className="h-24 w-full object-cover"
+          />
+        </a>
+      )}
+      {dataUrl ? (
+        <a
+          href={dataUrl}
+          download={displayName}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DFD5] bg-white px-2.5 py-1 text-[11px] font-bold text-[#F05A28] hover:border-[#F05A28]"
+        >
+          <MaterialIcon name="description" size={13} />
+          <span>Adjunto: {displayName}</span>
+        </a>
+      ) : (
+        <span className="inline-flex items-center gap-1.5 rounded-xl border border-[#E5DFD5] bg-white px-2.5 py-1 text-[11px] font-bold text-neutral-700">
+          <MaterialIcon name="description" size={13} />
+          <span>Adjunto: {displayName}</span>
+        </span>
+      )}
+    </div>
+  );
+}
+
 const WEEKDAY_BUTTONS = [
-  { day: 1, label: "L" },
-  { day: 2, label: "M" },
-  { day: 3, label: "M" },
-  { day: 4, label: "J" },
-  { day: 5, label: "V" },
-  { day: 6, label: "S" },
-  { day: 0, label: "D" },
+  { day: 1, key: "1", short: "Lun", label: "Lunes" },
+  { day: 2, key: "2", short: "Mar", label: "Martes" },
+  { day: 3, key: "3", short: "Mié", label: "Miércoles" },
+  { day: 4, key: "4", short: "Jue", label: "Jueves" },
+  { day: 5, key: "5", short: "Vie", label: "Viernes" },
 ];
+
+function normalizeAttendanceConfig(cfg: AttendanceConfig): AttendanceConfig {
+  const baseMorning = cfg.morningControlTime || "10:50";
+  const baseAfternoon = cfg.afternoonControlTime || "15:50";
+  const weekdaySchedules: Record<string, ControlWeekdaySchedule> = {};
+  for (const wb of WEEKDAY_BUTTONS) {
+    const existing = cfg.controlWeekdaySchedules?.[wb.key];
+    const fallback = INITIAL_WEEKDAY_CONTROL_SCHEDULES[wb.key];
+    weekdaySchedules[wb.key] = {
+      enabled: existing ? existing.enabled !== false : fallback.enabled,
+      morningControlTime: existing?.morningControlTime || baseMorning,
+      afternoonControlTime: existing?.afternoonControlTime || baseAfternoon,
+    };
+  }
+  const cleanWorkingDays = (cfg.workingDays || [1, 2, 3, 4, 5]).filter(
+    (d) => d >= 1 && d <= 5
+  );
+  return {
+    ...INITIAL_ATTENDANCE_CONFIG,
+    ...cfg,
+    workingDays: cleanWorkingDays.length > 0 ? cleanWorkingDays : [1, 2, 3, 4, 5],
+    controlWeekdaySchedules: weekdaySchedules,
+  };
+}
 
 export function CapitalHumanoPanel({
   userEmail,
@@ -75,6 +168,10 @@ export function CapitalHumanoPanel({
     "todos" | "a_tiempo" | "tardia" | "horario_especial" | "pendientes"
   >("todos");
   const [copiedFlag, setCopiedFlag] = useState<string | null>(null);
+  const [controlMsgShift, setControlMsgShift] = useState<AttendanceShift>(() => {
+    const cr = getCostaRicaNow();
+    return cr.hour >= 12 ? "afternoon" : "morning";
+  });
 
   // Filtros de reporte general
   const [searchQuery, setSearchQuery] = useState("");
@@ -93,8 +190,8 @@ export function CapitalHumanoPanel({
   );
 
   // Configuración editable (solo Líder Capital Humano)
-  const [draftConfig, setDraftConfig] = useState<AttendanceConfig>(
-    INITIAL_ATTENDANCE_CONFIG
+  const [draftConfig, setDraftConfig] = useState<AttendanceConfig>(() =>
+    normalizeAttendanceConfig(INITIAL_ATTENDANCE_CONFIG)
   );
   const [configDirty, setConfigDirty] = useState(false);
   const [overrideDate, setOverrideDate] = useState(() => getCostaRicaNow().dateStr);
@@ -106,7 +203,9 @@ export function CapitalHumanoPanel({
 
   useEffect(() => {
     const sync = () => {
-      const nextCfg = AdminStateService.getAttendanceConfig();
+      const nextCfg = normalizeAttendanceConfig(
+        AdminStateService.getAttendanceConfig()
+      );
       setConfig(nextCfg);
       setCodes(AdminStateService.getAttendanceCodes());
       setRecords(AdminStateService.getAttendanceRecords());
@@ -156,8 +255,28 @@ export function CapitalHumanoPanel({
         });
       }
     }
+    for (const r of records) {
+      const key = r.userEmail.toLowerCase();
+      if (!key || key === "pasante@deinsaglobal.com" || map.has(key)) continue;
+      map.set(key, {
+        email: r.userEmail,
+        name: r.userName || r.userEmail,
+        role: r.userRole === "lider" ? "lider" : "pasante",
+        department: r.department || "General",
+      });
+    }
+    for (const a of absences) {
+      const key = a.userEmail.toLowerCase();
+      if (!key || key === "pasante@deinsaglobal.com" || map.has(key)) continue;
+      map.set(key, {
+        email: a.userEmail,
+        name: a.userName || a.userEmail,
+        role: a.userRole === "lider" ? "lider" : "pasante",
+        department: a.department || "General",
+      });
+    }
     return Array.from(map.values());
-  }, [leaders, pasantes]);
+  }, [absences, leaders, pasantes, records]);
 
   const activeCodeObj = useMemo(() => {
     return (
@@ -214,27 +333,84 @@ export function CapitalHumanoPanel({
   }, [allCollaborators, liveFilter, todayShiftRecords]);
 
   const platformLoginLink =
-    typeof window !== "undefined"
-      ? `${window.location.origin}/login`
-      : "https://sistema-de-control-de-nuevos-pasant.vercel.app/login";
+    "https://sistema-de-control-de-nuevos-pasant.vercel.app/login";
 
   const whatsappMessage = useMemo(() => {
-    return `Buenas tardes, estimados Project Managers:
-Comparto los datos de acceso para nuestra sesión de hoy:
-🔗 Enlace de ingreso (Zoom): ${STATIC_ZOOM_URL}
-🔑 Código de asistencia: ${activeCode}
-💻 Enlace de plataforma (iniciar sesión): ${platformLoginLink}
-Horarios por país:
-- 1:00 p. m. 🇨🇷 CR | 🇬🇹 GT | 🇸🇻 SV | 🇲🇽 MX
-- 2:00 p. m. 🇵🇦 PA | 🇨🇴 CO | 🇵🇪 PE
-- 3:00 p. m. 🇻🇪 VE
-- 4:00 p. m. 🇦🇷 AR | 🇨🇱 CL | 🇺🇾 UY
-Les agradecemos conectarse con unos minutos de anticipación para iniciar puntualmente.
-📌 Instrucciones:
-1. Entra al enlace de la plataforma e inicia sesión con tu correo y contraseña.
-2. Ve a la sección de "Asistencia" e ingresa el código del día.
-3. En caso de presentar algún inconveniente y no poder asistir, inicia sesión en la plataforma, ve a la sección de "Ausencias y buzón" y marca tu ausencia indicando el motivo.`;
-  }, [activeCode, platformLoginLink]);
+    const entryBase =
+      activeShift === "morning"
+        ? config.morningEntryTime
+        : config.afternoonEntryTime;
+    const greeting =
+      activeShift === "morning"
+        ? "Buenos días, estimados Project Managers:"
+        : "Buenas tardes, estimados Project Managers:";
+
+    return [
+      greeting,
+      "Comparto los datos de acceso para nuestra sesión de hoy:",
+      "",
+      `\u{1F517} Enlace de ingreso (Zoom): ${STATIC_ZOOM_URL}`,
+      `\u{1F511} Código de asistencia: ${activeCode}`,
+      `\u{1F4BB} Enlace de plataforma (iniciar sesión): ${platformLoginLink}`,
+      "",
+      "Horarios por país:",
+      `>> ${formatShiftedTime(entryBase, 0)} CR | ${CR_FLAGS}`,
+      `>> ${formatShiftedTime(entryBase, 1)} PA | ${PA_FLAGS}`,
+      `>> ${formatShiftedTime(entryBase, 2)} VEN | ${VE_FLAGS}`,
+      `>> ${formatShiftedTime(entryBase, 3)} ARG | ${AR_FLAGS}`,
+      "",
+      "Les agradecemos conectarse con unos minutos de anticipación para iniciar puntualmente.",
+      "\u{1F4CC} Instrucciones:",
+      "1. Entra al enlace de la plataforma e inicia sesión con tu correo y contraseña.",
+      '2. Ve a la sección de "Asistencia" e ingresa el código del día.',
+      '3. En caso de presentar algún inconveniente y no poder asistir, inicia sesión en la plataforma, ve a la sección de "Ausencias y buzón" y marca tu ausencia indicando el motivo.',
+    ].join("\n");
+  }, [
+    activeCode,
+    activeShift,
+    config.afternoonEntryTime,
+    config.morningEntryTime,
+    platformLoginLink,
+  ]);
+
+  const todayControlTimes = useMemo(
+    () => getControlSessionTimesForDate(crClock.dateStr, config),
+    [config, crClock.dateStr]
+  );
+
+  const controlSessionWhatsappMessage = useMemo(() => {
+    const controlBase =
+      controlMsgShift === "morning"
+        ? todayControlTimes.morningControlTime
+        : todayControlTimes.afternoonControlTime;
+
+    if (controlMsgShift === "morning") {
+      return [
+        `Buen día Project Managers. \u{2600}\u{FE0F}`,
+        `\u{1F449} Les recuerdo que nuestra sesión de control está programada para hoy en la Sala de Sesiones de Control en los siguientes horarios:`,
+        "",
+        `>> ${formatShiftedTime(controlBase, 0)} CR | ${CR_FLAGS}`,
+        `>> ${formatShiftedTime(controlBase, 1)} EC | ${PA_FLAGS}`,
+        `>> ${formatShiftedTime(controlBase, 2)} VEN | ${VE_FLAGS}`,
+        `>> ${formatShiftedTime(controlBase, 3)} ARG | ${AR_FLAGS}`,
+      ].join("\n");
+    }
+
+    return [
+      "Buenas tardes equipo,",
+      "",
+      `\u{1F449} Les recuerdo que nuestra sesión de control está programada para hoy en la Sala de Sesiones de Control en los siguientes horarios:`,
+      "",
+      `>> ${formatShiftedTime(controlBase, 0)} CR | ${CR_FLAGS}`,
+      `>> ${formatShiftedTime(controlBase, 1)} PA | ${PA_FLAGS}`,
+      `>> ${formatShiftedTime(controlBase, 2)} VEN | ${VE_FLAGS}`,
+      `>> ${formatShiftedTime(controlBase, 3)} ARG | ${AR_FLAGS}`,
+    ].join("\n");
+  }, [
+    controlMsgShift,
+    todayControlTimes.afternoonControlTime,
+    todayControlTimes.morningControlTime,
+  ]);
 
   async function copyText(flag: string, text: string) {
     try {
@@ -316,11 +492,6 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
     statusFilter,
   ]);
 
-  const selectedCollabDetail =
-    reportCollaborators.find(
-      (r) => r.collab.email.toLowerCase() === selectedCollabEmail?.toLowerCase()
-    ) || reportCollaborators[0] || null;
-
   function handleExportCsv() {
     const headers = [
       "Nombre",
@@ -367,63 +538,137 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
     URL.revokeObjectURL(url);
   }
 
-  function handleSaveConfig(e: React.FormEvent) {
-    e.preventDefault();
-    const updated: AttendanceConfig = {
-      ...draftConfig,
+  function commitConfig(nextCfg: AttendanceConfig, message: string) {
+    const normalized = normalizeAttendanceConfig({
+      ...nextCfg,
       updatedBy: userName || userEmail,
-      updatedAt: Date.now(),
-    };
-    AdminStateService.updateAttendanceConfig(updated);
+    });
+    setDraftConfig(normalized);
+    setConfig(normalized);
+    AdminStateService.updateAttendanceConfig(normalized);
     setConfigDirty(false);
-    setConfigNotice(
-      "Configuración guardada y aplicada en tiempo real a todos los pasantes y líderes."
+    setConfigNotice(message);
+    window.setTimeout(() => setConfigNotice(null), 3800);
+  }
+
+  function handleSaveConfig(e?: React.FormEvent) {
+    if (e) e.preventDefault();
+    const todayKey = String(getWeekdayFromDateStr(crClock.dateStr));
+    const todaySched = draftConfig.controlWeekdaySchedules?.[todayKey];
+    commitConfig(
+      {
+        ...draftConfig,
+        morningControlTime:
+          todaySched?.morningControlTime || draftConfig.morningControlTime,
+        afternoonControlTime:
+          todaySched?.afternoonControlTime || draftConfig.afternoonControlTime,
+      },
+      "Configuración de Sesión de Control (Lun–Vie) aplicada en tiempo real para todos."
     );
-    window.setTimeout(() => setConfigNotice(null), 4000);
+  }
+
+  function handleUpdateWeekdayControl(
+    dayKey: string,
+    patch: Partial<ControlWeekdaySchedule>,
+    saveImmediately = false
+  ) {
+    const current = draftConfig.controlWeekdaySchedules?.[dayKey] || {
+      enabled: true,
+      morningControlTime: draftConfig.morningControlTime || "10:50",
+      afternoonControlTime: draftConfig.afternoonControlTime || "15:50",
+    };
+    const nextSchedules = {
+      ...(draftConfig.controlWeekdaySchedules || {}),
+      [dayKey]: { ...current, ...patch },
+    };
+    const nextCfg: AttendanceConfig = {
+      ...draftConfig,
+      controlWeekdaySchedules: nextSchedules,
+    };
+    if (saveImmediately) {
+      commitConfig(
+        nextCfg,
+        "Horario actualizado y sincronizado en tiempo real con todos."
+      );
+    } else {
+      setDraftConfig(nextCfg);
+      setConfigDirty(true);
+    }
+  }
+
+  function handleCopyDayToAllWeekdays(dayKey: string) {
+    const source = draftConfig.controlWeekdaySchedules?.[dayKey];
+    if (!source) return;
+    const nextSchedules: Record<string, ControlWeekdaySchedule> = {};
+    for (const wb of WEEKDAY_BUTTONS) {
+      nextSchedules[wb.key] = { ...source };
+    }
+    commitConfig(
+      {
+        ...draftConfig,
+        morningControlTime: source.morningControlTime,
+        afternoonControlTime: source.afternoonControlTime,
+        controlWeekdaySchedules: nextSchedules,
+      },
+      "Horario copiado de Lunes a Viernes y sincronizado en tiempo real."
+    );
   }
 
   function handleAddDateOverride() {
     if (!overrideDate) return;
+    const dow = getWeekdayFromDateStr(overrideDate);
+    if (dow === 0 || dow === 6) {
+      setConfigNotice(
+        "Sábados y Domingos están deshabilitados. Elige una fecha entre Lunes y Viernes."
+      );
+      window.setTimeout(() => setConfigNotice(null), 4000);
+      return;
+    }
     const filtered = (draftConfig.controlDateOverrides || []).filter(
       (o) => o.date !== overrideDate
     );
-    const nextConfig: AttendanceConfig = {
-      ...draftConfig,
-      controlDateOverrides: [
-        ...filtered,
-        {
-          date: overrideDate,
-          morningControlTime: overrideMorning,
-          afternoonControlTime: overrideAfternoon,
-        },
-      ],
-    };
-    setDraftConfig(nextConfig);
-    setConfigDirty(true);
+    commitConfig(
+      {
+        ...draftConfig,
+        controlDateOverrides: [
+          ...filtered,
+          {
+            date: overrideDate,
+            morningControlTime: overrideMorning,
+            afternoonControlTime: overrideAfternoon,
+          },
+        ],
+      },
+      `Horario especial para ${overrideDate} aplicado en tiempo real.`
+    );
   }
 
   function handleRemoveDateOverride(date: string) {
-    setDraftConfig({
-      ...draftConfig,
-      controlDateOverrides: (draftConfig.controlDateOverrides || []).filter(
-        (o) => o.date !== date
-      ),
-    });
-    setConfigDirty(true);
+    commitConfig(
+      {
+        ...draftConfig,
+        controlDateOverrides: (draftConfig.controlDateOverrides || []).filter(
+          (o) => o.date !== date
+        ),
+      },
+      `Excepción de fecha ${date} eliminada.`
+    );
   }
 
   function handleAddHoliday() {
     if (!holidayDate || !holidayLabel.trim()) return;
-    setDraftConfig({
-      ...draftConfig,
-      holidays: [
-        ...(draftConfig.holidays || []).filter((h) => h.date !== holidayDate),
-        { date: holidayDate, label: holidayLabel.trim() },
-      ],
-    });
+    commitConfig(
+      {
+        ...draftConfig,
+        holidays: [
+          ...(draftConfig.holidays || []).filter((h) => h.date !== holidayDate),
+          { date: holidayDate, label: holidayLabel.trim() },
+        ],
+      },
+      "Festivo guardado en tiempo real."
+    );
     setHolidayDate("");
     setHolidayLabel("");
-    setConfigDirty(true);
   }
 
   const totalTardies = periodRecords.filter((r) => r.status === "tardia").length;
@@ -474,13 +719,24 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
           <button
             type="button"
             onClick={() => setActiveTab("reporte")}
-            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
               activeTab === "reporte"
                 ? "bg-[#F05A28] text-white shadow-sm"
                 : "text-neutral-600 hover:bg-[#FAF7F2] hover:text-[#121316]"
             }`}
           >
-            Reporte y Buzón
+            <span>Reporte y Buzón</span>
+            {records.length + absences.length + suggestions.length > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                  activeTab === "reporte"
+                    ? "bg-white/20 text-white"
+                    : "bg-[#F05A28]/15 text-[#F05A28]"
+                }`}
+              >
+                {records.length + absences.length + suggestions.length}
+              </span>
+            )}
           </button>
           {canConfigureControl && (
             <button
@@ -555,8 +811,8 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
           </div>
 
           {/* Grid superior: Código 6 dígitos (7 cols) + KPIs y Avance por dept (5 cols) */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-7 rounded-3xl bg-[#131418] p-6 text-white shadow-xl flex flex-col justify-between space-y-5">
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-7 h-full rounded-3xl bg-[#131418] p-6 text-white shadow-xl flex flex-col justify-between space-y-5">
               <div className="flex items-center justify-between gap-2">
                 <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-neutral-400">
                   CÓDIGO ACTIVO ·{" "}
@@ -632,7 +888,7 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
               </div>
             </div>
 
-            <div className="lg:col-span-5 space-y-4">
+            <div className="lg:col-span-5 flex flex-col gap-4 h-full">
               <div className="grid grid-cols-2 gap-4">
                 <div className="rounded-3xl bg-[#F05A28] p-5 text-white shadow-md">
                   <p className="text-[10px] font-extrabold uppercase tracking-wider text-orange-100">
@@ -656,100 +912,177 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-xs space-y-3">
-                <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
-                  AVANCE POR DEPARTAMENTO
-                </p>
-                {departmentBreakdown.length === 0 ? (
-                  <p className="text-xs text-[#6C707A]">
-                    Sin colaboradores asignados aún.
+              <div className="flex-1 rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-xs flex flex-col justify-between gap-3">
+                <div className="space-y-3">
+                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
+                    AVANCE POR DEPARTAMENTO
                   </p>
-                ) : (
-                  <div className="space-y-2.5">
-                    {departmentBreakdown.map(([dept, stat]) => {
-                      const pct =
-                        stat.total > 0
-                          ? Math.round((stat.done / stat.total) * 100)
-                          : 0;
-                      return (
-                        <div key={dept} className="space-y-1">
-                          <div className="flex items-center justify-between text-xs font-bold text-[#121316]">
-                            <span className="truncate">{dept}</span>
-                            <span className="font-mono text-neutral-500">
-                              {stat.done}/{stat.total}
-                            </span>
+                  {departmentBreakdown.length === 0 ? (
+                    <p className="text-xs text-[#6C707A]">
+                      Sin colaboradores asignados aún.
+                    </p>
+                  ) : (
+                    <div className="space-y-2.5">
+                      {departmentBreakdown.map(([dept, stat]) => {
+                        const pct =
+                          stat.total > 0
+                            ? Math.round((stat.done / stat.total) * 100)
+                            : 0;
+                        return (
+                          <div key={dept} className="space-y-1">
+                            <div className="flex items-center justify-between text-xs font-bold text-[#121316]">
+                              <span className="truncate">{dept}</span>
+                              <span className="font-mono text-neutral-500">
+                                {stat.done}/{stat.total}
+                              </span>
+                            </div>
+                            <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1ECE2]">
+                              <div
+                                className="h-full rounded-full bg-[#F05A28]"
+                                style={{ width: `${pct}%` }}
+                              />
+                            </div>
                           </div>
-                          <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#F1ECE2]">
-                            <div
-                              className="h-full rounded-full bg-[#F05A28]"
-                              style={{ width: `${pct}%` }}
-                            />
-                          </div>
-                        </div>
-                      );
-                    })}
-                  </div>
-                )}
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+                <p className="border-t border-[#F1ECE2] pt-2.5 text-[11px] text-[#6C707A]">
+                  Total de colaboradores activos:{" "}
+                  <strong className="text-[#121316]">{allCollaborators.length}</strong>
+                </p>
               </div>
             </div>
           </div>
 
-          {/* Parte 2: Link estático de Zoom y Compartir por WhatsApp */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-5 rounded-3xl bg-[#131418] p-6 text-white shadow-xl space-y-4">
-              <div className="flex items-center justify-between gap-2">
-                <div>
-                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F05A28]">
-                    SESIÓN DE ZOOM
-                  </span>
-                  <h3 className="text-base font-black mt-0.5">
-                    Reunión diaria · Link estático
-                  </h3>
-                </div>
-                <span className="rounded-full bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
-                  ● Activo
-                </span>
-              </div>
-
-              <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
-                <span className="truncate font-mono text-xs text-neutral-200">
-                  {STATIC_ZOOM_URL}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => copyText("zoom-url", STATIC_ZOOM_URL)}
-                  className="shrink-0 rounded-xl bg-[#F05A28] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#E04D1B] cursor-pointer"
-                >
-                  {copiedFlag === "zoom-url" ? "Copiado" : "Copiar link"}
-                </button>
-              </div>
-
-              <div className="grid grid-cols-2 gap-3 text-xs">
-                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-                  <span className="text-[10px] text-neutral-400 block">
-                    ID de reunión
-                  </span>
-                  <span className="font-mono font-bold text-white">
-                    810 3761 6585
+          {/* Parte 2: Link estático Zoom + Sesión de Control (Izquierda) y Compartir Asistencia (Derecha) */}
+          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+            <div className="lg:col-span-6 flex flex-col gap-4 h-full">
+              <div className="rounded-3xl bg-[#131418] p-5 text-white shadow-xl space-y-3.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div>
+                    <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F05A28]">
+                      SESIÓN DE ZOOM
+                    </span>
+                    <h3 className="text-base font-black mt-0.5">
+                      Reunión diaria · Link estático
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-emerald-500/20 px-2.5 py-1 text-[10px] font-bold text-emerald-300">
+                    ● Activo
                   </span>
                 </div>
-                <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
-                  <span className="text-[10px] text-neutral-400 block">
-                    Entrada CR
+
+                <div className="flex items-center justify-between gap-2 rounded-2xl border border-white/10 bg-white/[0.06] p-3">
+                  <span className="truncate font-mono text-xs text-neutral-200">
+                    {STATIC_ZOOM_URL}
                   </span>
-                  <span className="font-mono font-bold text-white">
-                    {formatTime12hCR(
-                      activeShift === "morning"
-                        ? config.morningEntryTime
-                        : config.afternoonEntryTime
-                    )}
-                  </span>
+                  <button
+                    type="button"
+                    onClick={() => copyText("zoom-url", STATIC_ZOOM_URL)}
+                    className="shrink-0 rounded-xl bg-[#F05A28] px-3 py-1.5 text-[11px] font-bold text-white hover:bg-[#E04D1B] cursor-pointer"
+                  >
+                    {copiedFlag === "zoom-url" ? "Copiado" : "Copiar link"}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-2 gap-3 text-xs">
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                    <span className="text-[10px] text-neutral-400 block">
+                      ID de reunión
+                    </span>
+                    <span className="font-mono font-bold text-white">
+                      810 3761 6585
+                    </span>
+                  </div>
+                  <div className="rounded-2xl border border-white/10 bg-white/[0.04] p-3">
+                    <span className="text-[10px] text-neutral-400 block">
+                      Entrada CR
+                    </span>
+                    <span className="font-mono font-bold text-white">
+                      {formatTime12hCR(
+                        activeShift === "morning"
+                          ? config.morningEntryTime
+                          : config.afternoonEntryTime
+                      )}
+                    </span>
+                  </div>
+                </div>
+              </div>
+
+              {/* Card Sesión de Control (Mañana / Tarde) para WhatsApp */}
+              <div className="flex-1 rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-xs flex flex-col justify-between gap-3.5">
+                <div className="space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F05A28]">
+                        SESIÓN DE CONTROL · SALA
+                      </span>
+                      <h3 className="text-sm font-black text-[#121316]">
+                        Recordatorio por país (WhatsApp)
+                      </h3>
+                    </div>
+
+                    <div className="inline-flex rounded-xl border border-[#EAE5DB] bg-[#FAF7F2] p-0.5 text-[11px] font-bold">
+                      <button
+                        type="button"
+                        onClick={() => setControlMsgShift("morning")}
+                        className={`rounded-lg px-2.5 py-1 transition-colors cursor-pointer ${
+                          controlMsgShift === "morning"
+                            ? "bg-[#121316] text-white"
+                            : "text-neutral-600 hover:text-[#121316]"
+                        }`}
+                      >
+                        Mañana ({formatShiftedTime(todayControlTimes.morningControlTime, 0)})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setControlMsgShift("afternoon")}
+                        className={`rounded-lg px-2.5 py-1 transition-colors cursor-pointer ${
+                          controlMsgShift === "afternoon"
+                            ? "bg-[#121316] text-white"
+                            : "text-neutral-600 hover:text-[#121316]"
+                        }`}
+                      >
+                        Tarde ({formatShiftedTime(todayControlTimes.afternoonControlTime, 0)})
+                      </button>
+                    </div>
+                  </div>
+
+                  <pre className="whitespace-pre-wrap rounded-2xl border border-[#F05A28]/20 bg-[#FFF8F4] p-3.5 font-sans text-xs leading-relaxed text-[#121316]">
+                    {controlSessionWhatsappMessage}
+                  </pre>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2 pt-1">
+                  <a
+                    href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
+                      controlSessionWhatsappMessage
+                    )}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-700 transition-colors"
+                  >
+                    Compartir por WhatsApp
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      copyText("control-msg", controlSessionWhatsappMessage)
+                    }
+                    className="rounded-xl border border-[#E5DFD5] bg-white px-3.5 py-2 text-xs font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
+                  >
+                    {copiedFlag === "control-msg"
+                      ? "¡Aviso copiado!"
+                      : "Copiar aviso"}
+                  </button>
                 </div>
               </div>
             </div>
 
-            <div className="lg:col-span-7 rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-xs space-y-4">
-              <div className="flex items-center justify-between gap-2">
+            <div className="lg:col-span-6 h-full rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-xs flex flex-col justify-between gap-4">
+              <div className="space-y-4 flex-1 flex flex-col">
                 <div>
                   <h3 className="text-base font-black text-[#121316]">
                     Compartir por WhatsApp / Zoom
@@ -758,15 +1091,15 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                     Mensaje oficial con enlace fijo de Zoom, código activo ({activeCode}) y horarios por país.
                   </p>
                 </div>
-              </div>
 
-              <pre className="whitespace-pre-wrap rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 font-sans text-xs leading-relaxed text-neutral-800">
-                {whatsappMessage}
-              </pre>
+                <pre className="flex-1 whitespace-pre-wrap rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 font-sans text-xs leading-relaxed text-neutral-800">
+                  {whatsappMessage}
+                </pre>
+              </div>
 
               <div className="flex flex-wrap items-center gap-2.5">
                 <a
-                  href={`https://wa.me/?text=${encodeURIComponent(
+                  href={`https://api.whatsapp.com/send?text=${encodeURIComponent(
                     whatsappMessage
                   )}`}
                   target="_blank"
@@ -996,159 +1329,183 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
             </div>
           </div>
 
-          {/* Tabla de TODOS + Panel oscuro de detalle */}
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <div className="lg:col-span-8 rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-xs overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#F1ECE2] text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
+          {/* Tabla completa de TODOS (ancho completo, tipografía más grande y paleta sobria) */}
+          <section className="rounded-3xl border border-[#EAE5DB] bg-white p-6 sm:p-7 shadow-xs space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#F1ECE2] pb-3.5">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#6C707A]">
+                  REPORTE GENERAL
+                </span>
+                <h3 className="mt-0.5 text-base font-extrabold text-[#121316]">
+                  Asistencia por colaborador
+                </h3>
+              </div>
+              <span className="rounded-full border border-[#EAE5DB] bg-[#FAF7F2] px-3 py-1 text-xs font-bold text-[#6C707A]">
+                {reportCollaborators.length}{" "}
+                {reportCollaborators.length === 1 ? "colaborador" : "colaboradores"}
+              </span>
+            </div>
+
+            <div className="overflow-x-auto">
+              <table className="w-full text-left">
+                <thead className="border-b border-[#EAE5DB] text-[11px] font-extrabold uppercase tracking-wider text-[#6C707A]">
                   <tr>
-                    <th className="py-3 pr-3">Colaborador</th>
-                    <th className="py-3 pr-3">Depto</th>
-                    <th className="py-3 pr-3">A tiempo</th>
-                    <th className="py-3 pr-3">Tardías</th>
-                    <th className="py-3 pr-3">H. Especial</th>
-                    <th className="py-3 text-right">Ausencias</th>
+                    <th className="py-3.5 pr-4">Colaborador</th>
+                    <th className="py-3.5 px-4">Departamento</th>
+                    <th className="py-3.5 px-4 text-center">A tiempo</th>
+                    <th className="py-3.5 px-4 text-center">Tardías</th>
+                    <th className="py-3.5 px-4 text-center">H. Especial</th>
+                    <th className="py-3.5 px-4 text-center">Ausencias</th>
+                    <th className="py-3.5 pl-4 text-right">Historial</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#F1ECE2]">
                   {reportCollaborators.map((row) => {
-                    const isSel =
-                      selectedCollabDetail?.collab.email === row.collab.email;
+                    const isExpanded =
+                      selectedCollabEmail?.toLowerCase() ===
+                      row.collab.email.toLowerCase();
                     return (
-                      <tr
-                        key={row.collab.email}
-                        onClick={() => setSelectedCollabEmail(row.collab.email)}
-                        className={`cursor-pointer transition-colors ${
-                          isSel ? "bg-[#FFF5EF]" : "hover:bg-[#FAF7F2]"
-                        }`}
-                      >
-                        <td className="py-3 pr-3">
-                          <p className="font-bold text-[#121316]">
-                            {row.collab.name}
-                          </p>
-                          <p className="text-[10px] text-neutral-500">
-                            {row.collab.role === "lider" ? "Líder" : "Pasante"}
-                          </p>
-                        </td>
-                        <td className="py-3 pr-3 text-neutral-700 font-semibold">
-                          {row.collab.department}
-                        </td>
-                        <td className="py-3 pr-3 font-mono font-bold text-emerald-700">
-                          {row.onTimeCount}
-                        </td>
-                        <td className="py-3 pr-3">
-                          <span
-                            className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
-                              row.tardies > 0
-                                ? "bg-orange-100 text-[#F05A28]"
-                                : "bg-emerald-100 text-emerald-700"
-                            }`}
-                          >
-                            {row.tardies}
-                          </span>
-                        </td>
-                        <td className="py-3 pr-3 font-mono font-bold text-purple-700">
-                          {row.specialCount}
-                        </td>
-                        <td className="py-3 text-right font-mono font-bold text-neutral-700">
-                          {row.userAbsences.length}
-                        </td>
-                      </tr>
+                      <React.Fragment key={row.collab.email}>
+                        <tr
+                          onClick={() =>
+                            setSelectedCollabEmail(
+                              isExpanded ? null : row.collab.email
+                            )
+                          }
+                          className={`cursor-pointer transition-colors ${
+                            isExpanded ? "bg-[#FAF7F2]" : "hover:bg-[#FAF7F2]/70"
+                          }`}
+                        >
+                          <td className="py-4 pr-4">
+                            <div className="flex items-center gap-3">
+                              <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-[#EAE5DB] bg-[#FAF7F2] text-xs font-extrabold text-[#121316]">
+                                {row.collab.name.slice(0, 2).toUpperCase()}
+                              </span>
+                              <div>
+                                <p className="text-sm font-bold text-[#121316]">
+                                  {row.collab.name}
+                                </p>
+                                <p className="text-xs text-[#6C707A]">
+                                  {row.collab.role === "lider" ? "Líder" : "Pasante"}
+                                </p>
+                              </div>
+                            </div>
+                          </td>
+                          <td className="py-4 px-4 text-xs sm:text-sm font-semibold text-[#374151]">
+                            {row.collab.department}
+                          </td>
+                          <td className="py-4 px-4 text-center font-mono text-sm font-bold text-[#121316]">
+                            <span
+                              className={
+                                row.onTimeCount === 0
+                                  ? "text-neutral-400"
+                                  : "text-[#121316]"
+                              }
+                            >
+                              {row.onTimeCount}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-center font-mono text-sm font-bold">
+                            <span
+                              className={
+                                row.tardies > 0
+                                  ? "inline-flex min-w-[28px] items-center justify-center rounded-full border border-[#F05A28]/35 bg-[#FFF5EF] px-2.5 py-0.5 text-xs font-extrabold text-[#F05A28]"
+                                  : "text-neutral-400"
+                              }
+                            >
+                              {row.tardies}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-center font-mono text-sm font-bold">
+                            <span
+                              className={
+                                row.specialCount === 0
+                                  ? "text-neutral-400"
+                                  : "text-[#121316]"
+                              }
+                            >
+                              {row.specialCount}
+                            </span>
+                          </td>
+                          <td className="py-4 px-4 text-center font-mono text-sm font-bold">
+                            <span
+                              className={
+                                row.userAbsences.length === 0
+                                  ? "text-neutral-400"
+                                  : "text-[#121316]"
+                              }
+                            >
+                              {row.userAbsences.length}
+                            </span>
+                          </td>
+                          <td className="py-4 pl-4 text-right">
+                            <span className="inline-flex items-center gap-1 rounded-xl border border-[#EAE5DB] bg-white px-2.5 py-1 text-[11px] font-bold text-[#6C707A]">
+                              <span>{row.userRecs.length} reg.</span>
+                              <MaterialIcon
+                                name={isExpanded ? "expand_less" : "expand_more"}
+                                size={15}
+                              />
+                            </span>
+                          </td>
+                        </tr>
+
+                        {isExpanded && (
+                          <tr className="bg-[#FAF7F2]/80">
+                            <td colSpan={7} className="px-4 py-4">
+                              <div className="rounded-2xl border border-[#EAE5DB] bg-white p-4 space-y-2.5">
+                                <p className="text-[11px] font-extrabold uppercase tracking-wider text-[#6C707A]">
+                                  Historial de ingresos y motivos · {row.collab.name}
+                                </p>
+                                {row.userRecs.length === 0 ? (
+                                  <p className="text-xs text-[#6C707A]">
+                                    Sin registros de asistencia en este período.
+                                  </p>
+                                ) : (
+                                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+                                    {row.userRecs.map((rec) => (
+                                      <div
+                                        key={rec.id}
+                                        className="rounded-xl border border-[#EAE5DB] bg-[#FAF7F2]/60 p-3 text-xs space-y-1"
+                                      >
+                                        <div className="flex items-center justify-between gap-2">
+                                          <span className="font-bold text-[#121316]">
+                                            {rec.date} ·{" "}
+                                            {rec.shift === "morning"
+                                              ? "Mañana"
+                                              : "Tarde"}
+                                          </span>
+                                          <span className="font-mono font-bold text-[#121316]">
+                                            {formatTime12hCR(rec.checkInTimeCR)}
+                                          </span>
+                                        </div>
+                                        {rec.specialSchedule && (
+                                          <p className="text-[11px] text-[#4B5563]">
+                                            Horario especial:{" "}
+                                            {rec.specialScheduleDetail}
+                                          </p>
+                                        )}
+                                        {rec.status === "tardia" && (
+                                          <p className="text-[11px] text-[#F05A28] font-semibold">
+                                            Tardía (+{rec.delayMinutes} min) ·{" "}
+                                            {rec.lateReasonCategory}:{" "}
+                                            {rec.lateReasonDetail}
+                                          </p>
+                                        )}
+                                      </div>
+                                    ))}
+                                  </div>
+                                )}
+                              </div>
+                            </td>
+                          </tr>
+                        )}
+                      </React.Fragment>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-
-            <div className="lg:col-span-4 rounded-3xl bg-[#131418] p-6 text-white shadow-xl space-y-4">
-              {selectedCollabDetail ? (
-                <>
-                  <div className="flex items-center gap-3">
-                    <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F05A28] text-sm font-black text-white">
-                      {selectedCollabDetail.collab.name
-                        .slice(0, 2)
-                        .toUpperCase()}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-extrabold text-white">
-                        {selectedCollabDetail.collab.name}
-                      </p>
-                      <p className="truncate text-[11px] text-neutral-400">
-                        {selectedCollabDetail.collab.department} ·{" "}
-                        {selectedCollabDetail.collab.role === "lider"
-                          ? "Líder"
-                          : "Pasante"}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="grid grid-cols-3 gap-2 text-center">
-                    <div className="rounded-2xl bg-white/[0.06] p-3">
-                      <p className="text-[10px] text-neutral-400">A tiempo</p>
-                      <p className="mt-1 text-lg font-black text-emerald-400">
-                        {selectedCollabDetail.onTimeCount}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-white/[0.06] p-3">
-                      <p className="text-[10px] text-neutral-400">Tardías</p>
-                      <p className="mt-1 text-lg font-black text-[#F05A28]">
-                        {selectedCollabDetail.tardies}
-                      </p>
-                    </div>
-                    <div className="rounded-2xl bg-white/[0.06] p-3">
-                      <p className="text-[10px] text-neutral-400">Especial</p>
-                      <p className="mt-1 text-lg font-black text-purple-300">
-                        {selectedCollabDetail.specialCount}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="space-y-2 max-h-[260px] overflow-y-auto pr-1">
-                    <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
-                      HISTORIAL DE INGRESOS Y MOTIVOS
-                    </p>
-                    {selectedCollabDetail.userRecs.length === 0 ? (
-                      <p className="text-xs text-neutral-400">
-                        Sin registros de asistencia en este período.
-                      </p>
-                    ) : (
-                      selectedCollabDetail.userRecs.map((rec) => (
-                        <div
-                          key={rec.id}
-                          className="rounded-xl border border-white/10 bg-white/[0.04] p-3 text-xs space-y-1"
-                        >
-                          <div className="flex items-center justify-between">
-                            <span className="font-bold text-white">
-                              {rec.date} ·{" "}
-                              {rec.shift === "morning" ? "Mañana" : "Tarde"}
-                            </span>
-                            <span className="font-mono text-[11px] text-emerald-400">
-                              {formatTime12hCR(rec.checkInTimeCR)}
-                            </span>
-                          </div>
-                          {rec.specialSchedule && (
-                            <p className="text-[11px] text-purple-300">
-                              Horario especial: {rec.specialScheduleDetail}
-                            </p>
-                          )}
-                          {rec.status === "tardia" && (
-                            <p className="text-[11px] text-[#F05A28]">
-                              Tardía (+{rec.delayMinutes} min) ·{" "}
-                              {rec.lateReasonCategory}: {rec.lateReasonDetail}
-                            </p>
-                          )}
-                        </div>
-                      ))
-                    )}
-                  </div>
-                </>
-              ) : (
-                <p className="text-xs text-neutral-400">
-                  Selecciona un colaborador para ver su detalle.
-                </p>
-              )}
-            </div>
-          </div>
+          </section>
 
           {/* Ausencias y Buzón de Quejas / Sugerencias en tiempo real */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
@@ -1175,10 +1532,15 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                       className="rounded-2xl border border-[#EAE5DB] bg-[#FAF7F2]/60 p-4 text-xs space-y-2"
                     >
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <div className="flex items-center gap-2">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className="rounded-full bg-[#121316] px-2.5 py-0.5 text-[10px] font-bold text-white">
                             {a.category}
                           </span>
+                          {a.collaboratorId && (
+                            <span className="rounded-full border border-[#E5DFD5] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#121316]">
+                              ID: {a.collaboratorId}
+                            </span>
+                          )}
                           <span className="font-bold text-[#121316]">
                             {a.userName}
                           </span>
@@ -1204,14 +1566,21 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                         </button>
                       </div>
                       <p className="text-[11px] font-semibold text-neutral-600">
-                        Fecha: {a.date} ·{" "}
+                        Fecha: {a.date || "Sin especificar"} ·{" "}
                         {a.shift === "morning"
                           ? "Mañana"
                           : a.shift === "afternoon"
                           ? "Tarde"
-                          : "Día completo"}
+                          : a.shift === "full_day"
+                          ? "Día completo"
+                          : "Jornada opcional"}
                       </p>
                       <p className="text-xs text-[#121316]">{a.cause}</p>
+                      <AttachmentPreview
+                        name={a.attachmentName}
+                        type={a.attachmentType}
+                        dataUrl={a.attachmentDataUrl}
+                      />
                     </div>
                   ))}
                 </div>
@@ -1245,6 +1614,11 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                           <span className="rounded-full bg-[#F05A28]/15 px-2.5 py-0.5 text-[10px] font-bold text-[#F05A28]">
                             {s.type}
                           </span>
+                          {!s.isAnonymous && s.collaboratorId && (
+                            <span className="rounded-full border border-[#E5DFD5] bg-white px-2 py-0.5 font-mono text-[10px] font-bold text-[#121316]">
+                              ID: {s.collaboratorId}
+                            </span>
+                          )}
                           <span className="font-bold text-[#121316]">
                             {s.isAnonymous
                               ? "Anónimo"
@@ -1283,6 +1657,11 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                       <p className="text-xs text-[#4B5563] whitespace-pre-line">
                         {s.message}
                       </p>
+                      <AttachmentPreview
+                        name={s.attachmentName}
+                        type={s.attachmentType}
+                        dataUrl={s.attachmentDataUrl}
+                      />
                     </div>
                   ))}
                 </div>
@@ -1292,71 +1671,183 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
         </div>
       )}
 
-      {/* TAB 3: CONFIGURACIÓN EXCLUSIVA DEL LÍDER DE CAPITAL HUMANO (IMAGEN 5) */}
+      {/* TAB 3: CONFIGURACIÓN EXCLUSIVA DEL LÍDER DE CAPITAL HUMANO */}
       {activeTab === "config" && canConfigureControl && (
         <form onSubmit={handleSaveConfig} className="space-y-6">
           {configNotice && (
-            <div className="flex items-center gap-2 rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-xs font-bold text-emerald-800">
-              <MaterialIcon name="check_circle" size={18} filled />
-              <span>{configNotice}</span>
+            <div
+              role="status"
+              aria-live="polite"
+              className="fixed top-5 right-5 z-50 flex max-w-sm items-center gap-3 rounded-2xl border border-emerald-500/40 bg-[#131418]/95 px-4 py-3 text-xs font-bold text-white shadow-2xl backdrop-blur-md"
+            >
+              <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-emerald-500/20 text-emerald-400">
+                <MaterialIcon name="check_circle" size={18} filled />
+              </span>
+              <span className="flex-1 leading-snug">{configNotice}</span>
+              <button
+                type="button"
+                onClick={() => setConfigNotice(null)}
+                aria-label="Cerrar notificación"
+                className="rounded-lg p-1 text-neutral-400 hover:bg-white/10 hover:text-white cursor-pointer"
+              >
+                <MaterialIcon name="close" size={14} />
+              </button>
             </div>
           )}
 
-          <div className="rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-xs space-y-6">
-            <div>
-              <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
-                SESIONES DE CONTROL GLOBAL (APLICA A TODOS EN TIEMPO REAL)
-              </span>
-              <h2 className="mt-1 text-lg font-extrabold text-[#121316]">
-                Horarios de Sesión de Control (Mañana y Tarde · Hora CR)
-              </h2>
-              <p className="text-xs text-[#6C707A]">
-                Al guardar, la nueva hora se actualiza automáticamente en la Agenda y avisos de todos los pasantes y líderes.
-              </p>
+          {/* CARD 1: Programación semanal de Sesión de Control (Lunes a Viernes únicamente) */}
+          <div className="rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-xs space-y-5">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#F1ECE2] pb-4">
+              <div>
+                <div className="inline-flex items-center gap-2 rounded-full border border-[#F05A28]/25 bg-[#FFF5EF] px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+                  <span className="h-1.5 w-1.5 rounded-full bg-[#F05A28] animate-pulse" />
+                  <span>EN TIEMPO REAL · LUNES A VIERNES</span>
+                </div>
+                <h2 className="mt-1.5 text-lg font-extrabold text-[#121316]">
+                  Horarios de Sesión de Control por día (Hora CR)
+                </h2>
+                <p className="text-xs text-[#6C707A]">
+                  Personaliza la hora de la mañana y de la tarde para cada día entre semana. Sábados y domingos están desactivados.
+                </p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => handleSaveConfig()}
+                className="inline-flex items-center gap-2 rounded-2xl bg-[#F05A28] px-5 py-2.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#E04D1B] transition-colors cursor-pointer"
+              >
+                <MaterialIcon name="sync" size={15} />
+                <span>Aplicar en tiempo real</span>
+              </button>
             </div>
 
-            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-              <div>
-                <label className="block text-xs font-bold text-[#121316] mb-1">
-                  Sesión de Control · Mañana (CR)
-                </label>
-                <input
-                  type="time"
-                  value={draftConfig.morningControlTime}
-                  onChange={(e) => {
-                    setDraftConfig({
-                      ...draftConfig,
-                      morningControlTime: e.target.value,
-                    });
-                    setConfigDirty(true);
-                  }}
-                  className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2.5 text-sm font-bold text-[#121316]"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-bold text-[#121316] mb-1">
-                  Sesión de Control · Tarde (CR)
-                </label>
-                <input
-                  type="time"
-                  value={draftConfig.afternoonControlTime}
-                  onChange={(e) => {
-                    setDraftConfig({
-                      ...draftConfig,
-                      afternoonControlTime: e.target.value,
-                    });
-                    setConfigDirty(true);
-                  }}
-                  className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2.5 text-sm font-bold text-[#121316]"
-                />
-              </div>
+            <div className="space-y-2.5">
+              {WEEKDAY_BUTTONS.map((wb) => {
+                const sched = draftConfig.controlWeekdaySchedules?.[wb.key] || {
+                  enabled: true,
+                  morningControlTime: draftConfig.morningControlTime || "10:50",
+                  afternoonControlTime: draftConfig.afternoonControlTime || "15:50",
+                };
+                const isTodayCR = getWeekdayFromDateStr(crClock.dateStr) === wb.day;
+
+                return (
+                  <div
+                    key={wb.key}
+                    className={`rounded-2xl border p-4 transition-colors grid grid-cols-1 lg:grid-cols-12 gap-3 items-center ${
+                      !sched.enabled
+                        ? "border-[#EAE5DB] bg-neutral-50/80 opacity-75"
+                        : isTodayCR
+                        ? "border-[#F05A28]/45 bg-[#FFF8F4]"
+                        : "border-[#EAE5DB] bg-[#FAF7F2]/60"
+                    }`}
+                  >
+                    <div className="lg:col-span-3 flex items-center justify-between lg:justify-start gap-2.5">
+                      <div className="flex items-center gap-2.5">
+                        <span
+                          className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-black ${
+                            isTodayCR
+                              ? "bg-[#F05A28] text-white"
+                              : "bg-[#131418] text-white"
+                          }`}
+                        >
+                          {wb.short}
+                        </span>
+                        <div>
+                          <div className="flex items-center gap-1.5">
+                            <span className="text-sm font-extrabold text-[#121316]">
+                              {wb.label}
+                            </span>
+                            {isTodayCR && (
+                              <span className="rounded-full bg-[#F05A28]/15 px-2 py-0.5 text-[9px] font-extrabold text-[#F05A28]">
+                                HOY
+                              </span>
+                            )}
+                          </div>
+                          <span className="text-[11px] text-[#6C707A]">
+                            {sched.enabled
+                              ? `${formatTime12hCR(sched.morningControlTime)} · ${formatTime12hCR(sched.afternoonControlTime)}`
+                              : "Sin sesión de control"}
+                          </span>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="lg:col-span-3">
+                      <label className="block text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 mb-1">
+                        Mañana (CR)
+                      </label>
+                      <input
+                        type="time"
+                        disabled={!sched.enabled}
+                        value={sched.morningControlTime}
+                        onChange={(e) =>
+                          handleUpdateWeekdayControl(wb.key, {
+                            morningControlTime: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-[#E5DFD5] bg-white px-3 py-2 text-xs font-bold text-[#121316] disabled:bg-neutral-100 disabled:text-neutral-400"
+                      />
+                    </div>
+
+                    <div className="lg:col-span-3">
+                      <label className="block text-[10px] font-extrabold uppercase tracking-wider text-neutral-500 mb-1">
+                        Tarde (CR)
+                      </label>
+                      <input
+                        type="time"
+                        disabled={!sched.enabled}
+                        value={sched.afternoonControlTime}
+                        onChange={(e) =>
+                          handleUpdateWeekdayControl(wb.key, {
+                            afternoonControlTime: e.target.value,
+                          })
+                        }
+                        className="w-full rounded-xl border border-[#E5DFD5] bg-white px-3 py-2 text-xs font-bold text-[#121316] disabled:bg-neutral-100 disabled:text-neutral-400"
+                      />
+                    </div>
+
+                    <div className="lg:col-span-3 flex flex-wrap items-center justify-end gap-2">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleUpdateWeekdayControl(
+                            wb.key,
+                            { enabled: !sched.enabled },
+                            true
+                          )
+                        }
+                        className={`rounded-xl px-3 py-2 text-[11px] font-bold transition-colors cursor-pointer ${
+                          sched.enabled
+                            ? "border border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                            : "border border-[#E5DFD5] bg-white text-neutral-600 hover:border-[#121316]"
+                        }`}
+                      >
+                        {sched.enabled ? "Activa" : "Inactiva"}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleCopyDayToAllWeekdays(wb.key)}
+                        title="Copiar este horario de Lunes a Viernes"
+                        className="rounded-xl border border-[#E5DFD5] bg-white px-3 py-2 text-[11px] font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] transition-colors cursor-pointer"
+                      >
+                        Copiar a L–V
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Modificar sesión de control para un día específico */}
+            {/* Cambio puntual para una fecha específica del mes */}
             <div className="rounded-2xl border border-[#EAE5DB] bg-[#FAF7F2]/70 p-4 space-y-3">
-              <p className="text-xs font-extrabold text-[#121316]">
-                Cambiar sesión de control para un día específico del mes
-              </p>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-extrabold text-[#121316]">
+                  Excepción por fecha específica del mes (prioridad sobre el día de semana)
+                </p>
+                <span className="text-[11px] text-[#6C707A]">
+                  Solo fechas de Lunes a Viernes
+                </span>
+              </div>
               <div className="grid grid-cols-1 sm:grid-cols-4 gap-2.5 items-end">
                 <div>
                   <label className="block text-[10px] font-bold uppercase text-neutral-500 mb-1">
@@ -1394,9 +1885,9 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                 <button
                   type="button"
                   onClick={handleAddDateOverride}
-                  className="rounded-xl bg-[#121316] px-4 py-2 text-xs font-bold text-white hover:bg-[#F05A28] transition-colors cursor-pointer"
+                  className="rounded-xl bg-[#131418] px-4 py-2 text-xs font-bold text-white hover:bg-[#F05A28] transition-colors cursor-pointer"
                 >
-                  + Aplicar al día
+                  + Aplicar fecha
                 </button>
               </div>
 
@@ -1423,176 +1914,196 @@ Les agradecemos conectarse con unos minutos de anticipación para iniciar puntua
                 </div>
               )}
             </div>
+          </div>
 
-            {/* Reglas de ventana de entrada */}
-            <div className="border-t border-[#F1ECE2] pt-5 space-y-4">
+          {/* CARD 2: Ventana del código de entrada y días laborales (Lunes a Viernes únicamente) */}
+          <div className="rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-xs space-y-5">
+            <div>
               <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
                 VENTANA DEL CÓDIGO DE ENTRADA (HORA CR)
               </p>
-              <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
-                <div>
-                  <label className="block text-xs font-bold text-[#121316] mb-1">
-                    Entrada Mañana (CR)
-                  </label>
-                  <input
-                    type="time"
-                    value={draftConfig.morningEntryTime}
-                    onChange={(e) => {
-                      setDraftConfig({
-                        ...draftConfig,
-                        morningEntryTime: e.target.value,
-                      });
-                      setConfigDirty(true);
-                    }}
-                    className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#121316] mb-1">
-                    Entrada Tarde (CR)
-                  </label>
-                  <input
-                    type="time"
-                    value={draftConfig.afternoonEntryTime}
-                    onChange={(e) => {
-                      setDraftConfig({
-                        ...draftConfig,
-                        afternoonEntryTime: e.target.value,
-                      });
-                      setConfigDirty(true);
-                    }}
-                    className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#121316] mb-1">
-                    Minutos antes
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={draftConfig.windowBeforeMinutes}
-                    onChange={(e) => {
-                      setDraftConfig({
-                        ...draftConfig,
-                        windowBeforeMinutes: Number(e.target.value) || 15,
-                      });
-                      setConfigDirty(true);
-                    }}
-                    className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
-                  />
-                </div>
-                <div>
-                  <label className="block text-xs font-bold text-[#121316] mb-1">
-                    Minutos después
-                  </label>
-                  <input
-                    type="number"
-                    min={5}
-                    max={60}
-                    value={draftConfig.windowAfterMinutes}
-                    onChange={(e) => {
-                      setDraftConfig({
-                        ...draftConfig,
-                        windowAfterMinutes: Number(e.target.value) || 15,
-                      });
-                      setConfigDirty(true);
-                    }}
-                    className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
-                  />
-                </div>
-              </div>
+              <h3 className="mt-0.5 text-base font-extrabold text-[#121316]">
+                Horarios de entrada, días hábiles y festivos
+              </h3>
+            </div>
 
+            <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs font-bold text-[#121316] mb-2">
-                  Días laborales
+                <label className="block text-xs font-bold text-[#121316] mb-1">
+                  Entrada Mañana (CR)
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  {WEEKDAY_BUTTONS.map((wb) => {
-                    const active = draftConfig.workingDays.includes(wb.day);
-                    return (
-                      <button
-                        key={wb.day}
-                        type="button"
-                        onClick={() => {
-                          const next = active
-                            ? draftConfig.workingDays.filter((d) => d !== wb.day)
-                            : [...draftConfig.workingDays, wb.day];
-                          setDraftConfig({ ...draftConfig, workingDays: next });
-                          setConfigDirty(true);
-                        }}
-                        className={`flex h-9 w-9 items-center justify-center rounded-xl text-xs font-black transition-colors cursor-pointer ${
-                          active
-                            ? "bg-[#121316] text-white"
-                            : "border border-[#EAE5DB] bg-[#FAF7F2] text-neutral-400"
-                        }`}
-                      >
-                        {wb.label}
-                      </button>
-                    );
-                  })}
-                </div>
+                <input
+                  type="time"
+                  value={draftConfig.morningEntryTime}
+                  onChange={(e) => {
+                    setDraftConfig({
+                      ...draftConfig,
+                      morningEntryTime: e.target.value,
+                    });
+                    setConfigDirty(true);
+                  }}
+                  className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
+                />
               </div>
-
-              {/* Excepciones / Festivos */}
-              <div className="space-y-2">
-                <label className="block text-xs font-bold text-[#121316]">
-                  Excepciones (festivos)
+              <div>
+                <label className="block text-xs font-bold text-[#121316] mb-1">
+                  Entrada Tarde (CR)
                 </label>
-                <div className="flex flex-wrap gap-2">
-                  <input
-                    type="date"
-                    value={holidayDate}
-                    onChange={(e) => setHolidayDate(e.target.value)}
-                    className="rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1.5 text-xs"
-                  />
-                  <input
-                    type="text"
-                    placeholder="Nombre del festivo"
-                    value={holidayLabel}
-                    onChange={(e) => setHolidayLabel(e.target.value)}
-                    className="rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1.5 text-xs"
-                  />
-                  <button
-                    type="button"
-                    onClick={handleAddHoliday}
-                    className="rounded-xl bg-[#F05A28]/10 px-3 py-1.5 text-xs font-bold text-[#F05A28] hover:bg-[#F05A28] hover:text-white cursor-pointer"
-                  >
-                    + Agregar
-                  </button>
-                </div>
-                {(draftConfig.holidays || []).length > 0 && (
-                  <div className="flex flex-wrap gap-2 pt-1">
-                    {draftConfig.holidays.map((h) => (
-                      <span
-                        key={h.date}
-                        className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold"
-                      >
-                        {h.date} · {h.label}
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setDraftConfig({
+                <input
+                  type="time"
+                  value={draftConfig.afternoonEntryTime}
+                  onChange={(e) => {
+                    setDraftConfig({
+                      ...draftConfig,
+                      afternoonEntryTime: e.target.value,
+                    });
+                    setConfigDirty(true);
+                  }}
+                  className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#121316] mb-1">
+                  Minutos antes
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={draftConfig.windowBeforeMinutes}
+                  onChange={(e) => {
+                    setDraftConfig({
+                      ...draftConfig,
+                      windowBeforeMinutes: Number(e.target.value) || 15,
+                    });
+                    setConfigDirty(true);
+                  }}
+                  className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-bold text-[#121316] mb-1">
+                  Minutos después
+                </label>
+                <input
+                  type="number"
+                  min={5}
+                  max={60}
+                  value={draftConfig.windowAfterMinutes}
+                  onChange={(e) => {
+                    setDraftConfig({
+                      ...draftConfig,
+                      windowAfterMinutes: Number(e.target.value) || 15,
+                    });
+                    setConfigDirty(true);
+                  }}
+                  className="w-full rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-xs font-bold text-[#121316] mb-2">
+                Días laborales activos (Lunes a Viernes)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                {WEEKDAY_BUTTONS.map((wb) => {
+                  const active = draftConfig.workingDays.includes(wb.day);
+                  return (
+                    <button
+                      key={wb.day}
+                      type="button"
+                      onClick={() => {
+                        const next = active
+                          ? draftConfig.workingDays.filter((d) => d !== wb.day)
+                          : [...draftConfig.workingDays, wb.day];
+                        setDraftConfig({
+                          ...draftConfig,
+                          workingDays: next.filter((d) => d >= 1 && d <= 5),
+                        });
+                        setConfigDirty(true);
+                      }}
+                      className={`rounded-xl px-4 py-2 text-xs font-extrabold transition-colors cursor-pointer ${
+                        active
+                          ? "bg-[#131418] text-white"
+                          : "border border-[#EAE5DB] bg-[#FAF7F2] text-neutral-500"
+                      }`}
+                    >
+                      {wb.label}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {/* Excepciones / Festivos */}
+            <div className="space-y-2 border-t border-[#F1ECE2] pt-4">
+              <label className="block text-xs font-bold text-[#121316]">
+                Excepciones / Días festivos (sin sesión ni registro)
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <input
+                  type="date"
+                  value={holidayDate}
+                  onChange={(e) => setHolidayDate(e.target.value)}
+                  className="rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1.5 text-xs"
+                />
+                <input
+                  type="text"
+                  placeholder="Nombre del festivo"
+                  value={holidayLabel}
+                  onChange={(e) => setHolidayLabel(e.target.value)}
+                  className="rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1.5 text-xs"
+                />
+                <button
+                  type="button"
+                  onClick={handleAddHoliday}
+                  className="rounded-xl bg-[#F05A28]/10 px-3 py-1.5 text-xs font-bold text-[#F05A28] hover:bg-[#F05A28] hover:text-white cursor-pointer"
+                >
+                  + Agregar
+                </button>
+              </div>
+              {(draftConfig.holidays || []).length > 0 && (
+                <div className="flex flex-wrap gap-2 pt-1">
+                  {draftConfig.holidays.map((h) => (
+                    <span
+                      key={h.date}
+                      className="inline-flex items-center gap-1.5 rounded-full border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1 text-xs font-semibold"
+                    >
+                      {h.date} · {h.label}
+                      <button
+                        type="button"
+                        onClick={() =>
+                          commitConfig(
+                            {
                               ...draftConfig,
                               holidays: draftConfig.holidays.filter(
                                 (x) => x.date !== h.date
                               ),
-                            });
-                            setConfigDirty(true);
-                          }}
-                          className="text-red-500 cursor-pointer"
-                        >
-                          ×
-                        </button>
-                      </span>
-                    ))}
-                  </div>
-                )}
-              </div>
+                            },
+                            "Festivo eliminado."
+                          )
+                        }
+                        className="text-red-500 cursor-pointer"
+                      >
+                        ×
+                      </button>
+                    </span>
+                  ))}
+                </div>
+              )}
             </div>
 
-            <div className="flex justify-end pt-2">
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-[#F1ECE2] pt-4">
+              {configDirty ? (
+                <span className="text-xs font-bold text-[#F05A28]">
+                  Tienes cambios pendientes — presiona Guardar configuración global.
+                </span>
+              ) : (
+                <span className="text-xs text-[#6C707A]">
+                  Sincronizado en tiempo real con todos los usuarios.
+                </span>
+              )}
               <button
                 type="submit"
                 className="rounded-2xl bg-[#F05A28] px-6 py-3 text-xs font-bold text-white shadow-md hover:bg-[#E04D1B] transition-colors cursor-pointer"

@@ -1,15 +1,15 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
-  applyLiveAction,
-  getLiveState,
-  resetLiveState,
+  applyLiveActionAsync,
+  getLiveStateAsync,
+  resetLiveStateAsync,
   type LiveStateAction,
 } from "@/src/lib/state/liveStateStore";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
-  const state = getLiveState();
+  const state = await getLiveStateAsync();
   return NextResponse.json(state, {
     headers: {
       "Cache-Control": "no-store, max-age=0",
@@ -18,7 +18,7 @@ export async function GET() {
 }
 
 export async function DELETE() {
-  const state = resetLiveState();
+  const state = await resetLiveStateAsync();
   return NextResponse.json(state, {
     headers: {
       "Cache-Control": "no-store, max-age=0",
@@ -35,7 +35,7 @@ export async function POST(request: NextRequest) {
         { status: 400 }
       );
     }
-    const updated = applyLiveAction(action);
+    const updated = await applyLiveActionAsync(action);
     return NextResponse.json(updated, {
       headers: {
         "Cache-Control": "no-store, max-age=0",

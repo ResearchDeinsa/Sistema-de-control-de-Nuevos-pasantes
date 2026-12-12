@@ -4,6 +4,25 @@ export type UserRole = "pasante" | "lider" | "superadmin";
 export type UserStatus = "activo" | "bloqueado" | "pendiente_departamento";
 export type SectorArea = string;
 
+export interface PasanteSessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD (CR)
+  enteredAt: number;
+  lastActiveAt: number;
+  exitedAt?: number;
+  durationMinutes: number;
+  lastRoute?: string;
+  isActive: boolean;
+}
+
+export interface PasanteActivityLog {
+  id: string;
+  timestamp: number;
+  route: string;
+  action: string;
+  detail?: string;
+}
+
 export interface PasanteUser {
   id: string;
   name: string;
@@ -25,6 +44,8 @@ export interface PasanteUser {
   currentModuleTitle: string;
   overallPercent: number;
   lastSeenAt?: number;
+  sessionHistory?: PasanteSessionLog[];
+  activityHistory?: PasanteActivityLog[];
   moduleRoute: {
     id: string;
     title: string;
@@ -247,7 +268,8 @@ export function isRndDepartment(department?: string | null): boolean {
   const normalized = department.trim().toLowerCase();
   return (
     normalized.includes("r&d") ||
-    normalized.includes("research & development")
+    normalized.includes("research & development") ||
+    normalized.includes("research and development")
   );
 }
 
@@ -269,6 +291,12 @@ export interface ControlSessionDateOverride {
   afternoonControlTime: string; // HH:mm CR
 }
 
+export interface ControlWeekdaySchedule {
+  enabled: boolean;
+  morningControlTime: string; // HH:mm CR
+  afternoonControlTime: string; // HH:mm CR
+}
+
 export interface AttendanceConfig {
   morningEntryTime: string; // default "07:00"
   afternoonEntryTime: string; // default "13:00"
@@ -278,6 +306,7 @@ export interface AttendanceConfig {
   exitTime: string; // default "15:00"
   morningControlTime: string; // default "10:50"
   afternoonControlTime: string; // default "15:50"
+  controlWeekdaySchedules?: Record<string, ControlWeekdaySchedule>; // "1" Lun .. "5" Vie
   controlDateOverrides: ControlSessionDateOverride[];
   workingDays: number[]; // [1..5] (Lun..Vie)
   holidays: { date: string; label: string }[];
@@ -326,24 +355,30 @@ export type AbsenceCategory =
   | "Personal"
   | "Técnico"
   | "Trabajo"
-  | "Asueto";
+  | "Asueto"
+  | "Sin especificar";
 
 export interface AbsenceReport {
   id: string;
+  collaboratorId?: string;
   date: string; // YYYY-MM-DD
-  shift: "morning" | "afternoon" | "full_day";
+  shift: "morning" | "afternoon" | "full_day" | "opcional";
   category: AbsenceCategory;
   cause: string;
   userEmail: string;
   userName: string;
   userRole: "pasante" | "lider" | "superadmin";
   department: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentDataUrl?: string;
   status: "pendiente" | "revisada";
   createdAt: number;
 }
 
 export interface SuggestionMailboxItem {
   id: string;
+  collaboratorId?: string;
   type: "Sugerencia" | "Queja" | "Felicitación" | "Modificación / Mejora";
   topic: string;
   subject: string;
@@ -352,6 +387,9 @@ export interface SuggestionMailboxItem {
   authorEmail?: string;
   authorName?: string;
   department?: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentDataUrl?: string;
   status: "nuevo" | "en_revision" | "atendido";
   createdAt: number;
 }
@@ -402,6 +440,17 @@ export const INITIAL_FEEDBACKS: SupervisorFeedback[] = [];
 
 export const INITIAL_AGENDA: AgendaEvent[] = [];
 
+export const INITIAL_WEEKDAY_CONTROL_SCHEDULES: Record<
+  string,
+  ControlWeekdaySchedule
+> = {
+  "1": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "2": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "3": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "4": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "5": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+};
+
 export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
   morningEntryTime: "07:00",
   afternoonEntryTime: "13:00",
@@ -411,6 +460,7 @@ export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
   exitTime: "15:00",
   morningControlTime: "10:50",
   afternoonControlTime: "15:50",
+  controlWeekdaySchedules: INITIAL_WEEKDAY_CONTROL_SCHEDULES,
   controlDateOverrides: [],
   workingDays: [1, 2, 3, 4, 5],
   holidays: [],
@@ -424,6 +474,7 @@ export const INITIAL_SUGGESTIONS: SuggestionMailboxItem[] = [];
 export interface LiveAppState {
   version: number;
   updatedAt: number;
+  lastResetAt?: number;
   departments: string[];
   pasantes: PasanteUser[];
   leaders: LeaderUser[];

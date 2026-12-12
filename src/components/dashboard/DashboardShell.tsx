@@ -28,6 +28,46 @@ interface DashboardShellProps {
   children: React.ReactNode;
 }
 
+function describeDashboardRoute(pathname: string): string {
+  if (pathname === "/dashboard") return "Visitó Inicio / Módulos";
+  if (pathname.startsWith("/dashboard/modulos"))
+    return "Entró a Módulos de aprendizaje";
+  if (pathname.startsWith("/dashboard/universos"))
+    return "Visitó Universos técnicos";
+  if (pathname.startsWith("/dashboard/proyectos"))
+    return "Visitó Proyectos / Tareas";
+  if (pathname.startsWith("/dashboard/capital-humano"))
+    return "Entró a Control / C&H";
+  if (pathname.startsWith("/dashboard/asistencia"))
+    return "Entró a Registro de asistencia";
+  if (pathname.startsWith("/dashboard/agenda"))
+    return "Visitó Agenda";
+  if (pathname.startsWith("/dashboard/ranking"))
+    return "Visitó Ranking y logros";
+  if (pathname.startsWith("/dashboard/chat"))
+    return "Entró a Chat con supervisor";
+  if (pathname.startsWith("/dashboard/certificado"))
+    return "Visitó Certificado final";
+  if (pathname.startsWith("/dashboard/ausencias"))
+    return "Visitó Ausencias y buzón";
+  if (pathname.startsWith("/dashboard/perfil"))
+    return "Visitó Perfil de usuario";
+  return `Visitó ${pathname}`;
+}
+
+function getTabSessionId(): string {
+  if (typeof window === "undefined") return "ses-ssr";
+  try {
+    const existing = window.sessionStorage.getItem("deinsa_tab_session_id");
+    if (existing) return existing;
+    const created = `ses-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    window.sessionStorage.setItem("deinsa_tab_session_id", created);
+    return created;
+  } catch {
+    return `ses-${Date.now()}`;
+  }
+}
+
 export function DashboardShell({ children }: DashboardShellProps) {
   const pathname = usePathname();
   const router = useRouter();
@@ -95,12 +135,50 @@ export function DashboardShell({ children }: DashboardShellProps) {
       (typeof window !== "undefined" &&
         window.localStorage.getItem("deinsa_lap_current_user_email")) ||
       profile.email;
+    const sessionId = getTabSessionId();
+
     if (currEmail && currEmail !== "pasante@deinsaglobal.com") {
-      AdminStateService.pingPasantePresence(currEmail);
+      AdminStateService.trackPasanteActivity({
+        email: currEmail,
+        route: pathname,
+        action: describeDashboardRoute(pathname),
+        sessionId,
+      });
     }
 
-    return AdminStateService.subscribeLiveState(sync, 1500);
-  }, [isAuthorizedSession, profile.email, sessionResolved]);
+    const heartbeat = window.setInterval(() => {
+      if (currEmail && currEmail !== "pasante@deinsaglobal.com") {
+        AdminStateService.pingPasantePresence(currEmail, pathname, sessionId);
+      }
+    }, 20000);
+
+    const handlePageHide = () => {
+      if (
+        currEmail &&
+        currEmail !== "pasante@deinsaglobal.com" &&
+        typeof navigator !== "undefined" &&
+        typeof navigator.sendBeacon === "function"
+      ) {
+        const payload = JSON.stringify({
+          type: "end_pasante_session",
+          email: currEmail,
+          sessionId,
+        });
+        navigator.sendBeacon(
+          "/api/live-state",
+          new Blob([payload], { type: "application/json" })
+        );
+      }
+    };
+
+    window.addEventListener("pagehide", handlePageHide);
+    const unsub = AdminStateService.subscribeLiveState(sync, 1500);
+    return () => {
+      window.clearInterval(heartbeat);
+      window.removeEventListener("pagehide", handlePageHide);
+      unsub();
+    };
+  }, [isAuthorizedSession, pathname, profile.email, sessionResolved]);
 
   const bypassDepartmentLock = isSuperAdminPreview || isFixedIngenieros;
   const isBlocked =
@@ -227,11 +305,11 @@ export function DashboardShell({ children }: DashboardShellProps) {
         ...(showGraduatedItems && isCapitalUser
           ? [
               {
-                label: "Capital Humano",
+                label: "Control",
                 href: "/dashboard/capital-humano",
                 icon: "badge",
                 active: pathname.startsWith("/dashboard/capital-humano"),
-                badge: isLocked ? "Bloqueado" : "Control",
+                badge: isLocked ? "Bloqueado" : "C&H",
                 requiresAssignment: true,
               },
             ]
@@ -323,6 +401,13 @@ export function DashboardShell({ children }: DashboardShellProps) {
   async function handleQuickSignOut() {
     setSigningOut(true);
     try {
+      const currEmail =
+        (typeof window !== "undefined" &&
+          window.localStorage.getItem("deinsa_lap_current_user_email")) ||
+        profile.email;
+      if (currEmail && currEmail !== "pasante@deinsaglobal.com") {
+        AdminStateService.endPasanteSession(currEmail, getTabSessionId());
+      }
       await signOutFirebase();
       await signOutUser();
       await signOutAdminSession();

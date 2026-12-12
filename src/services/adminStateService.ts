@@ -67,6 +67,7 @@ const STORAGE_KEYS = {
   ATTENDANCE_RECORDS: "deinsa_lap_attendance_records_v2",
   ABSENCES: "deinsa_lap_absences_v2",
   SUGGESTIONS: "deinsa_lap_suggestions_v2",
+  SERVER_RESET_AT: "deinsa_lap_server_reset_at_v2",
   CURRENT_USER_EMAIL: "deinsa_lap_current_user_email",
 };
 
@@ -81,11 +82,18 @@ function getChannel(): BroadcastChannel | null {
   return broadcastChannel;
 }
 
+const memoryCache: Record<string, unknown> = {};
+
 function safeGet<T>(key: string, fallback: T): T {
   if (typeof window === "undefined") return fallback;
+  if (key in memoryCache && memoryCache[key] !== undefined) {
+    return memoryCache[key] as T;
+  }
   try {
     const raw = window.localStorage.getItem(key);
-    return raw ? (JSON.parse(raw) as T) : fallback;
+    const parsed = raw ? (JSON.parse(raw) as T) : fallback;
+    if (raw) memoryCache[key] = parsed;
+    return parsed;
   } catch {
     return fallback;
   }
@@ -101,18 +109,62 @@ function emitStateEvent() {
   }
 }
 
-function safeSet<T>(key: string, value: T, emit = true): void {
-  if (typeof window === "undefined") return;
-  try {
-    window.localStorage.setItem(key, JSON.stringify(value));
-    if (emit) emitStateEvent();
-  } catch {
-    // ignore
-  }
+function stripLargeAttachments<T>(value: T): T {
+  if (!Array.isArray(value)) return value;
+  return value.map((entry) => {
+    if (entry && typeof entry === "object" && "attachmentDataUrl" in entry) {
+      const copy = { ...(entry as Record<string, unknown>) };
+      delete copy.attachmentDataUrl;
+      return copy;
+    }
+    return entry;
+  }) as unknown as T;
 }
 
-function hydrateLocalFromServer(state: LiveAppState) {
+function safeSet<T>(key: string, value: T, emit = true): void {
   if (typeof window === "undefined") return;
+  memoryCache[key] = value;
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+  } catch {
+    // Si localStorage supera la cuota (por imágenes base64), guarda una copia liviana
+    // en localStorage y conserva las imágenes completas en memoryCache y en /api/live-state.
+    try {
+      window.localStorage.setItem(
+        key,
+        JSON.stringify(stripLargeAttachments(value))
+      );
+    } catch {
+      // ignore
+    }
+  }
+  if (emit) emitStateEvent();
+}
+
+function mergeById<T extends { id: string }>(serverList: T[], localList: T[]): T[] {
+  const map = new Map<string, T>();
+  for (const item of serverList) {
+    if (item?.id) map.set(item.id, item);
+  }
+  for (const item of localList) {
+    if (item?.id && !map.has(item.id)) {
+      map.set(item.id, item);
+    }
+  }
+  return Array.from(map.values());
+}
+
+function hydrateLocalFromServer(state: LiveAppState): boolean {
+  if (typeof window === "undefined") return false;
+
+  const knownResetAt = safeGet<number>(STORAGE_KEYS.SERVER_RESET_AT, 0);
+  const isFreshReset =
+    Boolean(state.lastResetAt) && (state.lastResetAt || 0) > knownResetAt;
+
+  if (isFreshReset && state.lastResetAt) {
+    safeSet(STORAGE_KEYS.SERVER_RESET_AT, state.lastResetAt, false);
+  }
+
   safeSet(STORAGE_KEYS.DEPARTMENTS, state.departments, false);
   safeSet(STORAGE_KEYS.PASANTES, state.pasantes, false);
   safeSet(STORAGE_KEYS.LEADERS, state.leaders, false);
@@ -122,45 +174,122 @@ function hydrateLocalFromServer(state: LiveAppState) {
   safeSet(STORAGE_KEYS.CHAT, state.chatMessages, false);
   safeSet(STORAGE_KEYS.TASKS, state.tasks, false);
   safeSet(STORAGE_KEYS.FEEDBACKS, state.feedbacks, false);
-  safeSet(STORAGE_KEYS.AGENDA, state.agenda, false);
-  if (state.attendanceConfig) {
-    safeSet(STORAGE_KEYS.ATTENDANCE_CONFIG, state.attendanceConfig, false);
-  }
-  if (state.attendanceCodes) {
-    safeSet(STORAGE_KEYS.ATTENDANCE_CODES, state.attendanceCodes, false);
-  }
-  if (state.attendanceRecords) {
-    safeSet(STORAGE_KEYS.ATTENDANCE_RECORDS, state.attendanceRecords, false);
-  }
-  if (state.absences) {
-    safeSet(STORAGE_KEYS.ABSENCES, state.absences, false);
-  }
-  if (state.suggestions) {
-    safeSet(STORAGE_KEYS.SUGGESTIONS, state.suggestions, false);
-  }
-  window.dispatchEvent(new Event("deinsa_state_change"));
-}
 
-async function postLiveAction(action: LiveStateAction): Promise<void> {
-  if (typeof window === "undefined") return;
-  try {
-    const res = await fetch("/api/live-state", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(action),
-    });
-    if (res.ok) {
-      const updated = (await res.json()) as LiveAppState;
-      hydrateLocalFromServer(updated);
-      try {
-        getChannel()?.postMessage({ type: "sync", at: Date.now() });
-      } catch {
-        // ignore
+  let serverBehindLocal = false;
+
+  if (isFreshReset) {
+    safeSet(STORAGE_KEYS.AGENDA, state.agenda, false);
+    safeSet(
+      STORAGE_KEYS.ATTENDANCE_CONFIG,
+      state.attendanceConfig || INITIAL_ATTENDANCE_CONFIG,
+      false
+    );
+    safeSet(STORAGE_KEYS.ATTENDANCE_CODES, state.attendanceCodes || [], false);
+    safeSet(
+      STORAGE_KEYS.ATTENDANCE_RECORDS,
+      state.attendanceRecords || [],
+      false
+    );
+    safeSet(STORAGE_KEYS.ABSENCES, state.absences || [], false);
+    safeSet(STORAGE_KEYS.SUGGESTIONS, state.suggestions || [], false);
+  } else {
+    const localAgenda = safeGet<AgendaEvent[]>(STORAGE_KEYS.AGENDA, []);
+    const mergedAgenda = mergeById(state.agenda || [], localAgenda);
+    if (mergedAgenda.length > (state.agenda || []).length) serverBehindLocal = true;
+    safeSet(STORAGE_KEYS.AGENDA, mergedAgenda, false);
+
+    const localCfg = safeGet<AttendanceConfig | null>(
+      STORAGE_KEYS.ATTENDANCE_CONFIG,
+      null
+    );
+    if (state.attendanceConfig) {
+      if (
+        localCfg &&
+        (localCfg.updatedAt || 0) > (state.attendanceConfig.updatedAt || 0)
+      ) {
+        serverBehindLocal = true;
+      } else {
+        safeSet(STORAGE_KEYS.ATTENDANCE_CONFIG, state.attendanceConfig, false);
       }
     }
-  } catch {
-    // Keep local state if network unavailable
+
+    if (state.attendanceCodes) {
+      const localCodes = safeGet<AttendanceDailyCode[]>(
+        STORAGE_KEYS.ATTENDANCE_CODES,
+        []
+      );
+      const mergedCodes = [...state.attendanceCodes];
+      for (const lc of localCodes) {
+        const idx = mergedCodes.findIndex(
+          (sc) => sc.date === lc.date && sc.shift === lc.shift
+        );
+        if (idx !== -1 && (lc.generatedAt || 0) > (mergedCodes[idx].generatedAt || 0)) {
+          mergedCodes[idx] = lc;
+          serverBehindLocal = true;
+        }
+      }
+      safeSet(STORAGE_KEYS.ATTENDANCE_CODES, mergedCodes, false);
+    }
+
+    const localRecs = safeGet<AttendanceRecord[]>(
+      STORAGE_KEYS.ATTENDANCE_RECORDS,
+      []
+    );
+    const mergedRecs = mergeById(state.attendanceRecords || [], localRecs);
+    if (mergedRecs.length > (state.attendanceRecords || []).length) {
+      serverBehindLocal = true;
+    }
+    safeSet(STORAGE_KEYS.ATTENDANCE_RECORDS, mergedRecs, false);
+
+    const localAbs = safeGet<AbsenceReport[]>(STORAGE_KEYS.ABSENCES, []);
+    const mergedAbs = mergeById(state.absences || [], localAbs);
+    if (mergedAbs.length > (state.absences || []).length) {
+      serverBehindLocal = true;
+    }
+    safeSet(STORAGE_KEYS.ABSENCES, mergedAbs, false);
+
+    const localSug = safeGet<SuggestionMailboxItem[]>(
+      STORAGE_KEYS.SUGGESTIONS,
+      []
+    );
+    const mergedSug = mergeById(state.suggestions || [], localSug);
+    if (mergedSug.length > (state.suggestions || []).length) {
+      serverBehindLocal = true;
+    }
+    safeSet(STORAGE_KEYS.SUGGESTIONS, mergedSug, false);
   }
+
+  window.dispatchEvent(new Event("deinsa_state_change"));
+  return serverBehindLocal;
+}
+
+let pendingPostQueue: Promise<void> = Promise.resolve();
+
+function postLiveAction(action: LiveStateAction): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  pendingPostQueue = pendingPostQueue
+    .then(async () => {
+      try {
+        const res = await fetch("/api/live-state", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(action),
+        });
+        if (res.ok) {
+          const updated = (await res.json()) as LiveAppState;
+          hydrateLocalFromServer(updated);
+          try {
+            getChannel()?.postMessage({ type: "sync", at: Date.now() });
+          } catch {
+            // ignore
+          }
+        }
+      } catch {
+        // Keep local state if network unavailable
+      }
+    })
+    .catch(() => {});
+  return pendingPostQueue;
 }
 
 const lastPresencePingAt: Record<string, number> = {};
@@ -172,7 +301,20 @@ export const AdminStateService = {
       const res = await fetch("/api/live-state", { cache: "no-store" });
       if (!res.ok) return null;
       const state = (await res.json()) as LiveAppState;
-      hydrateLocalFromServer(state);
+      const serverNeedsWarmup = hydrateLocalFromServer(state);
+      if (serverNeedsWarmup) {
+        void postLiveAction({
+          type: "sync_client_snapshot",
+          snapshot: {
+            attendanceConfig: this.getAttendanceConfig(),
+            attendanceCodes: this.getAttendanceCodes(),
+            attendanceRecords: this.getAttendanceRecords(),
+            absences: this.getAbsences(),
+            suggestions: this.getSuggestions(),
+            agenda: this.getAgenda(),
+          },
+        });
+      }
       return state;
     } catch {
       return null;
@@ -495,12 +637,12 @@ export const AdminStateService = {
     return newPasante;
   },
 
-  pingPasantePresence(email: string): void {
+  pingPasantePresence(email: string, route?: string, sessionId?: string): void {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
 
     const now = Date.now();
-    if (now - (lastPresencePingAt[cleanEmail] || 0) < 10000) return;
+    if (now - (lastPresencePingAt[cleanEmail] || 0) < 15000) return;
     lastPresencePingAt[cleanEmail] = now;
 
     const pasantes = this.getPasantes();
@@ -513,7 +655,42 @@ export const AdminStateService = {
       pasantes[idx].lastSeenAt = now;
       safeSet(STORAGE_KEYS.PASANTES, pasantes, false);
     }
-    void postLiveAction({ type: "ping_presence", email: cleanEmail });
+    void postLiveAction({
+      type: "ping_presence",
+      email: cleanEmail,
+      route,
+      sessionId,
+    });
+  },
+
+  trackPasanteActivity(payload: {
+    email: string;
+    route?: string;
+    action: string;
+    detail?: string;
+    sessionId?: string;
+  }): void {
+    const cleanEmail = payload.email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
+    lastPresencePingAt[cleanEmail] = Date.now();
+    void postLiveAction({
+      type: "record_pasante_activity",
+      email: cleanEmail,
+      route: payload.route,
+      action: payload.action,
+      detail: payload.detail,
+      sessionId: payload.sessionId,
+    });
+  },
+
+  endPasanteSession(email: string, sessionId?: string): void {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
+    void postLiveAction({
+      type: "end_pasante_session",
+      email: cleanEmail,
+      sessionId,
+    });
   },
 
   syncPasanteProgress(payload: {
@@ -579,9 +756,28 @@ export const AdminStateService = {
   },
 
   assignLeaderDepartment(leaderId: string, sector: string): void {
-    const list = this.getLeaders().map((l) =>
-      l.id === leaderId ? { ...l, sector } : l
-    );
+    const list = this.getLeaders().map((l) => {
+      if (l.id !== leaderId) return l;
+      if (sector === "Sin asignar") {
+        return { ...l, sector, status: "bloqueado" as const };
+      }
+      return {
+        ...l,
+        sector,
+        status: "activo" as const,
+        permissions: {
+          viewModuleProgress: true,
+          viewConnections: true,
+          viewDeliveries: true,
+          viewRanking: true,
+          editModules: true,
+          gradeInterns: true,
+        },
+        lastAccess: l.lastAccess.startsWith("Pendiente")
+          ? "Autorizado por Super Admin"
+          : l.lastAccess,
+      };
+    });
     this.setLeaders(list);
     void postLiveAction({
       type: "assign_leader_department",
@@ -1017,8 +1213,12 @@ export const AdminStateService = {
   },
 
   updateAttendanceConfig(config: AttendanceConfig): void {
-    safeSet(STORAGE_KEYS.ATTENDANCE_CONFIG, config);
-    void postLiveAction({ type: "update_attendance_config", config });
+    const stamped: AttendanceConfig = {
+      ...config,
+      updatedAt: Date.now(),
+    };
+    safeSet(STORAGE_KEYS.ATTENDANCE_CONFIG, stamped);
+    void postLiveAction({ type: "update_attendance_config", config: stamped });
   },
 
   getAttendanceCodes(): AttendanceDailyCode[] {
