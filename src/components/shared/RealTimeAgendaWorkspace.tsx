@@ -5,7 +5,12 @@ import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { useCostaRicaClock } from "@/src/components/shared/ControlSessionAlert";
 import { formatTime12hCR, getCostaRicaNow } from "@/src/lib/time/costaRicaTime";
 import { AdminStateService } from "@/src/services/adminStateService";
-import type { AgendaEvent, PasanteUser } from "@/src/services/adminTypes";
+import type {
+  AgendaEvent,
+  PasanteUser,
+  SpecialScheduleGrant,
+} from "@/src/services/adminTypes";
+import { formatShiftLabel } from "./SpecialScheduleControlTab";
 
 interface RealTimeAgendaWorkspaceProps {
   mode: "pasante" | "lider" | "superadmin";
@@ -141,6 +146,9 @@ export function RealTimeAgendaWorkspace({
   const [selectedDate, setSelectedDate] = useState<string>(todayStr);
 
   const [events, setEvents] = useState<AgendaEvent[]>([]);
+  const [specialSchedules, setSpecialSchedules] = useState<
+    SpecialScheduleGrant[]
+  >([]);
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>(
@@ -175,6 +183,7 @@ export function RealTimeAgendaWorkspace({
   useEffect(() => {
     const sync = () => {
       setEvents(AdminStateService.getAgenda());
+      setSpecialSchedules(AdminStateService.getSpecialSchedules());
       setPasantes(AdminStateService.getPasantes());
       setDepartments(
         AdminStateService.getDepartments().filter((d) => d !== "Sin asignar")
@@ -245,6 +254,40 @@ export function RealTimeAgendaWorkspace({
     }
     return map;
   }, [scopedEvents, todayStr]);
+
+  const scopedSpecialGrants = useMemo(() => {
+    const cleanUser = userEmail.toLowerCase();
+    return specialSchedules.filter((g) => {
+      if (!g.active) return false;
+      const tEmail = (g.targetEmail || "").toLowerCase();
+      if (mode === "pasante") {
+        return tEmail === "all" || tEmail === cleanUser;
+      }
+      if (activeDepartment !== "Todos") {
+        if (
+          tEmail !== "all" &&
+          g.targetDepartment !== "Todos" &&
+          g.targetDepartment !== activeDepartment
+        ) {
+          return false;
+        }
+      }
+      if (
+        internFocusEmail !== "all" &&
+        tEmail !== "all" &&
+        tEmail !== internFocusEmail.toLowerCase()
+      ) {
+        return false;
+      }
+      return true;
+    });
+  }, [activeDepartment, internFocusEmail, mode, specialSchedules, userEmail]);
+
+  const selectedDayGrants = useMemo(() => {
+    return scopedSpecialGrants.filter(
+      (g) => g.startDate <= selectedDate && selectedDate <= g.endDate
+    );
+  }, [scopedSpecialGrants, selectedDate]);
 
   const selectedDayEvents = useMemo(() => {
     const list = eventsByDate.get(selectedDate) || [];
@@ -431,6 +474,14 @@ export function RealTimeAgendaWorkspace({
                 </span>
               )
             )}
+            <span className="inline-flex items-center gap-2 rounded-full border border-violet-200 bg-violet-50 px-3 py-1 text-violet-800">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-violet-600" />
+              <span>Horario especial</span>
+            </span>
+            <span className="inline-flex items-center gap-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-emerald-800">
+              <span className="h-2.5 w-2.5 shrink-0 rounded-full bg-emerald-600" />
+              <span>Permiso</span>
+            </span>
           </div>
         </div>
       </div>
@@ -526,6 +577,10 @@ export function RealTimeAgendaWorkspace({
         <div className="mt-1 grid grid-cols-7 gap-2">
           {monthCells.map((cell) => {
             const dayEvents = eventsByDate.get(cell.dateStr) || [];
+            const dayGrants = scopedSpecialGrants.filter(
+              (g) => g.startDate <= cell.dateStr && cell.dateStr <= g.endDate
+            );
+            const totalDayItems = dayEvents.length + dayGrants.length;
             const isToday = cell.dateStr === todayStr;
             const isSelected = cell.dateStr === selectedDate;
 
@@ -557,15 +612,40 @@ export function RealTimeAgendaWorkspace({
                     {cell.dayNumber}
                   </span>
 
-                  {dayEvents.length > 0 && (
+                  {totalDayItems > 0 && (
                     <span className="rounded-full bg-neutral-100 px-1.5 py-0.5 text-[10px] font-extrabold text-neutral-600">
-                      {dayEvents.length}
+                      {totalDayItems}
                     </span>
                   )}
                 </div>
 
                 <div className="mt-1.5 space-y-1 overflow-hidden">
-                  {dayEvents.slice(0, 2).map((ev) => (
+                  {dayGrants.slice(0, 2).map((g) => (
+                    <div
+                      key={g.id}
+                      className={`flex items-center gap-1 truncate rounded-md px-1.5 py-0.5 text-[10px] font-bold ${
+                        g.kind === "permiso"
+                          ? "bg-emerald-100 text-emerald-800"
+                          : "bg-violet-100 text-violet-800"
+                      }`}
+                    >
+                      <span
+                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${
+                          g.kind === "permiso" ? "bg-emerald-600" : "bg-violet-600"
+                        }`}
+                      />
+                      <span className="truncate">
+                        {g.kind === "permiso"
+                          ? isLeaderOrAdmin
+                            ? `${g.targetName.split(" ")[0]} · Permiso`
+                            : "Permiso autorizado"
+                          : isLeaderOrAdmin
+                          ? `${g.targetName.split(" ")[0]} · H. Especial`
+                          : `Horario especial · ${formatShiftLabel(g.shift)}`}
+                      </span>
+                    </div>
+                  ))}
+                  {dayEvents.slice(0, Math.max(0, 2 - dayGrants.length)).map((ev) => (
                     <div
                       key={ev.id}
                       className="flex items-center gap-1 truncate rounded-md bg-[#FAF7F2] px-1.5 py-0.5 text-[10px] font-semibold text-[#121316]"
@@ -578,9 +658,9 @@ export function RealTimeAgendaWorkspace({
                       <span className="truncate">{ev.title}</span>
                     </div>
                   ))}
-                  {dayEvents.length > 2 && (
+                  {totalDayItems > 2 && (
                     <span className="block px-1 text-[9px] font-bold text-[#F05A28]">
-                      +{dayEvents.length - 2} más
+                      +{totalDayItems - 2} más
                     </span>
                   )}
                 </div>
@@ -643,7 +723,48 @@ export function RealTimeAgendaWorkspace({
             </div>
           )}
 
-          {selectedDayEvents.length === 0 ? (
+          {selectedDayGrants.length > 0 && (
+            <div className="space-y-2.5">
+              {selectedDayGrants.map((g) => (
+                <div
+                  key={g.id}
+                  className={`rounded-2xl border border-l-4 p-3.5 ${
+                    g.kind === "permiso"
+                      ? "border-emerald-200 border-l-emerald-600 bg-emerald-50/70"
+                      : "border-violet-200 border-l-violet-600 bg-violet-50/70"
+                  }`}
+                >
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold text-white ${
+                          g.kind === "permiso" ? "bg-emerald-600" : "bg-violet-600"
+                        }`}
+                      >
+                        {g.kind === "permiso"
+                          ? `Permiso · ${g.durationLabel || formatShiftLabel(g.shift)}`
+                          : `Horario especial · ${formatShiftLabel(g.shift)}`}
+                      </span>
+                      <span className="rounded-full border border-[#EAE5DB] bg-white px-2.5 py-0.5 text-[10px] font-bold text-[#121316]">
+                        Del {g.startDate} al {g.endDate}
+                      </span>
+                    </div>
+                    <span className="text-[11px] font-bold text-neutral-700">
+                      {g.targetName}
+                    </span>
+                  </div>
+                  <p className="mt-1.5 text-xs font-semibold text-[#121316]">
+                    Justificación: {g.justification}
+                  </p>
+                  <p className="mt-0.5 text-[11px] font-bold text-[#F05A28]">
+                    Asignado por: {g.assignedByName}
+                  </p>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {selectedDayEvents.length === 0 && selectedDayGrants.length === 0 ? (
             <div className="flex flex-1 flex-col items-center justify-center rounded-2xl border border-dashed border-[#E5DFD5] bg-[#FAF7F2]/60 p-8 text-center">
               <p className="text-sm font-bold text-[#121316]">
                 No hay actividades registradas para este día

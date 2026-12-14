@@ -127,7 +127,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
         ? activeSorted.findIndex((p) => p.id === found.id)
         : -1;
       setRankLabel(rankIdx !== -1 ? `#${rankIdx + 1}` : null);
-      setStateLoaded(true);
+      if (AdminStateService.hasSyncedFromServer()) {
+        setStateLoaded(true);
+      }
     };
 
     sync();

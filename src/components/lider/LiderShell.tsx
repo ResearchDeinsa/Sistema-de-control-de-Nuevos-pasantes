@@ -58,7 +58,9 @@ export function LiderShell({
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } =
     useSidebarCollapsed();
   const [leaderDept, setLeaderDept] = useState(() =>
-    AdminStateService.getLeaderDepartment(sessionEmail),
+    sessionRole === "superadmin" || isGlobalSupervisorEmail(sessionEmail)
+      ? "Todos los departamentos"
+      : "Sin asignar",
   );
   const [leaderRecord, setLeaderRecord] = useState<LeaderUser | null>(null);
   const [stateLoaded, setStateLoaded] = useState(false);
@@ -98,13 +100,14 @@ export function LiderShell({
         ).length
       );
       setPendingCount(
-        list.filter((p) =>
-          allDeptsScope
-            ? p.status === "pendiente_departamento" ||
-              p.department === "Sin asignar"
-            : p.department !== dept &&
-              !(p.rejectedDepartments || []).includes(dept)
-        ).length
+        list.filter((p) => {
+          const isUnassigned =
+            p.status === "pendiente_departamento" ||
+            p.department === "Sin asignar";
+          if (!isUnassigned) return false;
+          if (allDeptsScope) return true;
+          return !(p.rejectedDepartments || []).includes(dept);
+        }).length
       );
       setCertifiedCount(
         list.filter(
@@ -113,7 +116,9 @@ export function LiderShell({
             p.modulesCompleted >= 8
         ).length
       );
-      setStateLoaded(true);
+      if (AdminStateService.hasSyncedFromServer()) {
+        setStateLoaded(true);
+      }
     };
 
     sync();
@@ -249,7 +254,11 @@ export function LiderShell({
           />
           <div className="flex items-center gap-1.5 mt-0.5">
             <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
-              {isLeaderLocked ? "SUPERVISOR · EN ESPERA" : `LÍDER · ${leaderDept}`}
+              {!stateLoaded
+                ? "SUPERVISOR"
+                : isLeaderLocked
+                ? "SUPERVISOR · EN ESPERA"
+                : `LÍDER · ${leaderDept}`}
             </span>
           </div>
         </Link>
@@ -386,7 +395,11 @@ export function LiderShell({
               priority
             />
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F05A28]">
-              {isLeaderLocked ? "En espera" : leaderDept}
+              {!stateLoaded
+                ? "Supervisor"
+                : isLeaderLocked
+                ? "En espera"
+                : leaderDept}
             </span>
           </Link>
           <button

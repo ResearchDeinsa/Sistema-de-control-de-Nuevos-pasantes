@@ -25,6 +25,7 @@ import {
   INITIAL_LEADERS,
   INITIAL_MODULES,
   INITIAL_PASANTES,
+  INITIAL_SPECIAL_SCHEDULES,
   INITIAL_SUGGESTIONS,
   INITIAL_SUPER_ADMINS,
   INITIAL_TASKS,
@@ -36,6 +37,7 @@ import {
   PasanteUser,
   RankingEntry,
   SectorArea,
+  SpecialScheduleGrant,
   SuggestionMailboxItem,
   SuperAdminUser,
   SupervisorFeedback,
@@ -67,6 +69,7 @@ const STORAGE_KEYS = {
   ATTENDANCE_RECORDS: "deinsa_lap_attendance_records_v2",
   ABSENCES: "deinsa_lap_absences_v2",
   SUGGESTIONS: "deinsa_lap_suggestions_v2",
+  SPECIAL_SCHEDULES: "deinsa_lap_special_schedules_v2",
   SERVER_RESET_AT: "deinsa_lap_server_reset_at_v2",
   CURRENT_USER_EMAIL: "deinsa_lap_current_user_email",
 };
@@ -154,15 +157,76 @@ function mergeById<T extends { id: string }>(serverList: T[], localList: T[]): T
   return Array.from(map.values());
 }
 
-function hydrateLocalFromServer(state: LiveAppState): boolean {
+let seqCounter = 0;
+function createUniqueId(prefix: string): string {
+  seqCounter = (seqCounter + 1) % 100000;
+  const rand =
+    typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+      ? crypto.randomUUID().slice(0, 8)
+      : Math.random().toString(36).slice(2, 8);
+  return `${prefix}-${Date.now()}-${seqCounter}-${rand}`;
+}
+
+let lastHydratedVersion = 0;
+let lastHydratedResetAt = 0;
+let initialSyncDone = false;
+let inFlightSyncPromise: Promise<LiveAppState | null> | null = null;
+let inFlightPostCount = 0;
+const liveSubscribers = new Set<() => void>();
+let sharedPollTimer: number | null = null;
+let visibilityListenerAttached = false;
+
+function notifyLiveSubscribers() {
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event("deinsa_state_change"));
+  }
+  liveSubscribers.forEach((cb) => {
+    try {
+      cb();
+    } catch {
+      // ignore subscriber callback error
+    }
+  });
+}
+
+function hydrateLocalFromServer(
+  state: LiveAppState,
+  fromMutation = false
+): boolean {
   if (typeof window === "undefined") return false;
 
   const knownResetAt = safeGet<number>(STORAGE_KEYS.SERVER_RESET_AT, 0);
+  const incomingResetAt = state.lastResetAt || 0;
   const isFreshReset =
-    Boolean(state.lastResetAt) && (state.lastResetAt || 0) > knownResetAt;
+    Boolean(state.lastResetAt) &&
+    incomingResetAt > Math.max(knownResetAt, lastHydratedResetAt);
+
+  const incomingVersion = state.version || 0;
+  if (!isFreshReset && !fromMutation) {
+    if (inFlightPostCount > 0) {
+      return false;
+    }
+    if (incomingVersion > 0 && incomingVersion < lastHydratedVersion) {
+      return false;
+    }
+  }
+
+  const versionChanged =
+    isFreshReset ||
+    fromMutation ||
+    incomingVersion === 0 ||
+    incomingVersion !== lastHydratedVersion;
 
   if (isFreshReset && state.lastResetAt) {
     safeSet(STORAGE_KEYS.SERVER_RESET_AT, state.lastResetAt, false);
+    lastHydratedResetAt = state.lastResetAt;
+  }
+  if (incomingVersion > lastHydratedVersion || isFreshReset) {
+    lastHydratedVersion = incomingVersion;
+  }
+
+  if (!versionChanged) {
+    return false;
   }
 
   safeSet(STORAGE_KEYS.DEPARTMENTS, state.departments, false);
@@ -177,8 +241,8 @@ function hydrateLocalFromServer(state: LiveAppState): boolean {
 
   let serverBehindLocal = false;
 
-  if (isFreshReset) {
-    safeSet(STORAGE_KEYS.AGENDA, state.agenda, false);
+  if (isFreshReset || incomingVersion > 1) {
+    safeSet(STORAGE_KEYS.AGENDA, state.agenda || [], false);
     safeSet(
       STORAGE_KEYS.ATTENDANCE_CONFIG,
       state.attendanceConfig || INITIAL_ATTENDANCE_CONFIG,
@@ -192,6 +256,7 @@ function hydrateLocalFromServer(state: LiveAppState): boolean {
     );
     safeSet(STORAGE_KEYS.ABSENCES, state.absences || [], false);
     safeSet(STORAGE_KEYS.SUGGESTIONS, state.suggestions || [], false);
+    safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, state.specialSchedules || [], false);
   } else {
     const localAgenda = safeGet<AgendaEvent[]>(STORAGE_KEYS.AGENDA, []);
     const mergedAgenda = mergeById(state.agenda || [], localAgenda);
@@ -257,9 +322,19 @@ function hydrateLocalFromServer(state: LiveAppState): boolean {
       serverBehindLocal = true;
     }
     safeSet(STORAGE_KEYS.SUGGESTIONS, mergedSug, false);
+
+    const localGrants = safeGet<SpecialScheduleGrant[]>(
+      STORAGE_KEYS.SPECIAL_SCHEDULES,
+      []
+    );
+    const mergedGrants = mergeById(state.specialSchedules || [], localGrants);
+    if (mergedGrants.length > (state.specialSchedules || []).length) {
+      serverBehindLocal = true;
+    }
+    safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, mergedGrants, false);
   }
 
-  window.dispatchEvent(new Event("deinsa_state_change"));
+  notifyLiveSubscribers();
   return serverBehindLocal;
 }
 
@@ -267,6 +342,7 @@ let pendingPostQueue: Promise<void> = Promise.resolve();
 
 function postLiveAction(action: LiveStateAction): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
+  inFlightPostCount += 1;
   pendingPostQueue = pendingPostQueue
     .then(async () => {
       try {
@@ -277,55 +353,101 @@ function postLiveAction(action: LiveStateAction): Promise<void> {
         });
         if (res.ok) {
           const updated = (await res.json()) as LiveAppState;
-          hydrateLocalFromServer(updated);
+          initialSyncDone = true;
+          inFlightPostCount = Math.max(0, inFlightPostCount - 1);
+          hydrateLocalFromServer(updated, true);
           try {
             getChannel()?.postMessage({ type: "sync", at: Date.now() });
           } catch {
             // ignore
           }
+          return;
         }
       } catch {
         // Keep local state if network unavailable
       }
+      inFlightPostCount = Math.max(0, inFlightPostCount - 1);
     })
-    .catch(() => {});
+    .catch(() => {
+      inFlightPostCount = Math.max(0, inFlightPostCount - 1);
+    });
   return pendingPostQueue;
 }
 
 const lastPresencePingAt: Record<string, number> = {};
 
-export const AdminStateService = {
-  async syncFromServer(): Promise<LiveAppState | null> {
-    if (typeof window === "undefined") return null;
-    try {
-      const res = await fetch("/api/live-state", { cache: "no-store" });
-      if (!res.ok) return null;
-      const state = (await res.json()) as LiveAppState;
-      const serverNeedsWarmup = hydrateLocalFromServer(state);
-      if (serverNeedsWarmup) {
-        void postLiveAction({
-          type: "sync_client_snapshot",
-          snapshot: {
-            attendanceConfig: this.getAttendanceConfig(),
-            attendanceCodes: this.getAttendanceCodes(),
-            attendanceRecords: this.getAttendanceRecords(),
-            absences: this.getAbsences(),
-            suggestions: this.getSuggestions(),
-            agenda: this.getAgenda(),
-          },
-        });
+function ensureSharedPolling() {
+  if (typeof window === "undefined") return;
+  if (sharedPollTimer === null && liveSubscribers.size > 0) {
+    sharedPollTimer = window.setInterval(() => {
+      if (typeof document !== "undefined" && document.visibilityState === "hidden") {
+        return;
       }
-      return state;
-    } catch {
-      return null;
-    }
+      void AdminStateService.syncFromServer();
+    }, 1500);
+  }
+  if (!visibilityListenerAttached && typeof document !== "undefined") {
+    visibilityListenerAttached = true;
+    document.addEventListener("visibilitychange", () => {
+      if (document.visibilityState === "visible" && liveSubscribers.size > 0) {
+        void AdminStateService.syncFromServer();
+      }
+    });
+  }
+}
+
+export const AdminStateService = {
+  hasSyncedFromServer(): boolean {
+    return initialSyncDone;
   },
 
-  subscribeLiveState(onUpdate: () => void, intervalMs = 1800): () => void {
+  async syncFromServer(): Promise<LiveAppState | null> {
+    if (typeof window === "undefined") return null;
+    if (inFlightSyncPromise) {
+      return inFlightSyncPromise;
+    }
+
+    inFlightSyncPromise = (async () => {
+      try {
+        const res = await fetch("/api/live-state", { cache: "no-store" });
+        if (!res.ok) return null;
+        const state = (await res.json()) as LiveAppState;
+        initialSyncDone = true;
+        if (inFlightPostCount > 0) {
+          return state;
+        }
+        const serverNeedsWarmup = hydrateLocalFromServer(state, false);
+        if (serverNeedsWarmup) {
+          void postLiveAction({
+            type: "sync_client_snapshot",
+            snapshot: {
+              attendanceConfig: this.getAttendanceConfig(),
+              attendanceCodes: this.getAttendanceCodes(),
+              attendanceRecords: this.getAttendanceRecords(),
+              absences: this.getAbsences(),
+              suggestions: this.getSuggestions(),
+              agenda: this.getAgenda(),
+              specialSchedules: this.getSpecialSchedules(),
+            },
+          });
+        }
+        return state;
+      } catch {
+        return null;
+      } finally {
+        inFlightSyncPromise = null;
+      }
+    })();
+
+    return inFlightSyncPromise;
+  },
+
+  subscribeLiveState(onUpdate: () => void, _intervalMs = 1800): () => void {
+    void _intervalMs;
     if (typeof window === "undefined") return () => {};
 
     let active = true;
-    const handleLocal = () => {
+    const safeCallback = () => {
       if (active) onUpdate();
     };
     const handleStorage = (e: StorageEvent) => {
@@ -334,7 +456,9 @@ export const AdminStateService = {
       }
     };
 
-    window.addEventListener("deinsa_state_change", handleLocal);
+    liveSubscribers.add(safeCallback);
+    ensureSharedPolling();
+
     window.addEventListener("storage", handleStorage);
 
     const ch = getChannel();
@@ -347,16 +471,15 @@ export const AdminStateService = {
       if (active) onUpdate();
     });
 
-    const timer = window.setInterval(() => {
-      void this.syncFromServer();
-    }, intervalMs);
-
     return () => {
       active = false;
-      window.removeEventListener("deinsa_state_change", handleLocal);
+      liveSubscribers.delete(safeCallback);
       window.removeEventListener("storage", handleStorage);
       ch?.removeEventListener("message", handleBroadcast);
-      window.clearInterval(timer);
+      if (liveSubscribers.size === 0 && sharedPollTimer !== null) {
+        window.clearInterval(sharedPollTimer);
+        sharedPollTimer = null;
+      }
     };
   },
 
@@ -425,10 +548,16 @@ export const AdminStateService = {
   acceptPasanteToDepartment(
     pasanteId: string,
     department: SectorArea | string,
-    project = "Plataforma Onboarding"
+    project = "Plataforma Onboarding",
+    pasanteEmail?: string,
+    forceReassign = false
   ): PasanteUser | null {
     const pasantes = this.getPasantes();
-    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    const idx = pasantes.findIndex(
+      (p) =>
+        p.id === pasanteId ||
+        (pasanteEmail && p.email.toLowerCase() === pasanteEmail.toLowerCase())
+    );
     if (idx === -1) return null;
 
     const existingRejected = pasantes[idx].rejectedDepartments || [];
@@ -451,16 +580,26 @@ export const AdminStateService = {
     this.setPasantes(pasantes);
     void postLiveAction({
       type: "accept_pasante_to_dept",
-      pasanteId,
+      pasanteId: pasantes[idx].id,
+      pasanteEmail: pasantes[idx].email,
       department,
       project,
+      forceReassign,
     });
     return pasantes[idx];
   },
 
-  rejectPasanteFromDepartment(pasanteId: string, department: string): void {
+  rejectPasanteFromDepartment(
+    pasanteId: string,
+    department: string,
+    pasanteEmail?: string
+  ): void {
     const pasantes = this.getPasantes();
-    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    const idx = pasantes.findIndex(
+      (p) =>
+        p.id === pasanteId ||
+        (pasanteEmail && p.email.toLowerCase() === pasanteEmail.toLowerCase())
+    );
     if (idx === -1) return;
 
     const rejected = new Set(pasantes[idx].rejectedDepartments || []);
@@ -487,7 +626,8 @@ export const AdminStateService = {
     this.setPasantes(pasantes);
     void postLiveAction({
       type: "reject_pasante_from_dept",
-      pasanteId,
+      pasanteId: pasantes[idx].id,
+      pasanteEmail: pasantes[idx].email,
       department,
     });
   },
@@ -594,12 +734,18 @@ export const AdminStateService = {
       exists.connectedToday = true;
       exists.lastSeenAt = Date.now();
       this.setPasantes(pasantes);
-      void postLiveAction({ type: "register_pasante", name, email: cleanEmail });
+      void postLiveAction({
+        type: "register_pasante",
+        id: exists.id,
+        name,
+        email: cleanEmail,
+      });
       return exists;
     }
 
+    const newId = createUniqueId("pas");
     const newPasante: PasanteUser = {
-      id: `pas-${Date.now()}`,
+      id: newId,
       name: name.trim() || cleanEmail.split("@")[0] || "Nuevo Pasante",
       email: cleanEmail,
       role: "pasante",
@@ -633,7 +779,12 @@ export const AdminStateService = {
 
     pasantes.unshift(newPasante);
     this.setPasantes(pasantes);
-    void postLiveAction({ type: "register_pasante", name, email: cleanEmail });
+    void postLiveAction({
+      type: "register_pasante",
+      id: newId,
+      name,
+      email: cleanEmail,
+    });
     return newPasante;
   },
 
@@ -1024,18 +1175,23 @@ export const AdminStateService = {
     msg: Omit<ChatMessage, "id" | "timestamp" | "read">
   ): ChatMessage {
     const messages = this.getChatMessages();
+    const id = createUniqueId("msg");
+    const timestamp = new Date().toLocaleTimeString("es-CO", {
+      hour: "2-digit",
+      minute: "2-digit",
+    });
     const newMsg: ChatMessage = {
       ...msg,
-      id: `msg-${Date.now()}`,
-      timestamp: new Date().toLocaleTimeString("es-CO", {
-        hour: "2-digit",
-        minute: "2-digit",
-      }),
+      id,
+      timestamp,
       read: false,
     };
     messages.push(newMsg);
     safeSet(STORAGE_KEYS.CHAT, messages);
-    void postLiveAction({ type: "send_chat", message: msg });
+    void postLiveAction({
+      type: "send_chat",
+      message: { ...msg, id, timestamp },
+    });
     return newMsg;
   },
 
@@ -1335,5 +1491,62 @@ export const AdminStateService = {
       suggestionId,
       status,
     });
+  },
+
+  // Horarios especiales y permisos otorgados por Capital Humano
+  getSpecialSchedules(): SpecialScheduleGrant[] {
+    return safeGet<SpecialScheduleGrant[]>(
+      STORAGE_KEYS.SPECIAL_SCHEDULES,
+      INITIAL_SPECIAL_SCHEDULES
+    );
+  },
+
+  getActiveSpecialGrantsForUser(
+    email: string,
+    dateStr: string,
+    shift?: AttendanceShift
+  ): SpecialScheduleGrant[] {
+    const clean = (email || "").trim().toLowerCase();
+    if (!clean) return [];
+    return this.getSpecialSchedules().filter((g) => {
+      if (!g.active) return false;
+      const t = (g.targetEmail || "").trim().toLowerCase();
+      if (t !== "all" && t !== clean) return false;
+      if (dateStr < g.startDate || dateStr > g.endDate) return false;
+      if (shift && g.shift !== "both" && g.shift !== shift) return false;
+      return true;
+    });
+  },
+
+  upsertSpecialSchedule(
+    input: Omit<SpecialScheduleGrant, "id" | "createdAt"> & { id?: string }
+  ): SpecialScheduleGrant {
+    const list = this.getSpecialSchedules();
+    const existing = input.id ? list.find((g) => g.id === input.id) : null;
+    const grant: SpecialScheduleGrant = {
+      ...input,
+      id: existing?.id || input.id || createUniqueId("esp"),
+      createdAt: existing?.createdAt || Date.now(),
+    };
+    const next = existing
+      ? list.map((g) => (g.id === grant.id ? grant : g))
+      : [grant, ...list];
+    safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, next);
+    void postLiveAction({ type: "upsert_special_schedule", grant });
+    return grant;
+  },
+
+  toggleSpecialSchedule(grantId: string): void {
+    const next = this.getSpecialSchedules().map((g) =>
+      g.id === grantId ? { ...g, active: !g.active } : g
+    );
+    safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, next);
+    void postLiveAction({ type: "toggle_special_schedule", grantId });
+  },
+
+  deleteSpecialSchedule(grantId: string): void {
+    const next = this.getSpecialSchedules().filter((g) => g.id !== grantId);
+    safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, next);
+    void postLiveAction({ type: "delete_special_schedule", grantId });
   },
 };
