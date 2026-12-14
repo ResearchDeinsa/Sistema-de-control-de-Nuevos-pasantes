@@ -9,7 +9,8 @@ import type { ChatMessage, PasanteUser } from "@/src/services/adminTypes";
 type ChatFilter = "Todos" | "Mi departamento" | "Sin asignar";
 
 export default function LiderChatPage() {
-  const { leaderDept, isAllDepartments } = useLiderSession();
+  const { sessionEmail, leaderRecord, leaderDept, isAllDepartments } =
+    useLiderSession();
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [targetAssignDept, setTargetAssignDept] = useState<string>("Ingeniería - R&D");
@@ -42,17 +43,28 @@ export default function LiderChatPage() {
       }
 
       setSelectedId((prev) => {
-        if (prev && allPasantes.some((p) => p.id === prev)) return prev;
-        if (requestedId && allPasantes.some((p) => p.id === requestedId)) {
+        const eligible = isAllDepartments
+          ? allPasantes
+          : allPasantes.filter((p) => {
+              const isMine =
+                p.department === leaderDept &&
+                p.status !== "pendiente_departamento";
+              const isPending =
+                p.status === "pendiente_departamento" ||
+                p.department === "Sin asignar";
+              return isMine || isPending;
+            });
+        if (prev && eligible.some((p) => p.id === prev)) return prev;
+        if (requestedId && eligible.some((p) => p.id === requestedId)) {
           return requestedId;
         }
-        return allPasantes[0]?.id || "";
+        return eligible[0]?.id || "";
       });
     };
 
     sync();
     return AdminStateService.subscribeLiveState(sync, 1500);
-  }, [leaderDept]);
+  }, [isAllDepartments, leaderDept]);
 
   const filteredPasantes = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -63,6 +75,7 @@ export default function LiderChatPage() {
       const isPending =
         p.status === "pendiente_departamento" || p.department === "Sin asignar";
 
+      if (!isAllDepartments && !isMine && !isPending) return false;
       if (filter === "Mi departamento" && !isMine) return false;
       if (filter === "Sin asignar" && !isPending) return false;
 
@@ -108,9 +121,11 @@ export default function LiderChatPage() {
     if (!text || !selectedPasante) return;
 
     AdminStateService.sendChatMessage({
-      senderId: "lider-carlos",
-      senderEmail: "supervisor@gmail.com",
-      senderName: `Supervisor · ${leaderDept}`,
+      senderId: leaderRecord?.id || sessionEmail || "lider-carlos",
+      senderEmail: sessionEmail || leaderRecord?.email || "supervisor@gmail.com",
+      senderName: leaderRecord?.name
+        ? `${leaderRecord.name} · ${leaderDept}`
+        : `Supervisor · ${leaderDept}`,
       senderRole: "lider",
       receiverId: selectedPasante.id,
       receiverEmail: selectedPasante.email,
@@ -142,7 +157,7 @@ export default function LiderChatPage() {
         </div>
         <span className="inline-flex items-center gap-2 rounded-full border border-[#10B981]/30 bg-[#ECFDF5] px-4 py-1.5 text-xs font-bold text-[#047857]">
           <span className="h-2 w-2 rounded-full bg-[#10B981] animate-pulse" />
-          EN VIVO · {pasantes.length} personas
+          EN VIVO · {filteredPasantes.length} personas
         </span>
       </div>
 

@@ -42,7 +42,7 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     glowColor: "rgba(2, 132, 199, 0.35)",
     description: "Arquitectura frontend con Next.js App Router, componentes tipados con TypeScript y consumo eficiente de APIs.",
     youtubeId: "Sklc_fQBmcs",
-    youtubeUrl: "https://www.youtube.com/embed/Sklc_fQBmcs",
+    youtubeUrl: "https://www.youtube.com/embed/tVBb79WLScc",
     videoTitle: "Masterclass: Next.js App Router, Server Components y TypeScript",
     videoDuration: "35 min",
     instructor: "Academia Técnica R&D",

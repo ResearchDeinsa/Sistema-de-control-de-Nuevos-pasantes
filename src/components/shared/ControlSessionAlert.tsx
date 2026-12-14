@@ -153,8 +153,8 @@ export function ControlSessionToast({
           </h4>
           <p className="mt-1 text-xs leading-relaxed text-neutral-300">
             {activeSession.id === "morning"
-              ? "Recordatorio de la mañana (10:50 a. m. hora Centroamérica / Costa Rica). Prepárate para conectarte a la sesión de control."
-              : "Recordatorio de la tarde (3:50 p. m. hora Centroamérica / Costa Rica). Prepárate para conectarte a la sesión de control."}
+              ? `Recordatorio de la mañana (${activeSession.displayTime} hora Centroamérica / Costa Rica). Prepárate para conectarte a la sesión de control.`
+              : `Recordatorio de la tarde (${activeSession.displayTime} hora Centroamérica / Costa Rica). Prepárate para conectarte a la sesión de control.`}
           </p>
 
           <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
@@ -182,13 +182,17 @@ export function ControlSessionToast({
   );
 }
 
-export function ControlSessionPanel() {
+export function ControlSessionPanel({
+  variant = "card",
+}: {
+  variant?: "card" | "compact";
+}) {
   const crNow = useCostaRicaClock(1000);
   const attendanceConfig = useLiveAttendanceConfig();
 
   if (!crNow) {
     return (
-      <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm">
+      <section className="rounded-2xl border border-[#EAE5DB] bg-white px-4 py-3 shadow-xs">
         <p className="text-xs text-[#6C707A]">
           Sincronizando hora de Centroamérica (CR)...
         </p>
@@ -202,64 +206,40 @@ export function ControlSessionPanel() {
   );
   const activeAlert = sessions.find((s) => s.isAlertActive);
 
-  return (
-    <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm space-y-3">
-      <div className="flex items-center justify-between gap-2 border-b border-[#F1ECE2] pb-2.5">
-        <div className="min-w-0">
-          <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+  if (variant === "compact") {
+    return (
+      <section className="rounded-2xl border border-[#EAE5DB] bg-white px-4 py-3 shadow-2xs flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF5EF] border border-[#F05A28]/25 px-3 py-1 text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+            <span className="h-1.5 w-1.5 rounded-full bg-[#F05A28] animate-pulse" />
             SESIÓN DE CONTROL · CR
           </span>
-          <h3 className="text-sm font-extrabold text-[#121316]">
+          <span className="text-xs font-extrabold text-[#121316]">
             Horarios de Centroamérica
-          </h3>
+          </span>
+          {activeAlert && (
+            <span className="inline-flex items-center gap-1 rounded-full bg-[#F05A28] px-2.5 py-0.5 text-[10px] font-extrabold text-white">
+              <MaterialIcon name="notifications" size={12} filled />
+              ¡Cerca de {activeAlert.title}! ({activeAlert.countdownText})
+            </span>
+          )}
         </div>
-        <span
-          title={crNow.formattedDate}
-          className="shrink-0 rounded-full bg-[#FFF5EF] px-2.5 py-1 font-mono text-[11px] font-bold text-[#F05A28]"
-        >
-          {crNow.formattedClock}
-        </span>
-      </div>
 
-      {activeAlert && (
-        <div className="flex items-start gap-2 rounded-2xl border border-[#F05A28]/40 bg-[#FFF5EF] px-3 py-2.5 text-xs">
-          <MaterialIcon
-            name="notifications"
-            size={16}
-            filled
-            className="mt-0.5 shrink-0 text-[#F05A28]"
-          />
-          <div className="min-w-0">
-            <p className="font-extrabold text-[#121316]">
-              ¡Cerca de {activeAlert.title}! ({activeAlert.displayTime})
-            </p>
-            <p className="text-[11px] font-semibold text-[#F05A28]">
-              {activeAlert.countdownText} · Hora Costa Rica
-            </p>
-          </div>
-        </div>
-      )}
-
-      <div className="space-y-2">
-        {sessions.map((s) => {
-          const isActive = s.isAlertActive;
-          const isPassed = s.state === "passed";
-
-          return (
-            <div
-              key={s.id}
-              className={`rounded-xl border px-3 py-2.5 text-xs transition-colors ${
-                isActive
-                  ? "border-[#F05A28] bg-[#FFF8F4]"
-                  : isPassed
-                  ? "border-[#EAE5DB] bg-[#FAF7F2]/40 opacity-65"
-                  : "border-[#EAE5DB] bg-[#FAF7F2]/60"
-              }`}
-            >
-              <div className="flex items-center justify-between gap-2">
-                <span className="font-bold text-[#121316]">
-                  {s.id === "morning" ? "Mañana" : "Tarde"} · {s.displayTime}
-                </span>
+        <div className="flex flex-wrap items-center gap-2.5">
+          {sessions.map((s) => {
+            const isActive = s.isAlertActive;
+            const isPassed = s.state === "passed";
+            return (
+              <div
+                key={s.id}
+                className={`inline-flex items-center gap-2 rounded-xl border px-3 py-1.5 text-xs ${
+                  isActive
+                    ? "border-[#F05A28] bg-[#FFF8F4]"
+                    : isPassed
+                    ? "border-[#EAE5DB] bg-[#FAF7F2]/50 opacity-65"
+                    : "border-[#EAE5DB] bg-[#FAF7F2]/80"
+                }`}
+              >
                 <span
                   className={`rounded-full px-2 py-0.5 text-[9px] font-extrabold ${
                     isActive
@@ -271,8 +251,92 @@ export function ControlSessionPanel() {
                 >
                   {isActive ? "En breve" : isPassed ? "Finalizada" : "Activa"}
                 </span>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
+                  {s.id === "morning" ? "Mañana" : "Tarde"}
+                </span>
+                <span className="font-extrabold text-[#121316]">
+                  {s.displayTime}
+                </span>
+                <span className="text-[11px] font-semibold text-[#6C707A]">
+                  · {s.countdownText}
+                </span>
               </div>
-              <p className="mt-1 text-[11px] text-[#6C707A]">
+            );
+          })}
+        </div>
+      </section>
+    );
+  }
+
+  return (
+    <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-sm space-y-4 text-center">
+      <div className="flex flex-col items-center gap-2 border-b border-[#F1ECE2] pb-4">
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FFF5EF] border border-[#F05A28]/25 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+          <span className="h-1.5 w-1.5 rounded-full bg-[#F05A28] animate-pulse" />
+          SESIÓN DE CONTROL · CR
+        </span>
+        <h3 className="text-base font-black tracking-tight text-[#121316]">
+          Horarios de Centroamérica
+        </h3>
+      </div>
+
+      {activeAlert && (
+        <div className="flex flex-col items-center gap-1 rounded-2xl border border-[#F05A28]/40 bg-[#FFF5EF] px-4 py-3 text-xs">
+          <div className="inline-flex items-center gap-1.5 font-extrabold text-[#121316]">
+            <MaterialIcon
+              name="notifications"
+              size={16}
+              filled
+              className="text-[#F05A28]"
+            />
+            <span>
+              ¡Cerca de {activeAlert.title}! ({activeAlert.displayTime})
+            </span>
+          </div>
+          <p className="text-[11px] font-bold text-[#F05A28]">
+            {activeAlert.countdownText} · Hora Costa Rica
+          </p>
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+        {sessions.map((s) => {
+          const isActive = s.isAlertActive;
+          const isPassed = s.state === "passed";
+
+          return (
+            <div
+              key={s.id}
+              className={`flex flex-col items-center justify-between gap-2 rounded-2xl border p-3.5 text-center transition-all ${
+                isActive
+                  ? "border-[#F05A28] bg-[#FFF8F4] shadow-xs"
+                  : isPassed
+                  ? "border-[#EAE5DB] bg-[#FAF7F2]/40 opacity-65"
+                  : "border-[#EAE5DB] bg-[#FAF7F2]/70 hover:border-[#F05A28]/40"
+              }`}
+            >
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
+                  isActive
+                    ? "bg-[#F05A28] text-white"
+                    : isPassed
+                    ? "bg-neutral-200 text-neutral-600"
+                    : "bg-emerald-100 text-emerald-700"
+                }`}
+              >
+                {isActive ? "En breve" : isPassed ? "Finalizada" : "Activa"}
+              </span>
+
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-400">
+                  {s.id === "morning" ? "Mañana" : "Tarde"}
+                </p>
+                <p className="mt-0.5 text-sm font-black text-[#121316]">
+                  {s.displayTime}
+                </p>
+              </div>
+
+              <p className="text-[11px] font-semibold text-[#6C707A]">
                 {s.countdownText}
               </p>
             </div>

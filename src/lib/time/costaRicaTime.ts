@@ -185,20 +185,70 @@ export function formatRemaining(totalMins: number): string {
   return `${hrs} h ${mins} min`;
 }
 
+export function getWeekdayFromDateStr(dateStr: string): number {
+  const [y, m, d] = dateStr.split("-").map(Number);
+  if (!y || !m || !d) return 1;
+  return new Date(y, m - 1, d).getDay(); // 0=Dom .. 6=Sáb
+}
+
+export function getControlSessionTimesForDate(
+  dateStr: string,
+  config: AttendanceConfig = INITIAL_ATTENDANCE_CONFIG
+): {
+  active: boolean;
+  morningControlTime: string;
+  afternoonControlTime: string;
+} {
+  const dayOfWeek = getWeekdayFromDateStr(dateStr);
+  const override = (config.controlDateOverrides || []).find(
+    (o) => o.date === dateStr
+  );
+  const weekdaySched = config.controlWeekdaySchedules?.[String(dayOfWeek)];
+  const fallbackMorning =
+    weekdaySched?.morningControlTime || config.morningControlTime || "10:50";
+  const fallbackAfternoon =
+    weekdaySched?.afternoonControlTime || config.afternoonControlTime || "15:50";
+
+  // Sábado (6) y Domingo (0) nunca tienen sesión de control
+  if (dayOfWeek === 0 || dayOfWeek === 6) {
+    return {
+      active: false,
+      morningControlTime: fallbackMorning,
+      afternoonControlTime: fallbackAfternoon,
+    };
+  }
+
+  const isHoliday = (config.holidays || []).some((h) => h.date === dateStr);
+  const workingDays = (config.workingDays || [1, 2, 3, 4, 5]).filter(
+    (d) => d >= 1 && d <= 5
+  );
+  const isWorkingDay =
+    workingDays.length === 0 ? true : workingDays.includes(dayOfWeek);
+
+  if (!override && (isHoliday || !isWorkingDay || weekdaySched?.enabled === false)) {
+    return {
+      active: false,
+      morningControlTime: fallbackMorning,
+      afternoonControlTime: fallbackAfternoon,
+    };
+  }
+
+  return {
+    active: true,
+    morningControlTime: override?.morningControlTime || fallbackMorning,
+    afternoonControlTime: override?.afternoonControlTime || fallbackAfternoon,
+  };
+}
+
 export function getControlSessionsForDate(
   dateStr: string,
   config: AttendanceConfig = INITIAL_ATTENDANCE_CONFIG
 ): ControlSessionConfig[] {
-  const override = (config.controlDateOverrides || []).find(
-    (o) => o.date === dateStr
-  );
-  const morningHHMM =
-    override?.morningControlTime || config.morningControlTime || "10:50";
-  const afternoonHHMM =
-    override?.afternoonControlTime || config.afternoonControlTime || "15:50";
+  const resolved = getControlSessionTimesForDate(dateStr, config);
+  if (!resolved.active) return [];
 
-  const mParsed = parseHHMM(morningHHMM, 10, 50);
-  const aParsed = parseHHMM(afternoonHHMM, 15, 50);
+  const mParsed = parseHHMM(resolved.morningControlTime, 10, 50);
+  const aParsed = parseHHMM(resolved.afternoonControlTime, 15, 50);
 
   const mDisp = formatTime12hCR(minutesToHHMM(mParsed.totalMinutes));
   const aDisp = formatTime12hCR(minutesToHHMM(aParsed.totalMinutes));
