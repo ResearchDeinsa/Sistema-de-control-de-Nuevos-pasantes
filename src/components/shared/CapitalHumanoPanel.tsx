@@ -22,8 +22,10 @@ import {
   type ControlWeekdaySchedule,
   type LeaderUser,
   type PasanteUser,
+  type SpecialScheduleGrant,
   type SuggestionMailboxItem,
 } from "@/src/services/adminTypes";
+import { SpecialScheduleControlTab } from "./SpecialScheduleControlTab";
 
 const STATIC_ZOOM_URL = "https://us06web.zoom.us/j/81037616585";
 
@@ -143,9 +145,9 @@ export function CapitalHumanoPanel({
   userName,
   canConfigureControl,
 }: CapitalHumanoPanelProps) {
-  const [activeTab, setActiveTab] = useState<"codigo" | "reporte" | "config">(
-    "codigo"
-  );
+  const [activeTab, setActiveTab] = useState<
+    "codigo" | "reporte" | "especial" | "config"
+  >("codigo");
   const [activeShift, setActiveShift] = useState<AttendanceShift>(() => {
     const cr = getCostaRicaNow();
     return cr.hour >= 11 ? "afternoon" : "morning";
@@ -159,6 +161,9 @@ export function CapitalHumanoPanel({
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
   const [absences, setAbsences] = useState<AbsenceReport[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionMailboxItem[]>([]);
+  const [specialSchedules, setSpecialSchedules] = useState<
+    SpecialScheduleGrant[]
+  >([]);
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [leaders, setLeaders] = useState<LeaderUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
@@ -211,6 +216,7 @@ export function CapitalHumanoPanel({
       setRecords(AdminStateService.getAttendanceRecords());
       setAbsences(AdminStateService.getAbsences());
       setSuggestions(AdminStateService.getSuggestions());
+      setSpecialSchedules(AdminStateService.getSpecialSchedules());
       setPasantes(AdminStateService.getPasantes());
       setLeaders(AdminStateService.getLeaders());
       setDepartments(
@@ -700,6 +706,8 @@ export function CapitalHumanoPanel({
               ? "Código del día y Sesión de Zoom"
               : activeTab === "reporte"
               ? "Reporte de asistencia y Buzón"
+              : activeTab === "especial"
+              ? "Horario especial y Permisos para todos"
               : "Configuración de asistencia y Control"}
           </h1>
         </div>
@@ -735,6 +743,28 @@ export function CapitalHumanoPanel({
                 }`}
               >
                 {records.length + absences.length + suggestions.length}
+              </span>
+            )}
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("especial")}
+            className={`inline-flex items-center gap-2 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+              activeTab === "especial"
+                ? "bg-violet-600 text-white shadow-sm"
+                : "text-neutral-600 hover:bg-[#FAF7F2] hover:text-[#121316]"
+            }`}
+          >
+            <span>Horario especial</span>
+            {specialSchedules.filter((g) => g.active).length > 0 && (
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] font-black ${
+                  activeTab === "especial"
+                    ? "bg-white/20 text-white"
+                    : "bg-violet-100 text-violet-700"
+                }`}
+              >
+                {specialSchedules.filter((g) => g.active).length}
               </span>
             )}
           </button>
@@ -1671,7 +1701,18 @@ export function CapitalHumanoPanel({
         </div>
       )}
 
-      {/* TAB 3: CONFIGURACIÓN EXCLUSIVA DEL LÍDER DE CAPITAL HUMANO */}
+      {/* TAB 3: HORARIO ESPECIAL Y PERMISOS PARA TODOS */}
+      {activeTab === "especial" && (
+        <SpecialScheduleControlTab
+          userEmail={userEmail}
+          userName={userName}
+          collaborators={allCollaborators}
+          grants={specialSchedules}
+          canConfigure={canConfigureControl}
+        />
+      )}
+
+      {/* TAB 4: CONFIGURACIÓN EXCLUSIVA DEL LÍDER DE CAPITAL HUMANO */}
       {activeTab === "config" && canConfigureControl && (
         <form onSubmit={handleSaveConfig} className="space-y-6">
           {configNotice && (

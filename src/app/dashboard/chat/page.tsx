@@ -44,9 +44,13 @@ export default function PasanteChatPage() {
       const curr = AdminStateService.getCurrentPasante(bestEmail);
 
       if (
+        AdminStateService.hasSyncedFromServer() &&
         !curr &&
         bestEmail &&
         bestEmail !== "pasante@deinsaglobal.com" &&
+        !AdminStateService.getLeaders().some(
+          (l) => l.email.toLowerCase() === bestEmail
+        ) &&
         !ensuredRef.current
       ) {
         ensuredRef.current = true;
@@ -70,13 +74,17 @@ export default function PasanteChatPage() {
 
   const threadMessages = useMemo(() => {
     if (!myId && !myEmail) return [];
+    const seen = new Set<string>();
     return messages.filter((m) => {
+      if (!m?.id || seen.has(m.id)) return false;
       const sEmail = (m.senderEmail || "").toLowerCase();
       const rEmail = (m.receiverEmail || "").toLowerCase();
-      return (
-        (myId && (m.senderId === myId || m.receiverId === myId)) ||
-        (myEmail && (sEmail === myEmail || rEmail === myEmail))
-      );
+      const matches =
+        (Boolean(myId) && (m.senderId === myId || m.receiverId === myId)) ||
+        (Boolean(myEmail) && (sEmail === myEmail || rEmail === myEmail));
+      if (!matches) return false;
+      seen.add(m.id);
+      return true;
     });
   }, [messages, myId, myEmail]);
 

@@ -22,6 +22,7 @@ import {
   INITIAL_LEADERS,
   INITIAL_MODULES,
   INITIAL_PASANTES,
+  INITIAL_SPECIAL_SCHEDULES,
   INITIAL_SUGGESTIONS,
   INITIAL_SUPER_ADMINS,
   INITIAL_TASKS,
@@ -36,6 +37,7 @@ import {
   PasanteSessionLog,
   PasanteTask,
   PasanteUser,
+  SpecialScheduleGrant,
   SuggestionMailboxItem,
 } from "@/src/services/adminTypes";
 import { getCostaRicaNow } from "@/src/lib/time/costaRicaTime";
@@ -59,6 +61,18 @@ const { filePath: STATE_FILE, writableDir: STATE_DIR_WRITABLE } =
 declare global {
   var __deinsaLiveState: LiveAppState | undefined;
   var __deinsaLiveStateHadDiskFile: boolean | undefined;
+  var __deinsaMutationQueue: Promise<unknown> | undefined;
+}
+
+function makeUniqueId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function enqueueServerMutation<T>(task: () => Promise<T>): Promise<T> {
+  const prev = globalThis.__deinsaMutationQueue ?? Promise.resolve();
+  const next = prev.then(task, task);
+  globalThis.__deinsaMutationQueue = next.catch(() => {});
+  return next;
 }
 
 function createSecretLeaderPasante(): PasanteUser {
@@ -181,6 +195,10 @@ function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
     state.suggestions = [];
     changed = true;
   }
+  if (!Array.isArray(state.specialSchedules)) {
+    state.specialSchedules = [];
+    changed = true;
+  }
 
   const todayCR = getCostaRicaNow().dateStr;
   for (const shift of ["morning", "afternoon"] as AttendanceShift[]) {
@@ -220,6 +238,7 @@ function createInitialState(): LiveAppState {
     attendanceRecords: structuredClone(INITIAL_ATTENDANCE_RECORDS),
     absences: structuredClone(INITIAL_ABSENCES),
     suggestions: structuredClone(INITIAL_SUGGESTIONS),
+    specialSchedules: structuredClone(INITIAL_SPECIAL_SCHEDULES),
   };
   ensureSecretLeaderPasante(initial);
   ensureGlobalSupervisorLeader(initial);
@@ -294,6 +313,9 @@ function normalizeParsedState(parsed: Partial<LiveAppState>): LiveAppState {
       : [],
     absences: Array.isArray(parsed.absences) ? parsed.absences : [],
     suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+    specialSchedules: Array.isArray(parsed.specialSchedules)
+      ? parsed.specialSchedules
+      : [],
   };
 }
 
@@ -309,10 +331,29 @@ function persistState(state: LiveAppState): void {
   state.version = (state.version || 0) + 1;
   state.updatedAt = Date.now();
   globalThis.__deinsaLiveState = state;
+  const serialized = JSON.stringify(state, null, 2);
+  const tempFile = `${STATE_FILE}.${process.pid}.${crypto
+    .randomBytes(4)
+    .toString("hex")}.tmp`;
   try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), "utf8");
+    fs.writeFileSync(tempFile, serialized, "utf8");
+    try {
+      fs.renameSync(tempFile, STATE_FILE);
+    } catch {
+      fs.writeFileSync(STATE_FILE, serialized, "utf8");
+      try {
+        fs.unlinkSync(tempFile);
+      } catch {
+        // ignore
+      }
+    }
     globalThis.__deinsaLiveStateHadDiskFile = true;
   } catch {
+    try {
+      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    } catch {
+      // ignore
+    }
     // Keep in-memory state if filesystem write fails
   }
 }
@@ -326,12 +367,15 @@ function getSupabaseRestConfig(): { url: string; key: string } | null {
   return { url: url.replace(/\/+$/, ""), key };
 }
 
-async function loadStateFromSupabase(): Promise<LiveAppState | null> {
+async function loadStateWithMetaFromSupabase(): Promise<{
+  state: LiveAppState;
+  updatedAt: string | null;
+} | null> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return null;
   try {
     const res = await fetch(
-      `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state`,
+      `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state,updated_at`,
       {
         headers: {
           apikey: cfg.key,
@@ -341,24 +385,76 @@ async function loadStateFromSupabase(): Promise<LiveAppState | null> {
       }
     );
     if (!res.ok) return null;
-    const rows = (await res.json()) as Array<{ state?: Partial<LiveAppState> }>;
+    const rows = (await res.json()) as Array<{
+      state?: Partial<LiveAppState>;
+      updated_at?: string;
+    }>;
     const raw = rows?.[0]?.state;
     if (!raw || !Array.isArray(raw.pasantes)) return null;
     const normalized = normalizeParsedState(raw);
     ensureSecretLeaderPasante(normalized);
     ensureGlobalSupervisorLeader(normalized);
     ensureDailyAttendanceDefaults(normalized);
-    globalThis.__deinsaLiveState = normalized;
-    return normalized;
+    return {
+      state: normalized,
+      updatedAt: rows?.[0]?.updated_at || null,
+    };
   } catch {
     return null;
   }
 }
 
-async function saveStateToSupabase(state: LiveAppState): Promise<void> {
+async function loadStateFromSupabase(): Promise<LiveAppState | null> {
+  const loaded = await loadStateWithMetaFromSupabase();
+  if (!loaded) return null;
+  const current = globalThis.__deinsaLiveState;
+  const remoteResetAt = loaded.state.lastResetAt || 0;
+  const localResetAt = current?.lastResetAt || 0;
+  if (
+    current &&
+    remoteResetAt <= localResetAt &&
+    (loaded.state.version || 0) < (current.version || 0)
+  ) {
+    return current;
+  }
+  globalThis.__deinsaLiveState = loaded.state;
+  return loaded.state;
+}
+
+async function saveStateToSupabase(
+  state: LiveAppState,
+  expectedUpdatedAt?: string | null
+): Promise<"saved" | "conflict" | "skipped"> {
   const cfg = getSupabaseRestConfig();
-  if (!cfg) return;
+  if (!cfg) return "skipped";
+  const nextUpdatedAt = new Date().toISOString();
   try {
+    if (expectedUpdatedAt) {
+      const patchRes = await fetch(
+        `${cfg.url}/rest/v1/app_live_state?id=eq.global&updated_at=eq.${encodeURIComponent(
+          expectedUpdatedAt
+        )}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation",
+          },
+          body: JSON.stringify({ state, updated_at: nextUpdatedAt }),
+          cache: "no-store",
+        }
+      );
+      if (patchRes.ok) {
+        const updatedRows = (await patchRes.json()) as unknown[];
+        if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+          return "saved";
+        }
+        return "conflict";
+      }
+    }
+
     await fetch(`${cfg.url}/rest/v1/app_live_state?on_conflict=id`, {
       method: "POST",
       headers: {
@@ -367,11 +463,13 @@ async function saveStateToSupabase(state: LiveAppState): Promise<void> {
         "Content-Type": "application/json",
         Prefer: "resolution=merge-duplicates,return=minimal",
       },
-      body: JSON.stringify([{ id: "global", state, updated_at: new Date().toISOString() }]),
+      body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
       cache: "no-store",
     });
+    return "saved";
   } catch {
     // Ignore when table is not provisioned
+    return "skipped";
   }
 }
 
@@ -384,20 +482,45 @@ export async function getLiveStateAsync(): Promise<LiveAppState> {
 export async function applyLiveActionAsync(
   action: LiveStateAction
 ): Promise<LiveAppState> {
-  await loadStateFromSupabase();
-  const updated = applyLiveAction(action);
-  await saveStateToSupabase(updated);
-  return updated;
+  return enqueueServerMutation(async () => {
+    const cfg = getSupabaseRestConfig();
+    if (!cfg) {
+      return applyLiveAction(action);
+    }
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const remote = await loadStateWithMetaFromSupabase();
+      const baseState = remote?.state ?? structuredClone(getLiveState());
+      const workingCopy = structuredClone(baseState);
+      const updated = applyLiveActionOnState(workingCopy, action);
+      const saveResult = await saveStateToSupabase(
+        updated,
+        remote?.updatedAt ?? null
+      );
+      if (saveResult !== "conflict") {
+        globalThis.__deinsaLiveState = updated;
+        return updated;
+      }
+      await new Promise((r) => setTimeout(r, 25 + Math.floor(Math.random() * 45)));
+    }
+
+    await loadStateFromSupabase();
+    const fallbackUpdated = applyLiveAction(action);
+    await saveStateToSupabase(fallbackUpdated);
+    return fallbackUpdated;
+  });
 }
 
 export async function resetLiveStateAsync(): Promise<LiveAppState> {
-  const updated = resetLiveState();
-  await saveStateToSupabase(updated);
-  return updated;
+  return enqueueServerMutation(async () => {
+    const updated = resetLiveState();
+    await saveStateToSupabase(updated);
+    return updated;
+  });
 }
 
 export type LiveStateAction =
-  | { type: "register_pasante"; name: string; email: string }
+  | { type: "register_pasante"; id?: string; name: string; email: string }
   | {
       type: "ping_presence";
       email: string;
@@ -430,17 +553,21 @@ export type LiveStateAction =
   | {
       type: "accept_pasante_to_dept";
       pasanteId: string;
+      pasanteEmail?: string;
       department: string;
       project: string;
+      forceReassign?: boolean;
     }
   | {
       type: "reject_pasante_from_dept";
       pasanteId: string;
+      pasanteEmail?: string;
       department: string;
     }
   | {
       type: "assign_pasante";
       pasanteId: string;
+      pasanteEmail?: string;
       department: string;
       project: string;
     }
@@ -454,7 +581,7 @@ export type LiveStateAction =
   | { type: "create_department"; name: string }
   | { type: "delete_department"; name: string }
   | { type: "assign_leader_department"; leaderId: string; sector: string }
-  | { type: "add_leader"; leader: Omit<LeaderUser, "id"> }
+  | { type: "add_leader"; leader: Omit<LeaderUser, "id">; id?: string }
   | { type: "register_leader"; name: string; email: string }
   | {
       type: "approve_leader";
@@ -472,7 +599,10 @@ export type LiveStateAction =
   | { type: "toggle_leader_status"; leaderId: string }
   | {
       type: "send_chat";
-      message: Omit<ChatMessage, "id" | "timestamp" | "read">;
+      message: Omit<ChatMessage, "id" | "timestamp" | "read"> & {
+        id?: string;
+        timestamp?: string;
+      };
     }
   | { type: "upsert_module_override"; override: ModuleOverrideData }
   | { type: "upsert_module"; module: EditableModule }
@@ -514,6 +644,9 @@ export type LiveStateAction =
       suggestionId: string;
       status: SuggestionMailboxItem["status"];
     }
+  | { type: "upsert_special_schedule"; grant: SpecialScheduleGrant }
+  | { type: "toggle_special_schedule"; grantId: string }
+  | { type: "delete_special_schedule"; grantId: string }
   | {
       type: "sync_client_snapshot";
       snapshot: Partial<
@@ -525,6 +658,7 @@ export type LiveStateAction =
           | "absences"
           | "suggestions"
           | "agenda"
+          | "specialSchedules"
         >
       >;
     };
@@ -691,12 +825,34 @@ function logActivityByEmail(
 }
 
 export function applyLiveAction(action: LiveStateAction): LiveAppState {
-  const state = getLiveState();
+  return applyLiveActionOnState(getLiveState(), action);
+}
 
+function findPasanteIndex(
+  pasantes: PasanteUser[],
+  pasanteId: string,
+  pasanteEmail?: string
+): number {
+  const byId = pasantes.findIndex((p) => p.id === pasanteId);
+  if (byId !== -1) return byId;
+  if (pasanteEmail) {
+    const clean = pasanteEmail.trim().toLowerCase();
+    return pasantes.findIndex((p) => p.email.toLowerCase() === clean);
+  }
+  return -1;
+}
+
+function applyLiveActionOnState(
+  state: LiveAppState,
+  action: LiveStateAction
+): LiveAppState {
   switch (action.type) {
     case "register_pasante": {
       const cleanEmail = action.email.trim().toLowerCase();
       if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") {
+        return state;
+      }
+      if (state.leaders.some((l) => l.email.toLowerCase() === cleanEmail)) {
         return state;
       }
       const existing = state.pasantes.find(
@@ -710,7 +866,7 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
 
       const now = Date.now();
       const newPasante: PasanteUser = {
-        id: `pas-${now}`,
+        id: action.id || makeUniqueId("pas"),
         name: action.name.trim() || cleanEmail.split("@")[0] || "Nuevo Pasante",
         email: cleanEmail,
         role: "pasante",
@@ -824,9 +980,68 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       return state;
     }
 
-    case "accept_pasante_to_dept":
+    case "accept_pasante_to_dept": {
+      const idx = findPasanteIndex(
+        state.pasantes,
+        action.pasanteId,
+        action.pasanteEmail
+      );
+      if (idx === -1) return state;
+
+      // Evitar que dos líderes de distintos departamentos se sobreescriban al mismo tiempo
+      const curr = state.pasantes[idx];
+      if (
+        !action.forceReassign &&
+        curr.status === "activo" &&
+        curr.department &&
+        curr.department !== "Sin asignar" &&
+        curr.department !== action.department
+      ) {
+        return state;
+      }
+
+      if (
+        action.department !== "Sin asignar" &&
+        !state.departments.includes(action.department)
+      ) {
+        state.departments.push(action.department);
+      }
+
+      const isUnassigned = action.department === "Sin asignar";
+      const existingRejected = curr.rejectedDepartments || [];
+
+      state.pasantes[idx] = {
+        ...curr,
+        department: action.department,
+        project: isUnassigned ? "Sin asignar" : action.project,
+        status: isUnassigned ? "pendiente_departamento" : "activo",
+        rejectedDepartments: isUnassigned
+          ? existingRejected
+          : existingRejected.filter((d) => d !== action.department),
+        currentModuleTitle: isUnassigned
+          ? "Bloqueado hasta asignación"
+          : curr.currentModuleTitle.includes("Bloqueado")
+          ? "GitHub"
+          : curr.currentModuleTitle,
+        moduleRoute: curr.moduleRoute.map((m, i) =>
+          isUnassigned
+            ? { ...m, status: "Bloqueado" }
+            : m.status === "Bloqueado"
+            ? { ...m, status: i === 0 ? "En curso" : "Pendiente" }
+            : m
+        ),
+      };
+
+      persistState(state);
+      return state;
+    }
+
     case "assign_pasante": {
-      const idx = state.pasantes.findIndex((p) => p.id === action.pasanteId);
+      const idx = findPasanteIndex(
+        state.pasantes,
+        action.pasanteId,
+        action.pasanteEmail
+      );
       if (idx === -1) return state;
 
       if (
@@ -866,7 +1081,11 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
     }
 
     case "reject_pasante_from_dept": {
-      const idx = state.pasantes.findIndex((p) => p.id === action.pasanteId);
+      const idx = findPasanteIndex(
+        state.pasantes,
+        action.pasanteId,
+        action.pasanteEmail
+      );
       if (idx === -1) return state;
       if (isFixedIngenierosEmail(state.pasantes[idx].email)) return state;
 
@@ -985,7 +1204,7 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
     case "add_leader": {
       const created: LeaderUser = {
         ...action.leader,
-        id: `lead-${Date.now()}`,
+        id: action.id || makeUniqueId("lead"),
       };
       state.leaders.unshift(created);
       if (
@@ -1023,7 +1242,7 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       }
 
       const newLeader: LeaderUser = {
-        id: `lead-${Date.now()}`,
+        id: makeUniqueId("lead"),
         name: action.name.trim() || cleanEmail.split("@")[0] || "Supervisor",
         email: cleanEmail,
         role: "lider",
@@ -1188,13 +1407,19 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
     }
 
     case "send_chat": {
+      const msgId = action.message.id || makeUniqueId("msg");
+      if (state.chatMessages.some((m) => m.id === msgId)) {
+        return state;
+      }
       const newMsg: ChatMessage = {
         ...action.message,
-        id: `msg-${Date.now()}`,
-        timestamp: new Date().toLocaleTimeString("es-CO", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        id: msgId,
+        timestamp:
+          action.message.timestamp ||
+          new Date().toLocaleTimeString("es-CO", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
         read: false,
       };
       state.chatMessages.push(newMsg);
@@ -1434,6 +1659,46 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       return state;
     }
 
+    case "upsert_special_schedule": {
+      const list = state.specialSchedules || [];
+      const idx = list.findIndex((g) => g.id === action.grant.id);
+      if (idx !== -1) {
+        list[idx] = action.grant;
+      } else {
+        list.unshift(action.grant);
+      }
+      state.specialSchedules = list;
+      if (action.grant.targetEmail && action.grant.targetEmail !== "all") {
+        logActivityByEmail(
+          state,
+          action.grant.targetEmail,
+          action.grant.kind === "permiso"
+            ? `Permiso asignado por ${action.grant.assignedByName}`
+            : `Horario especial asignado por ${action.grant.assignedByName}`,
+          `${action.grant.startDate} al ${action.grant.endDate}: ${action.grant.justification}`,
+          "/dashboard/asistencia"
+        );
+      }
+      persistState(state);
+      return state;
+    }
+
+    case "toggle_special_schedule": {
+      state.specialSchedules = (state.specialSchedules || []).map((g) =>
+        g.id === action.grantId ? { ...g, active: !g.active } : g
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "delete_special_schedule": {
+      state.specialSchedules = (state.specialSchedules || []).filter(
+        (g) => g.id !== action.grantId
+      );
+      persistState(state);
+      return state;
+    }
+
     case "sync_client_snapshot": {
       const snap = action.snapshot || {};
       let dirty = false;
@@ -1506,6 +1771,17 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
           }
         }
         state.agenda = agenda;
+      }
+
+      if (Array.isArray(snap.specialSchedules)) {
+        const grants = state.specialSchedules || [];
+        for (const g of snap.specialSchedules) {
+          if (!grants.some((x) => x.id === g.id)) {
+            grants.unshift(g);
+            dirty = true;
+          }
+        }
+        state.specialSchedules = grants;
       }
 
       if (dirty) {

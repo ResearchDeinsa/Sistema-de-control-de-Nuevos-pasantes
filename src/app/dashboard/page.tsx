@@ -31,13 +31,15 @@ export default function DashboardHomePage() {
 
   const [searchQuery, setSearchQuery] = useState("");
   const [pasanteState, setPasanteState] = useState<{
+    resolved: boolean;
     isPending: boolean;
     isBlocked: boolean;
     department: string;
     project: string;
     displayName: string;
   }>({
-    isPending: true,
+    resolved: false,
+    isPending: false,
     isBlocked: false,
     department: "Sin asignar",
     project: "Sin asignar",
@@ -54,8 +56,10 @@ export default function DashboardHomePage() {
       const found = list.find(
         (p) => p.email.toLowerCase() === currEmail?.toLowerCase()
       );
+      const synced = AdminStateService.hasSyncedFromServer();
       if (found) {
         setPasanteState({
+          resolved: synced,
           isPending:
             found.status === "pendiente_departamento" ||
             found.department === "Sin asignar",
@@ -66,7 +70,8 @@ export default function DashboardHomePage() {
         });
       } else {
         setPasanteState({
-          isPending: true,
+          resolved: synced,
+          isPending: synced,
           isBlocked: false,
           department: "Sin asignar",
           project: "Sin asignar",
@@ -89,9 +94,15 @@ export default function DashboardHomePage() {
   }, [profile.email, profile.firstName]);
 
   const isPendingDept =
-    !isSuperAdminPreview && !isFixedIngenieros && pasanteState.isPending;
+    !isSuperAdminPreview &&
+    !isFixedIngenieros &&
+    pasanteState.resolved &&
+    pasanteState.isPending;
   const isBlocked =
-    !isSuperAdminPreview && !isFixedIngenieros && pasanteState.isBlocked;
+    !isSuperAdminPreview &&
+    !isFixedIngenieros &&
+    pasanteState.resolved &&
+    pasanteState.isBlocked;
 
   const filteredModules = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();

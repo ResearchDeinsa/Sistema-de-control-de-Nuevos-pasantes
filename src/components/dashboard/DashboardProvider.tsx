@@ -308,9 +308,13 @@ export function DashboardProvider({
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser?.email && typeof window !== "undefined") {
         const cleanEmail = fbUser.email.trim().toLowerCase();
+        const cachedIsLeader = AdminStateService.getLeaders().some(
+          (l) => l.email.toLowerCase() === cleanEmail
+        );
         if (
           cleanEmail === "supervisor@gmail.com" ||
-          cleanEmail === "superadmin@gmail.com"
+          cleanEmail === "superadmin@gmail.com" ||
+          cachedIsLeader
         ) {
           setFirebasePasanteSignedIn(false);
           setFirebaseAuthChecked(true);
@@ -323,31 +327,38 @@ export function DashboardProvider({
           });
           return;
         }
-        setFirebasePasanteSignedIn(true);
-        setFirebaseAuthChecked(true);
-        window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
-        window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
-        emitStorageChange();
-
-        const existingProfileKey = getStorageKey(fbUser.uid, "profile_v1");
-        if (!readRawStorage(existingProfileKey)) {
-          const parts = (fbUser.displayName || "").trim().split(" ");
-          const newProfile: UserProfile = {
-            ...initialProfile,
-            id: fbUser.uid,
-            firstName: parts[0] || cleanEmail.split("@")[0] || "Pasante",
-            lastName: parts.slice(1).join(" ") || "Deinsa",
-            email: cleanEmail,
-          };
-          writeRawStorage(existingProfileKey, JSON.stringify(newProfile));
-        }
 
         void AdminStateService.syncFromServer().then((state) => {
-          const list = state?.pasantes || AdminStateService.getPasantes();
-          const isLeader = (state?.leaders || AdminStateService.getLeaders()).some(
+          const leadersList = state?.leaders || AdminStateService.getLeaders();
+          const isLeader = leadersList.some(
             (l) => l.email.toLowerCase() === cleanEmail
           );
-          if (isLeader) return;
+          if (isLeader) {
+            setFirebasePasanteSignedIn(false);
+            setFirebaseAuthChecked(true);
+            return;
+          }
+
+          window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
+          window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+          setFirebasePasanteSignedIn(true);
+          setFirebaseAuthChecked(true);
+          emitStorageChange();
+
+          const existingProfileKey = getStorageKey(fbUser.uid, "profile_v1");
+          if (!readRawStorage(existingProfileKey)) {
+            const parts = (fbUser.displayName || "").trim().split(" ");
+            const newProfile: UserProfile = {
+              ...initialProfile,
+              id: fbUser.uid,
+              firstName: parts[0] || cleanEmail.split("@")[0] || "Pasante",
+              lastName: parts.slice(1).join(" ") || "Deinsa",
+              email: cleanEmail,
+            };
+            writeRawStorage(existingProfileKey, JSON.stringify(newProfile));
+          }
+
+          const list = state?.pasantes || AdminStateService.getPasantes();
           const exists = list.some(
             (p) => p.email.toLowerCase() === cleanEmail
           );

@@ -17,7 +17,9 @@ import {
   type AttendanceRecord,
   type AttendanceShift,
   type LateMotivo,
+  type SpecialScheduleGrant,
 } from "@/src/services/adminTypes";
+import { formatShiftLabel } from "./SpecialScheduleControlTab";
 
 interface AttendanceCheckInPanelProps {
   userEmail: string;
@@ -82,6 +84,9 @@ export function AttendanceCheckInPanel({
   );
   const [codes, setCodes] = useState<AttendanceDailyCode[]>([]);
   const [records, setRecords] = useState<AttendanceRecord[]>([]);
+  const [specialSchedules, setSpecialSchedules] = useState<
+    SpecialScheduleGrant[]
+  >([]);
 
   // Horario especial y registro tardío
   const [isSpecialSchedule, setIsSpecialSchedule] = useState(false);
@@ -98,6 +103,7 @@ export function AttendanceCheckInPanel({
       setConfig(AdminStateService.getAttendanceConfig());
       setCodes(AdminStateService.getAttendanceCodes());
       setRecords(AdminStateService.getAttendanceRecords());
+      setSpecialSchedules(AdminStateService.getSpecialSchedules());
     };
     const t = window.setTimeout(sync, 0);
     const unsub = AdminStateService.subscribeLiveState(sync, 1800);
@@ -140,6 +146,40 @@ export function AttendanceCheckInPanel({
       ) || null
     );
   }, [activeShift, crClock.dateStr, records, userEmail]);
+
+  const activeSpecialGrant = useMemo(() => {
+    const clean = (userEmail || "").trim().toLowerCase();
+    if (!clean) return null;
+    return (
+      specialSchedules.find((g) => {
+        if (!g.active || g.kind !== "horario_especial") return false;
+        const t = (g.targetEmail || "").trim().toLowerCase();
+        if (t !== "all" && t !== clean) return false;
+        if (crClock.dateStr < g.startDate || crClock.dateStr > g.endDate) {
+          return false;
+        }
+        return g.shift === "both" || g.shift === activeShift;
+      }) || null
+    );
+  }, [activeShift, crClock.dateStr, specialSchedules, userEmail]);
+
+  const activePermisoGrant = useMemo(() => {
+    const clean = (userEmail || "").trim().toLowerCase();
+    if (!clean) return null;
+    return (
+      specialSchedules.find((g) => {
+        if (!g.active || g.kind !== "permiso") return false;
+        const t = (g.targetEmail || "").trim().toLowerCase();
+        if (t !== "all" && t !== clean) return false;
+        if (crClock.dateStr < g.startDate || crClock.dateStr > g.endDate) {
+          return false;
+        }
+        return g.shift === "both" || g.shift === activeShift;
+      }) || null
+    );
+  }, [activeShift, crClock.dateStr, specialSchedules, userEmail]);
+
+  const effectiveSpecialSchedule = Boolean(activeSpecialGrant) || isSpecialSchedule;
 
   const weekDays = useMemo(
     () => getCurrentWeekDatesCR(crClock.year, crClock.month, crClock.day),
@@ -218,7 +258,7 @@ export function AttendanceCheckInPanel({
       });
       return;
     }
-    if (isSpecialSchedule && !specialDetail.trim()) {
+    if (!activeSpecialGrant && isSpecialSchedule && !specialDetail.trim()) {
       setFeedback({
         type: "error",
         text: "Indica el detalle de tu horario especial para que Capital Humano lo tenga presente.",
@@ -229,6 +269,12 @@ export function AttendanceCheckInPanel({
     const isLateTime =
       windowEval.status === "late" || windowEval.status === "closed";
 
+    const computedSpecialDetail = activeSpecialGrant
+      ? `${activeSpecialGrant.justification} · Asignado por: ${activeSpecialGrant.assignedByName}`
+      : isSpecialSchedule
+      ? specialDetail.trim()
+      : undefined;
+
     AdminStateService.recordAttendance({
       date: crClock.dateStr,
       shift: activeShift,
@@ -238,23 +284,51 @@ export function AttendanceCheckInPanel({
       department: userDepartment || "Sin asignar",
       checkInTimeCR: crClock.hhmm,
       checkInLocalTime: `${localNowFormatted} (${resolvedTz})`,
-      status: isSpecialSchedule
+      status: effectiveSpecialSchedule
         ? "horario_especial"
         : isLateTime
         ? "tardia"
         : "a_tiempo",
       delayMinutes: isLateTime ? windowEval.delayMinutes : 0,
-      specialSchedule: isSpecialSchedule,
-      specialScheduleDetail: isSpecialSchedule ? specialDetail.trim() : undefined,
+      specialSchedule: effectiveSpecialSchedule,
+      specialScheduleDetail: computedSpecialDetail,
       codeUsed: entered,
     });
 
     setDigits(["", "", "", "", "", ""]);
     setFeedback({
       type: "success",
-      text: isSpecialSchedule
+      text: effectiveSpecialSchedule
         ? "Entrada registrada con Horario Especial y código validado."
         : "¡Asistencia registrada a tiempo!",
+    });
+  }
+
+  function handleConfirmPermisoAttendance() {
+    if (!activePermisoGrant) return;
+    setFeedback(null);
+    AdminStateService.recordAttendance({
+      date: crClock.dateStr,
+      shift: activeShift,
+      userEmail,
+      userName,
+      userRole,
+      department: userDepartment || "Sin asignar",
+      checkInTimeCR: crClock.hhmm,
+      checkInLocalTime: `${localNowFormatted} (${resolvedTz})`,
+      status: "horario_especial",
+      delayMinutes: 0,
+      specialSchedule: true,
+      specialScheduleDetail: `Permiso (${
+        activePermisoGrant.durationLabel || formatShiftLabel(activePermisoGrant.shift)
+      }): ${activePermisoGrant.justification} · Asignado por: ${
+        activePermisoGrant.assignedByName
+      }`,
+      codeUsed: "PERMISO",
+    });
+    setFeedback({
+      type: "success",
+      text: `Asistencia registrada con permiso autorizado por ${activePermisoGrant.assignedByName}.`,
     });
   }
 
@@ -417,29 +491,87 @@ export function AttendanceCheckInPanel({
             </div>
 
             {!myTodayRecord && (
-              <label
-                className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-extrabold cursor-pointer transition-colors ${
-                  isSpecialSchedule
-                    ? "border-violet-400/50 bg-violet-500/25 text-violet-100"
-                    : "border-white/15 bg-white/10 text-neutral-200 hover:bg-white/15"
-                }`}
-              >
-                <input
-                  type="checkbox"
-                  checked={isSpecialSchedule}
-                  onChange={(e) => {
-                    setIsSpecialSchedule(e.target.checked);
-                    setFeedback(null);
-                  }}
-                  className="h-3.5 w-3.5 accent-violet-400"
-                />
-                <span>Horario especial</span>
-              </label>
+              activeSpecialGrant ? (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-violet-400/50 bg-violet-500/25 px-3 py-1.5 text-[11px] font-extrabold text-violet-100">
+                  <MaterialIcon name="verified" size={14} />
+                  <span>Tienes Horario Especial</span>
+                </span>
+              ) : (
+                <label
+                  className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-[11px] font-extrabold cursor-pointer transition-colors ${
+                    isSpecialSchedule
+                      ? "border-violet-400/50 bg-violet-500/25 text-violet-100"
+                      : "border-white/15 bg-white/10 text-neutral-200 hover:bg-white/15"
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    checked={isSpecialSchedule}
+                    onChange={(e) => {
+                      setIsSpecialSchedule(e.target.checked);
+                      setFeedback(null);
+                    }}
+                    className="h-3.5 w-3.5 accent-violet-400"
+                  />
+                  <span>Horario especial</span>
+                </label>
+              )
             )}
           </div>
 
           {/* Cuerpo centrado sin espacios muertos */}
-          <div className="flex-1 p-5 sm:p-6 flex flex-col justify-center bg-gradient-to-b from-[#FAF7F2]/60 to-white">
+          <div className="flex-1 p-5 sm:p-6 flex flex-col justify-center gap-4 bg-gradient-to-b from-[#FAF7F2]/60 to-white">
+            {!myTodayRecord && activePermisoGrant && (
+              <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 text-left space-y-2 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-600 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    <MaterialIcon name="verified_user" size={12} />
+                    Tienes un Permiso autorizado
+                  </span>
+                  <span className="text-[11px] font-bold text-emerald-900">
+                    Del {activePermisoGrant.startDate} al {activePermisoGrant.endDate} ·{" "}
+                    {activePermisoGrant.durationLabel || formatShiftLabel(activePermisoGrant.shift)}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-emerald-950">
+                  Justificación: {activePermisoGrant.justification}
+                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                  <span className="text-[11px] font-bold text-emerald-800">
+                    Asignado por: {activePermisoGrant.assignedByName}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleConfirmPermisoAttendance}
+                    className="rounded-xl bg-emerald-600 px-3.5 py-1.5 text-[11px] font-extrabold text-white hover:bg-emerald-700 transition-colors cursor-pointer"
+                  >
+                    Registrar con permiso autorizado
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {!myTodayRecord && activeSpecialGrant && (
+              <div className="rounded-2xl border border-violet-200 bg-violet-50/90 p-4 text-left space-y-1.5 shadow-2xs">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-600 px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-wider text-white">
+                    <MaterialIcon name="schedule" size={12} />
+                    Tienes Horario Especial
+                  </span>
+                  <span className="text-[11px] font-bold text-violet-900">
+                    Del {activeSpecialGrant.startDate} al {activeSpecialGrant.endDate} · Jornada:{" "}
+                    {formatShiftLabel(activeSpecialGrant.shift)}
+                  </span>
+                </div>
+                <p className="text-xs font-semibold text-violet-950">
+                  Justificación: {activeSpecialGrant.justification}
+                </p>
+                <p className="text-[11px] font-bold text-violet-800">
+                  Asignado por: {activeSpecialGrant.assignedByName} · No necesitas completar nada adicional.
+                </p>
+              </div>
+            )}
+
             {myTodayRecord ? (
               <div className="rounded-2xl border border-[#EAE5DB] bg-white p-6 text-center space-y-3.5 shadow-2xs">
                 <div
@@ -478,7 +610,7 @@ export function AttendanceCheckInPanel({
                   </div>
                 )}
               </div>
-            ) : isWindowOpen || isSpecialSchedule ? (
+            ) : isWindowOpen || effectiveSpecialSchedule ? (
               <form
                 onSubmit={handleSubmitOnTimeOrSpecial}
                 className="space-y-5 text-center"
@@ -486,12 +618,12 @@ export function AttendanceCheckInPanel({
                 <div>
                   <span
                     className={`inline-flex rounded-full px-3 py-0.5 text-[10px] font-extrabold uppercase tracking-[0.18em] ${
-                      isSpecialSchedule
+                      effectiveSpecialSchedule
                         ? "bg-violet-100 text-violet-800"
                         : "bg-[#F05A28]/10 text-[#F05A28]"
                     }`}
                   >
-                    {isSpecialSchedule ? "Horario especial" : "Código del día"}
+                    {effectiveSpecialSchedule ? "Horario especial" : "Código del día"}
                   </span>
                   <h2 className="mt-2 text-xl font-black text-[#121316]">
                     Ingresa los 6 dígitos de Zoom
@@ -521,7 +653,7 @@ export function AttendanceCheckInPanel({
                   ))}
                 </div>
 
-                {isSpecialSchedule && (
+                {!activeSpecialGrant && isSpecialSchedule && (
                   <div className="text-left max-w-md mx-auto">
                     <label className="block text-[11px] font-bold uppercase tracking-wider text-violet-900 mb-1.5">
                       Detalle de horario especial *
@@ -542,7 +674,7 @@ export function AttendanceCheckInPanel({
                   className="w-full sm:w-auto inline-flex items-center justify-center gap-2 rounded-2xl bg-[#F05A28] px-9 py-3 text-xs font-extrabold text-white shadow-md hover:bg-[#E04D1B] transition-colors cursor-pointer"
                 >
                   <MaterialIcon name="how_to_reg" size={16} />
-                  {isSpecialSchedule
+                  {effectiveSpecialSchedule
                     ? "Registrar con Horario Especial"
                     : "Registrar entrada"}
                 </button>
