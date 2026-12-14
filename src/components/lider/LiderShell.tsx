@@ -139,6 +139,8 @@ export function LiderShell({
     isAllDepartments || isCapitalHumanoDepartment(leaderDept);
   const isOnRestrictedProyectos =
     pathname.startsWith("/lider/proyectos") && stateLoaded && !isRndLeader;
+  const isOnRestrictedModulos =
+    pathname.startsWith("/lider/modulos") && stateLoaded && !isRndLeader;
   const isOnRestrictedCapital =
     pathname.startsWith("/lider/capital-humano") &&
     stateLoaded &&
@@ -191,15 +193,15 @@ export function LiderShell({
       active: pathname.startsWith("/lider/ausencias"),
       badge: isLeaderLocked ? "Bloqueado" : null,
     },
-    {
-      label: "Modificar módulos",
-      href: "/lider/modulos",
-      icon: "menu_book",
-      active: pathname.startsWith("/lider/modulos"),
-      badge: isLeaderLocked ? "Bloqueado" : "8",
-    },
     ...(isRndLeader
       ? [
+          {
+            label: "Modificar módulos",
+            href: "/lider/modulos",
+            icon: "menu_book",
+            active: pathname.startsWith("/lider/modulos"),
+            badge: isLeaderLocked ? "Bloqueado" : "R&D",
+          },
           {
             label: "TableroLab",
             href: "/lider/proyectos",
@@ -212,11 +214,11 @@ export function LiderShell({
     ...(isCapitalLeader
       ? [
           {
-            label: "Capital Humano",
+            label: "Control",
             href: "/lider/capital-humano",
             icon: "badge",
             active: pathname.startsWith("/lider/capital-humano"),
-            badge: isLeaderLocked ? "Bloqueado" : "Control",
+            badge: isLeaderLocked ? "Bloqueado" : "C&H",
           },
         ]
       : []),
@@ -453,6 +455,7 @@ export function LiderShell({
                 </div>
               </div>
             ) : (pathname.startsWith("/lider/proyectos") ||
+                pathname.startsWith("/lider/modulos") ||
                 pathname.startsWith("/lider/capital-humano")) &&
               !stateLoaded ? (
               <div className="mx-auto my-12 max-w-md text-center text-sm text-[#6C707A]">
@@ -471,6 +474,29 @@ export function LiderShell({
                 </h1>
                 <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
                   Tu departamento actual es <strong>{leaderDept}</strong>. El centro de códigos, reportes y configuración de control pertenece únicamente al departamento de Capital Humano.
+                </p>
+                <div className="mt-6">
+                  <Link
+                    href="/lider"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B]"
+                  >
+                    Volver al panel de líder
+                  </Link>
+                </div>
+              </div>
+            ) : isOnRestrictedModulos ? (
+              <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <MaterialIcon name="lock" size={32} />
+                </div>
+                <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  SECCIÓN EXCLUSIVA · RESEARCH &amp; DEVELOPMENT (R&amp;D)
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold text-[#121316]">
+                  Modificar módulos solo está disponible para líderes de R&amp;D
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
+                  Tu departamento actual es <strong>{leaderDept}</strong>. Esta sección es exclusiva para los líderes del departamento de Research &amp; Development (Ingeniería - R&amp;D).
                 </p>
                 <div className="mt-6">
                   <Link
