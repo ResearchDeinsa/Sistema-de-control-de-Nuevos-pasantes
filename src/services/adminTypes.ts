@@ -466,10 +466,30 @@ export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
   holidays: [],
 };
 
+export type SpecialScheduleGrantKind = "horario_especial" | "permiso";
+
+export interface SpecialScheduleGrant {
+  id: string;
+  kind: SpecialScheduleGrantKind;
+  targetEmail: string; // correo del colaborador o "all"
+  targetName: string;
+  targetDepartment: string;
+  shift: AttendanceShift | "both";
+  durationLabel?: string;
+  startDate: string; // YYYY-MM-DD (CR)
+  endDate: string; // YYYY-MM-DD (CR)
+  justification: string;
+  assignedByName: string;
+  assignedByEmail: string;
+  active: boolean;
+  createdAt: number;
+}
+
 export const INITIAL_ATTENDANCE_CODES: AttendanceDailyCode[] = [];
 export const INITIAL_ATTENDANCE_RECORDS: AttendanceRecord[] = [];
 export const INITIAL_ABSENCES: AbsenceReport[] = [];
 export const INITIAL_SUGGESTIONS: SuggestionMailboxItem[] = [];
+export const INITIAL_SPECIAL_SCHEDULES: SpecialScheduleGrant[] = [];
 
 export interface LiveAppState {
   version: number;
@@ -490,4 +510,5 @@ export interface LiveAppState {
   attendanceRecords?: AttendanceRecord[];
   absences?: AbsenceReport[];
   suggestions?: SuggestionMailboxItem[];
+  specialSchedules?: SpecialScheduleGrant[];
 }

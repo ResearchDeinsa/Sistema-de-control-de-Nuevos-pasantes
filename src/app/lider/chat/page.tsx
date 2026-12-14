@@ -94,21 +94,24 @@ export default function LiderChatPage() {
 
   const messageBelongsToPasante = (m: ChatMessage, p: PasanteUser) => {
     const pid = p.id;
-    const pemail = p.email.toLowerCase();
-    const pname = p.name.toLowerCase();
+    const pemail = p.email.trim().toLowerCase();
+    const sEmail = (m.senderEmail || "").trim().toLowerCase();
+    const rEmail = (m.receiverEmail || "").trim().toLowerCase();
     return (
-      m.senderId === pid ||
-      m.receiverId === pid ||
-      (m.senderEmail || "").toLowerCase() === pemail ||
-      (m.receiverEmail || "").toLowerCase() === pemail ||
-      (m.senderName || "").toLowerCase() === pname ||
-      (m.receiverName || "").toLowerCase() === pname
+      (Boolean(pid) && (m.senderId === pid || m.receiverId === pid)) ||
+      (Boolean(pemail) && (sEmail === pemail || rEmail === pemail))
     );
   };
 
   const conversation = useMemo(() => {
     if (!selectedPasante) return [];
-    return messages.filter((m) => messageBelongsToPasante(m, selectedPasante));
+    const seen = new Set<string>();
+    return messages.filter((m) => {
+      if (!m?.id || seen.has(m.id)) return false;
+      if (!messageBelongsToPasante(m, selectedPasante)) return false;
+      seen.add(m.id);
+      return true;
+    });
   }, [messages, selectedPasante]);
 
   useEffect(() => {
@@ -321,6 +324,9 @@ export default function LiderChatPage() {
                         AdminStateService.acceptPasanteToDepartment(
                           selectedPasante.id,
                           isAllDepartments ? targetAssignDept : leaderDept,
+                          "Plataforma Onboarding",
+                          selectedPasante.email,
+                          isAllDepartments
                         )
                       }
                       className="rounded-full bg-[#10B981] px-4 py-1.5 text-xs font-bold text-white hover:bg-[#059669] cursor-pointer"

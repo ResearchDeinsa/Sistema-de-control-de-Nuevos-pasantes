@@ -194,7 +194,9 @@ export default function LiderOverviewPage() {
     AdminStateService.acceptPasanteToDepartment(
       p.id,
       chosenDept,
-      p.project === "Sin asignar" ? "Plataforma Onboarding" : p.project
+      p.project === "Sin asignar" ? "Plataforma Onboarding" : p.project,
+      p.email,
+      isAllDepartments
     );
     notify(
       `${p.name} fue asignado(a) en "${chosenDept}". Sus módulos ya se desbloquearon en vivo.`
@@ -202,7 +204,7 @@ export default function LiderOverviewPage() {
   }
 
   function handleRejectFromMyDept(p: PasanteUser) {
-    AdminStateService.rejectPasanteFromDepartment(p.id, leaderDept);
+    AdminStateService.rejectPasanteFromDepartment(p.id, leaderDept, p.email);
     notify(`${p.name} marcado como "No es de mi departamento".`);
   }
 
