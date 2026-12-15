@@ -58,13 +58,16 @@ export function LiderShell({
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } =
     useSidebarCollapsed();
   const [leaderDept, setLeaderDept] = useState(() =>
-    AdminStateService.getLeaderDepartment(sessionEmail),
+    sessionRole === "superadmin" || isGlobalSupervisorEmail(sessionEmail)
+      ? "Todos los departamentos"
+      : "Sin asignar",
   );
   const [leaderRecord, setLeaderRecord] = useState<LeaderUser | null>(null);
   const [stateLoaded, setStateLoaded] = useState(false);
   const [deptCount, setDeptCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [certifiedCount, setCertifiedCount] = useState(0);
+  const [isEphemeralServer, setIsEphemeralServer] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -98,13 +101,14 @@ export function LiderShell({
         ).length
       );
       setPendingCount(
-        list.filter((p) =>
-          allDeptsScope
-            ? p.status === "pendiente_departamento" ||
-              p.department === "Sin asignar"
-            : p.department !== dept &&
-              !(p.rejectedDepartments || []).includes(dept)
-        ).length
+        list.filter((p) => {
+          const isUnassigned =
+            p.status === "pendiente_departamento" ||
+            p.department === "Sin asignar";
+          if (!isUnassigned) return false;
+          if (allDeptsScope) return true;
+          return !(p.rejectedDepartments || []).includes(dept);
+        }).length
       );
       setCertifiedCount(
         list.filter(
@@ -113,7 +117,12 @@ export function LiderShell({
             p.modulesCompleted >= 8
         ).length
       );
-      setStateLoaded(true);
+      if (AdminStateService.hasSyncedFromServer()) {
+        setStateLoaded(true);
+      }
+      setIsEphemeralServer(
+        AdminStateService.getStorageBackend() === "vercel-ephemeral"
+      );
     };
 
     sync();
@@ -139,6 +148,8 @@ export function LiderShell({
     isAllDepartments || isCapitalHumanoDepartment(leaderDept);
   const isOnRestrictedProyectos =
     pathname.startsWith("/lider/proyectos") && stateLoaded && !isRndLeader;
+  const isOnRestrictedModulos =
+    pathname.startsWith("/lider/modulos") && stateLoaded && !isRndLeader;
   const isOnRestrictedCapital =
     pathname.startsWith("/lider/capital-humano") &&
     stateLoaded &&
@@ -191,15 +202,15 @@ export function LiderShell({
       active: pathname.startsWith("/lider/ausencias"),
       badge: isLeaderLocked ? "Bloqueado" : null,
     },
-    {
-      label: "Modificar módulos",
-      href: "/lider/modulos",
-      icon: "menu_book",
-      active: pathname.startsWith("/lider/modulos"),
-      badge: isLeaderLocked ? "Bloqueado" : "8",
-    },
     ...(isRndLeader
       ? [
+          {
+            label: "Modificar módulos",
+            href: "/lider/modulos",
+            icon: "menu_book",
+            active: pathname.startsWith("/lider/modulos"),
+            badge: isLeaderLocked ? "Bloqueado" : "R&D",
+          },
           {
             label: "TableroLab",
             href: "/lider/proyectos",
@@ -212,11 +223,11 @@ export function LiderShell({
     ...(isCapitalLeader
       ? [
           {
-            label: "Capital Humano",
+            label: "Control",
             href: "/lider/capital-humano",
             icon: "badge",
             active: pathname.startsWith("/lider/capital-humano"),
-            badge: isLeaderLocked ? "Bloqueado" : "Control",
+            badge: isLeaderLocked ? "Bloqueado" : "C&H",
           },
         ]
       : []),
@@ -247,7 +258,11 @@ export function LiderShell({
           />
           <div className="flex items-center gap-1.5 mt-0.5">
             <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
-              {isLeaderLocked ? "SUPERVISOR · EN ESPERA" : `LÍDER · ${leaderDept}`}
+              {!stateLoaded
+                ? "SUPERVISOR"
+                : isLeaderLocked
+                ? "SUPERVISOR · EN ESPERA"
+                : `LÍDER · ${leaderDept}`}
             </span>
           </div>
         </Link>
@@ -384,7 +399,11 @@ export function LiderShell({
               priority
             />
             <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F05A28]">
-              {isLeaderLocked ? "En espera" : leaderDept}
+              {!stateLoaded
+                ? "Supervisor"
+                : isLeaderLocked
+                ? "En espera"
+                : leaderDept}
             </span>
           </Link>
           <button
@@ -424,6 +443,22 @@ export function LiderShell({
 
         <main className="flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm overflow-hidden">
           <div className="w-full px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+            {isEphemeralServer && (
+              <div className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-2xs">
+                <MaterialIcon name="warning" size={18} className="mt-0.5 shrink-0 text-amber-600" />
+                <div className="space-y-1">
+                  <p className="font-extrabold">
+                    Atención: Vercel está corriendo sin base de datos compartida (modo temporal en memoria)
+                  </p>
+                  <p className="leading-relaxed text-amber-900">
+                    Para que varios navegadores no pierdan mensajes, progreso ni asignaciones al recargar, configura{" "}
+                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
+                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">SUPABASE_SERVICE_ROLE_KEY</code> en Vercel y ejecuta{" "}
+                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">supabase/app_live_state.sql</code> en tu Supabase.
+                  </p>
+                </div>
+              </div>
+            )}
             {isLeaderLocked ? (
               <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
@@ -453,6 +488,7 @@ export function LiderShell({
                 </div>
               </div>
             ) : (pathname.startsWith("/lider/proyectos") ||
+                pathname.startsWith("/lider/modulos") ||
                 pathname.startsWith("/lider/capital-humano")) &&
               !stateLoaded ? (
               <div className="mx-auto my-12 max-w-md text-center text-sm text-[#6C707A]">
@@ -471,6 +507,29 @@ export function LiderShell({
                 </h1>
                 <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
                   Tu departamento actual es <strong>{leaderDept}</strong>. El centro de códigos, reportes y configuración de control pertenece únicamente al departamento de Capital Humano.
+                </p>
+                <div className="mt-6">
+                  <Link
+                    href="/lider"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B]"
+                  >
+                    Volver al panel de líder
+                  </Link>
+                </div>
+              </div>
+            ) : isOnRestrictedModulos ? (
+              <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <MaterialIcon name="lock" size={32} />
+                </div>
+                <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  SECCIÓN EXCLUSIVA · RESEARCH &amp; DEVELOPMENT (R&amp;D)
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold text-[#121316]">
+                  Modificar módulos solo está disponible para líderes de R&amp;D
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
+                  Tu departamento actual es <strong>{leaderDept}</strong>. Esta sección es exclusiva para los líderes del departamento de Research &amp; Development (Ingeniería - R&amp;D).
                 </p>
                 <div className="mt-6">
                   <Link

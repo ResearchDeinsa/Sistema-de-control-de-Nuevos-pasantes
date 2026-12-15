@@ -14,7 +14,10 @@ import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/src/lib/firebase/config";
 import { signOutAdminSession } from "@/src/actions/adminAuth";
 import { AdminStateService } from "@/src/services/adminStateService";
-import { isFixedIngenierosEmail } from "@/src/services/adminTypes";
+import {
+  isFixedIngenierosEmail,
+  mergePasanteProgress,
+} from "@/src/services/adminTypes";
 import {
   ONBOARDING_MODULES,
   type OnboardingModule,
@@ -308,9 +311,13 @@ export function DashboardProvider({
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser?.email && typeof window !== "undefined") {
         const cleanEmail = fbUser.email.trim().toLowerCase();
+        const cachedIsLeader = AdminStateService.getLeaders().some(
+          (l) => l.email.toLowerCase() === cleanEmail
+        );
         if (
           cleanEmail === "supervisor@gmail.com" ||
-          cleanEmail === "superadmin@gmail.com"
+          cleanEmail === "superadmin@gmail.com" ||
+          cachedIsLeader
         ) {
           setFirebasePasanteSignedIn(false);
           setFirebaseAuthChecked(true);
@@ -323,36 +330,44 @@ export function DashboardProvider({
           });
           return;
         }
-        setFirebasePasanteSignedIn(true);
-        setFirebaseAuthChecked(true);
-        window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
-        window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
-        emitStorageChange();
-
-        const existingProfileKey = getStorageKey(fbUser.uid, "profile_v1");
-        if (!readRawStorage(existingProfileKey)) {
-          const parts = (fbUser.displayName || "").trim().split(" ");
-          const newProfile: UserProfile = {
-            ...initialProfile,
-            id: fbUser.uid,
-            firstName: parts[0] || cleanEmail.split("@")[0] || "Pasante",
-            lastName: parts.slice(1).join(" ") || "Deinsa",
-            email: cleanEmail,
-          };
-          writeRawStorage(existingProfileKey, JSON.stringify(newProfile));
-        }
 
         void AdminStateService.syncFromServer().then((state) => {
-          const list = state?.pasantes || AdminStateService.getPasantes();
-          const isLeader = (state?.leaders || AdminStateService.getLeaders()).some(
+          const leadersList = state?.leaders || AdminStateService.getLeaders();
+          const isLeader = leadersList.some(
             (l) => l.email.toLowerCase() === cleanEmail
           );
-          if (isLeader) return;
+          if (isLeader) {
+            setFirebasePasanteSignedIn(false);
+            setFirebaseAuthChecked(true);
+            return;
+          }
+
+          window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
+          window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+          setFirebasePasanteSignedIn(true);
+          setFirebaseAuthChecked(true);
+          emitStorageChange();
+
+          const existingProfileKey = getStorageKey(fbUser.uid, "profile_v1");
+          if (!readRawStorage(existingProfileKey)) {
+            const parts = (fbUser.displayName || "").trim().split(" ");
+            const newProfile: UserProfile = {
+              ...initialProfile,
+              id: fbUser.uid,
+              firstName: parts[0] || cleanEmail.split("@")[0] || "Pasante",
+              lastName: parts.slice(1).join(" ") || "Deinsa",
+              email: cleanEmail,
+            };
+            writeRawStorage(existingProfileKey, JSON.stringify(newProfile));
+          }
+
+          if (!state) return;
+          const list = state.pasantes;
           const exists = list.some(
             (p) => p.email.toLowerCase() === cleanEmail
           );
           if (!exists) {
-            AdminStateService.registerNewPasante(
+            void AdminStateService.registerNewPasanteAndSync(
               fbUser.displayName || cleanEmail.split("@")[0] || "Pasante",
               cleanEmail
             );
@@ -385,6 +400,49 @@ export function DashboardProvider({
     isFixedIngenieros,
     isSuperAdminPreview,
     router,
+  ]);
+
+  useEffect(() => {
+    if (
+      !isAuthorizedSession ||
+      isSuperAdminPreview ||
+      (isFixedIngenieros && ingenierosViewMode === "incomplete")
+    ) {
+      return;
+    }
+    const syncRemoteProgress = () => {
+      if (typeof window === "undefined") return;
+      const email = (
+        storedUserEmail ||
+        window.localStorage.getItem("deinsa_lap_current_user_email") ||
+        profile.email ||
+        ""
+      )
+        .trim()
+        .toLowerCase();
+      if (!email || email === "pasante@deinsaglobal.com") return;
+      const found = AdminStateService.getPasantes().find(
+        (p) => p.email.toLowerCase() === email
+      );
+      if (!found?.onboardingProgress) return;
+      const local = parseProgress(readRawStorage(progressKey));
+      const merged = mergePasanteProgress(local, found.onboardingProgress);
+      const localJson = JSON.stringify(local);
+      const mergedJson = JSON.stringify(merged);
+      if (localJson !== mergedJson) {
+        writeRawStorage(progressKey, mergedJson);
+      }
+    };
+    syncRemoteProgress();
+    return AdminStateService.subscribeLiveState(syncRemoteProgress, 1800);
+  }, [
+    ingenierosViewMode,
+    isAuthorizedSession,
+    isFixedIngenieros,
+    isSuperAdminPreview,
+    profile.email,
+    progressKey,
+    storedUserEmail,
   ]);
 
   const persistProgress = useCallback(
@@ -432,6 +490,7 @@ export function DashboardProvider({
             badgesCount: modulesCompleted,
             points: 50 + modulesCompleted * 40 + next.quizPassedIds.length * 15,
             currentModuleTitle: nextActive.technology,
+            onboardingProgress: next,
             moduleRoute: ONBOARDING_MODULES.map((m, idx) => {
               const isDone = next.completedModuleIds.includes(m.id);
               const isPrevDone =

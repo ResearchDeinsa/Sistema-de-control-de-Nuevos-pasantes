@@ -1,4 +1,6 @@
+import crypto from "crypto";
 import fs from "fs";
+import os from "os";
 import path from "path";
 import {
   AbsenceReport,
@@ -20,6 +22,7 @@ import {
   INITIAL_LEADERS,
   INITIAL_MODULES,
   INITIAL_PASANTES,
+  INITIAL_SPECIAL_SCHEDULES,
   INITIAL_SUGGESTIONS,
   INITIAL_SUPER_ADMINS,
   INITIAL_TASKS,
@@ -29,17 +32,79 @@ import {
   isGlobalSupervisorEmail,
   LeaderUser,
   LiveAppState,
+  mergePasanteProgress,
   ModuleOverrideData,
+  PasanteActivityLog,
+  PasanteOnboardingProgress,
+  PasanteSessionLog,
   PasanteTask,
   PasanteUser,
+  SpecialScheduleGrant,
   SuggestionMailboxItem,
 } from "@/src/services/adminTypes";
 import { getCostaRicaNow } from "@/src/lib/time/costaRicaTime";
 
-const STATE_FILE = path.join(process.cwd(), ".deinsa-live-state.json");
+function resolveStateFilePath(): { filePath: string; writableDir: boolean } {
+  const localPath = path.join(process.cwd(), ".deinsa-live-state.json");
+  try {
+    fs.accessSync(process.cwd(), fs.constants.W_OK);
+    return { filePath: localPath, writableDir: true };
+  } catch {
+    return {
+      filePath: path.join(os.tmpdir(), ".deinsa-live-state.json"),
+      writableDir: true,
+    };
+  }
+}
+
+const { filePath: STATE_FILE, writableDir: STATE_DIR_WRITABLE } =
+  resolveStateFilePath();
 
 declare global {
   var __deinsaLiveState: LiveAppState | undefined;
+  var __deinsaLiveStateHadDiskFile: boolean | undefined;
+  var __deinsaMutationQueue: Promise<unknown> | undefined;
+  var __deinsaStorageError: string | undefined;
+  var __deinsaSupabaseVerified: boolean | undefined;
+}
+
+export type StorageBackendMode = "supabase" | "local-file" | "vercel-ephemeral";
+
+export function getStorageHealth(): {
+  backend: StorageBackendMode;
+  supabaseConfigured: boolean;
+  supabaseConnected: boolean;
+  error: string | null;
+} {
+  const cfg = getSupabaseRestConfig();
+  const isEphemeral = Boolean(
+    process.env.VERCEL || !STATE_DIR_WRITABLE || STATE_FILE.startsWith(os.tmpdir())
+  );
+  if (cfg && globalThis.__deinsaSupabaseVerified) {
+    return {
+      backend: "supabase",
+      supabaseConfigured: true,
+      supabaseConnected: true,
+      error: null,
+    };
+  }
+  return {
+    backend: isEphemeral ? "vercel-ephemeral" : "local-file",
+    supabaseConfigured: Boolean(cfg),
+    supabaseConnected: Boolean(cfg && globalThis.__deinsaSupabaseVerified),
+    error: globalThis.__deinsaStorageError || (!cfg && isEphemeral ? "supabase_not_configured" : null),
+  };
+}
+
+function makeUniqueId(prefix: string): string {
+  return `${prefix}-${Date.now()}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+function enqueueServerMutation<T>(task: () => Promise<T>): Promise<T> {
+  const prev = globalThis.__deinsaMutationQueue ?? Promise.resolve();
+  const next = prev.then(task, task);
+  globalThis.__deinsaMutationQueue = next.catch(() => {});
+  return next;
 }
 
 function createSecretLeaderPasante(): PasanteUser {
@@ -127,8 +192,17 @@ function ensureGlobalSupervisorLeader(state: LiveAppState): boolean {
   return changed;
 }
 
+function deriveDailyCode(dateStr: string, shift: AttendanceShift): string {
+  const hash = crypto
+    .createHash("sha256")
+    .update(`${dateStr}:${shift}:deinsa-lap-attendance-v1`)
+    .digest();
+  const num = (hash.readUInt32BE(0) % 900000) + 100000;
+  return String(num);
+}
+
 function randomSixDigitCode(): string {
-  return String(Math.floor(100000 + Math.random() * 900000));
+  return String(crypto.randomInt(100000, 1000000));
 }
 
 function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
@@ -153,6 +227,10 @@ function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
     state.suggestions = [];
     changed = true;
   }
+  if (!Array.isArray(state.specialSchedules)) {
+    state.specialSchedules = [];
+    changed = true;
+  }
 
   const todayCR = getCostaRicaNow().dateStr;
   for (const shift of ["morning", "afternoon"] as AttendanceShift[]) {
@@ -163,8 +241,8 @@ function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
       state.attendanceCodes.push({
         date: todayCR,
         shift,
-        code: randomSixDigitCode(),
-        generatedAt: Date.now(),
+        code: deriveDailyCode(todayCR, shift),
+        generatedAt: 0,
         generatedBy: "Sistema automático",
       });
       changed = true;
@@ -192,6 +270,7 @@ function createInitialState(): LiveAppState {
     attendanceRecords: structuredClone(INITIAL_ATTENDANCE_RECORDS),
     absences: structuredClone(INITIAL_ABSENCES),
     suggestions: structuredClone(INITIAL_SUGGESTIONS),
+    specialSchedules: structuredClone(INITIAL_SPECIAL_SCHEDULES),
   };
   ensureSecretLeaderPasante(initial);
   ensureGlobalSupervisorLeader(initial);
@@ -201,7 +280,12 @@ function createInitialState(): LiveAppState {
 
 export function getLiveState(): LiveAppState {
   if (globalThis.__deinsaLiveState) {
-    if (!fs.existsSync(STATE_FILE)) {
+    // Solo reiniciar si un archivo existente en disco fue eliminado manualmente en desarrollo local
+    if (
+      STATE_DIR_WRITABLE &&
+      globalThis.__deinsaLiveStateHadDiskFile &&
+      !fs.existsSync(STATE_FILE)
+    ) {
       globalThis.__deinsaLiveState = createInitialState();
       persistState(globalThis.__deinsaLiveState);
     } else if (
@@ -219,29 +303,8 @@ export function getLiveState(): LiveAppState {
       const raw = fs.readFileSync(STATE_FILE, "utf8");
       const parsed = JSON.parse(raw) as Partial<LiveAppState>;
       if (parsed && Array.isArray(parsed.pasantes)) {
-        globalThis.__deinsaLiveState = {
-          ...createInitialState(),
-          ...parsed,
-          departments:
-            Array.isArray(parsed.departments) && parsed.departments.length > 0
-              ? parsed.departments
-              : [...INITIAL_DEPARTMENTS],
-          moduleOverrides: parsed.moduleOverrides || {},
-          attendanceConfig: {
-            ...structuredClone(INITIAL_ATTENDANCE_CONFIG),
-            ...(parsed.attendanceConfig || {}),
-          },
-          attendanceCodes: Array.isArray(parsed.attendanceCodes)
-            ? parsed.attendanceCodes
-            : [],
-          attendanceRecords: Array.isArray(parsed.attendanceRecords)
-            ? parsed.attendanceRecords
-            : [],
-          absences: Array.isArray(parsed.absences) ? parsed.absences : [],
-          suggestions: Array.isArray(parsed.suggestions)
-            ? parsed.suggestions
-            : [],
-        };
+        globalThis.__deinsaLiveStateHadDiskFile = true;
+        globalThis.__deinsaLiveState = normalizeParsedState(parsed);
         if (
           ensureSecretLeaderPasante(globalThis.__deinsaLiveState) ||
           ensureGlobalSupervisorLeader(globalThis.__deinsaLiveState) ||
@@ -261,8 +324,37 @@ export function getLiveState(): LiveAppState {
   return globalThis.__deinsaLiveState;
 }
 
+function normalizeParsedState(parsed: Partial<LiveAppState>): LiveAppState {
+  return {
+    ...createInitialState(),
+    ...parsed,
+    departments:
+      Array.isArray(parsed.departments) && parsed.departments.length > 0
+        ? parsed.departments
+        : [...INITIAL_DEPARTMENTS],
+    moduleOverrides: parsed.moduleOverrides || {},
+    attendanceConfig: {
+      ...structuredClone(INITIAL_ATTENDANCE_CONFIG),
+      ...(parsed.attendanceConfig || {}),
+    },
+    attendanceCodes: Array.isArray(parsed.attendanceCodes)
+      ? parsed.attendanceCodes
+      : [],
+    attendanceRecords: Array.isArray(parsed.attendanceRecords)
+      ? parsed.attendanceRecords
+      : [],
+    absences: Array.isArray(parsed.absences) ? parsed.absences : [],
+    suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
+    specialSchedules: Array.isArray(parsed.specialSchedules)
+      ? parsed.specialSchedules
+      : [],
+  };
+}
+
 export function resetLiveState(): LiveAppState {
-  globalThis.__deinsaLiveState = createInitialState();
+  const next = createInitialState();
+  next.lastResetAt = Date.now();
+  globalThis.__deinsaLiveState = next;
   persistState(globalThis.__deinsaLiveState);
   return globalThis.__deinsaLiveState;
 }
@@ -271,16 +363,229 @@ function persistState(state: LiveAppState): void {
   state.version = (state.version || 0) + 1;
   state.updatedAt = Date.now();
   globalThis.__deinsaLiveState = state;
+  const serialized = JSON.stringify(state, null, 2);
+  const tempFile = `${STATE_FILE}.${process.pid}.${crypto
+    .randomBytes(4)
+    .toString("hex")}.tmp`;
   try {
-    fs.writeFileSync(STATE_FILE, JSON.stringify(state, null, 2), "utf8");
+    fs.writeFileSync(tempFile, serialized, "utf8");
+    try {
+      fs.renameSync(tempFile, STATE_FILE);
+    } catch {
+      fs.writeFileSync(STATE_FILE, serialized, "utf8");
+      try {
+        fs.unlinkSync(tempFile);
+      } catch {
+        // ignore
+      }
+    }
+    globalThis.__deinsaLiveStateHadDiskFile = true;
   } catch {
+    try {
+      if (fs.existsSync(tempFile)) fs.unlinkSync(tempFile);
+    } catch {
+      // ignore
+    }
     // Keep in-memory state if filesystem write fails
   }
 }
 
+function getSupabaseRestConfig(): { url: string; key: string } | null {
+  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
+  const key =
+    process.env.SUPABASE_SERVICE_ROLE_KEY ||
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) return null;
+  return { url: url.replace(/\/+$/, ""), key };
+}
+
+async function loadStateWithMetaFromSupabase(): Promise<{
+  state: LiveAppState;
+  updatedAt: string | null;
+} | null> {
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return null;
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state,updated_at`,
+      {
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+        },
+        cache: "no-store",
+      }
+    );
+    if (!res.ok) {
+      globalThis.__deinsaSupabaseVerified = false;
+      globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      return null;
+    }
+    globalThis.__deinsaSupabaseVerified = true;
+    globalThis.__deinsaStorageError = undefined;
+    const rows = (await res.json()) as Array<{
+      state?: Partial<LiveAppState>;
+      updated_at?: string;
+    }>;
+    const raw = rows?.[0]?.state;
+    if (!raw || !Array.isArray(raw.pasantes)) return null;
+    const normalized = normalizeParsedState(raw);
+    ensureSecretLeaderPasante(normalized);
+    ensureGlobalSupervisorLeader(normalized);
+    ensureDailyAttendanceDefaults(normalized);
+    return {
+      state: normalized,
+      updatedAt: rows?.[0]?.updated_at || null,
+    };
+  } catch (err) {
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError =
+      err instanceof Error ? err.message : "supabase_network_error";
+    return null;
+  }
+}
+
+async function loadStateFromSupabase(): Promise<LiveAppState | null> {
+  const loaded = await loadStateWithMetaFromSupabase();
+  if (!loaded) return null;
+  globalThis.__deinsaLiveState = loaded.state;
+  return loaded.state;
+}
+
+async function saveStateToSupabase(
+  state: LiveAppState,
+  expectedUpdatedAt?: string | null
+): Promise<"saved" | "conflict" | "skipped"> {
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return "skipped";
+  const nextUpdatedAt = new Date().toISOString();
+  try {
+    if (expectedUpdatedAt) {
+      const patchRes = await fetch(
+        `${cfg.url}/rest/v1/app_live_state?id=eq.global&updated_at=eq.${encodeURIComponent(
+          expectedUpdatedAt
+        )}`,
+        {
+          method: "PATCH",
+          headers: {
+            apikey: cfg.key,
+            Authorization: `Bearer ${cfg.key}`,
+            "Content-Type": "application/json",
+            Prefer: "return=representation",
+          },
+          body: JSON.stringify({ state, updated_at: nextUpdatedAt }),
+          cache: "no-store",
+        }
+      );
+      if (patchRes.ok) {
+        const updatedRows = (await patchRes.json()) as unknown[];
+        if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+          globalThis.__deinsaSupabaseVerified = true;
+          globalThis.__deinsaStorageError = undefined;
+          return "saved";
+        }
+        return "conflict";
+      }
+      globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+    }
+
+    const postRes = await fetch(
+      `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
+      {
+        method: "POST",
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
+        cache: "no-store",
+      }
+    );
+    if (postRes.ok) {
+      globalThis.__deinsaSupabaseVerified = true;
+      globalThis.__deinsaStorageError = undefined;
+      return "saved";
+    }
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
+    return "skipped";
+  } catch (err) {
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError =
+      err instanceof Error ? err.message : "supabase_write_error";
+    return "skipped";
+  }
+}
+
+export async function getLiveStateAsync(): Promise<LiveAppState> {
+  const remote = await loadStateFromSupabase();
+  if (remote) return remote;
+  return getLiveState();
+}
+
+export async function applyLiveActionAsync(
+  action: LiveStateAction
+): Promise<LiveAppState> {
+  return enqueueServerMutation(async () => {
+    const cfg = getSupabaseRestConfig();
+    if (!cfg) {
+      return applyLiveAction(action);
+    }
+
+    for (let attempt = 0; attempt < 8; attempt++) {
+      const remote = await loadStateWithMetaFromSupabase();
+      const baseState = remote?.state ?? structuredClone(getLiveState());
+      const workingCopy = structuredClone(baseState);
+      const updated = applyLiveActionOnState(workingCopy, action);
+      const saveResult = await saveStateToSupabase(
+        updated,
+        remote?.updatedAt ?? null
+      );
+      if (saveResult !== "conflict") {
+        globalThis.__deinsaLiveState = updated;
+        return updated;
+      }
+      await new Promise((r) => setTimeout(r, 25 + Math.floor(Math.random() * 45)));
+    }
+
+    await loadStateFromSupabase();
+    const fallbackUpdated = applyLiveAction(action);
+    await saveStateToSupabase(fallbackUpdated);
+    return fallbackUpdated;
+  });
+}
+
+export async function resetLiveStateAsync(): Promise<LiveAppState> {
+  return enqueueServerMutation(async () => {
+    const updated = resetLiveState();
+    await saveStateToSupabase(updated);
+    return updated;
+  });
+}
+
 export type LiveStateAction =
-  | { type: "register_pasante"; name: string; email: string }
-  | { type: "ping_presence"; email: string }
+  | { type: "register_pasante"; id?: string; name: string; email: string }
+  | {
+      type: "ping_presence";
+      email: string;
+      route?: string;
+      sessionId?: string;
+    }
+  | {
+      type: "record_pasante_activity";
+      email: string;
+      route?: string;
+      action: string;
+      detail?: string;
+      sessionId?: string;
+    }
+  | {
+      type: "end_pasante_session";
+      email: string;
+      sessionId?: string;
+    }
   | {
       type: "sync_pasante_progress";
       email: string;
@@ -290,21 +595,26 @@ export type LiveStateAction =
       points: number;
       currentModuleTitle: string;
       moduleRoute: PasanteUser["moduleRoute"];
+      onboardingProgress?: PasanteOnboardingProgress;
     }
   | {
       type: "accept_pasante_to_dept";
       pasanteId: string;
+      pasanteEmail?: string;
       department: string;
       project: string;
+      forceReassign?: boolean;
     }
   | {
       type: "reject_pasante_from_dept";
       pasanteId: string;
+      pasanteEmail?: string;
       department: string;
     }
   | {
       type: "assign_pasante";
       pasanteId: string;
+      pasanteEmail?: string;
       department: string;
       project: string;
     }
@@ -318,7 +628,7 @@ export type LiveStateAction =
   | { type: "create_department"; name: string }
   | { type: "delete_department"; name: string }
   | { type: "assign_leader_department"; leaderId: string; sector: string }
-  | { type: "add_leader"; leader: Omit<LeaderUser, "id"> }
+  | { type: "add_leader"; leader: Omit<LeaderUser, "id">; id?: string }
   | { type: "register_leader"; name: string; email: string }
   | {
       type: "approve_leader";
@@ -336,7 +646,10 @@ export type LiveStateAction =
   | { type: "toggle_leader_status"; leaderId: string }
   | {
       type: "send_chat";
-      message: Omit<ChatMessage, "id" | "timestamp" | "read">;
+      message: Omit<ChatMessage, "id" | "timestamp" | "read"> & {
+        id?: string;
+        timestamp?: string;
+      };
     }
   | { type: "upsert_module_override"; override: ModuleOverrideData }
   | { type: "upsert_module"; module: EditableModule }
@@ -377,30 +690,230 @@ export type LiveStateAction =
       type: "update_suggestion_status";
       suggestionId: string;
       status: SuggestionMailboxItem["status"];
+    }
+  | { type: "upsert_special_schedule"; grant: SpecialScheduleGrant }
+  | { type: "toggle_special_schedule"; grantId: string }
+  | { type: "delete_special_schedule"; grantId: string }
+  | {
+      type: "sync_client_snapshot";
+      snapshot: Partial<
+        Pick<
+          LiveAppState,
+          | "attendanceConfig"
+          | "attendanceCodes"
+          | "attendanceRecords"
+          | "absences"
+          | "suggestions"
+          | "agenda"
+          | "specialSchedules"
+        >
+      >;
     };
 
-export function applyLiveAction(action: LiveStateAction): LiveAppState {
-  const state = getLiveState();
+function appendPasanteActivity(
+  target: PasanteUser,
+  opts: {
+    route?: string;
+    action: string;
+    detail?: string;
+    now?: number;
+  }
+) {
+  const now = opts.now ?? Date.now();
+  const route = opts.route || "/dashboard";
+  const list: PasanteActivityLog[] = target.activityHistory || [];
+  const latest = list[0];
+  if (
+    latest &&
+    latest.action === opts.action &&
+    latest.route === route &&
+    latest.detail === opts.detail &&
+    now - latest.timestamp < 20000
+  ) {
+    return;
+  }
+  list.unshift({
+    id: `act-${now}-${Math.random().toString(36).slice(2, 6)}`,
+    timestamp: now,
+    route,
+    action: opts.action,
+    detail: opts.detail,
+  });
+  target.activityHistory = list.slice(0, 60);
+}
 
+function touchPasanteSession(
+  target: PasanteUser,
+  opts: {
+    route?: string;
+    sessionId?: string;
+    actionText?: string;
+    detail?: string;
+    now?: number;
+  } = {}
+) {
+  const now = opts.now ?? Date.now();
+  const crDate = getCostaRicaNow(new Date(now)).dateStr;
+  const route = opts.route || "/dashboard";
+  const sessions: PasanteSessionLog[] = target.sessionHistory || [];
+
+  const active = sessions.find(
+    (s) =>
+      (opts.sessionId && s.id === opts.sessionId) ||
+      (s.isActive && s.date === crDate && now - s.lastActiveAt < 30 * 60 * 1000)
+  );
+
+  if (active) {
+    active.lastActiveAt = now;
+    active.isActive = true;
+    active.exitedAt = undefined;
+    active.lastRoute = route;
+    active.durationMinutes = Math.max(
+      1,
+      Math.round((now - active.enteredAt) / 60000)
+    );
+  } else {
+    for (const old of sessions) {
+      if (old.isActive) {
+        old.isActive = false;
+        old.exitedAt = old.exitedAt || old.lastActiveAt || now;
+        old.durationMinutes = Math.max(
+          1,
+          Math.round((old.exitedAt - old.enteredAt) / 60000)
+        );
+      }
+    }
+    sessions.unshift({
+      id: opts.sessionId || `ses-${now}`,
+      date: crDate,
+      enteredAt: now,
+      lastActiveAt: now,
+      durationMinutes: 1,
+      lastRoute: route,
+      isActive: true,
+    });
+    appendPasanteActivity(target, {
+      route,
+      action: "Ingresó a la plataforma",
+      now,
+    });
+  }
+
+  target.sessionHistory = sessions.slice(0, 40);
+  target.lastConnection = "En línea";
+  target.connectedToday = true;
+  target.lastSeenAt = now;
+
+  if (opts.actionText) {
+    target.lastActivity = opts.actionText;
+    appendPasanteActivity(target, {
+      route,
+      action: opts.actionText,
+      detail: opts.detail,
+      now,
+    });
+  }
+}
+
+function closePasanteSession(
+  target: PasanteUser,
+  sessionId?: string,
+  now = Date.now()
+) {
+  const sessions: PasanteSessionLog[] = target.sessionHistory || [];
+  const active =
+    sessions.find((s) => sessionId && s.id === sessionId) ||
+    sessions.find((s) => s.isActive);
+
+  let durationMinutes = 1;
+  let lastRoute = "/dashboard";
+
+  if (active) {
+    active.isActive = false;
+    active.lastActiveAt = now;
+    active.exitedAt = now;
+    durationMinutes = Math.max(
+      1,
+      Math.round((now - active.enteredAt) / 60000)
+    );
+    active.durationMinutes = durationMinutes;
+    lastRoute = active.lastRoute || lastRoute;
+  }
+
+  target.sessionHistory = sessions.slice(0, 40);
+  target.lastConnection = "Desconectado";
+  target.lastSeenAt = now;
+  target.lastActivity = "Salió de la plataforma";
+  appendPasanteActivity(target, {
+    route: lastRoute,
+    action: "Salió de la plataforma",
+    detail: `Tiempo conectado: ${durationMinutes} min`,
+    now,
+  });
+}
+
+function logActivityByEmail(
+  state: LiveAppState,
+  email: string | undefined,
+  action: string,
+  detail?: string,
+  route?: string
+) {
+  if (!email) return;
+  const target = state.pasantes.find(
+    (p) => p.email.toLowerCase() === email.trim().toLowerCase()
+  );
+  if (!target) return;
+  touchPasanteSession(target, {
+    route,
+    actionText: action,
+    detail,
+  });
+}
+
+export function applyLiveAction(action: LiveStateAction): LiveAppState {
+  return applyLiveActionOnState(getLiveState(), action);
+}
+
+function findPasanteIndex(
+  pasantes: PasanteUser[],
+  pasanteId: string,
+  pasanteEmail?: string
+): number {
+  const byId = pasantes.findIndex((p) => p.id === pasanteId);
+  if (byId !== -1) return byId;
+  if (pasanteEmail) {
+    const clean = pasanteEmail.trim().toLowerCase();
+    return pasantes.findIndex((p) => p.email.toLowerCase() === clean);
+  }
+  return -1;
+}
+
+function applyLiveActionOnState(
+  state: LiveAppState,
+  action: LiveStateAction
+): LiveAppState {
   switch (action.type) {
     case "register_pasante": {
       const cleanEmail = action.email.trim().toLowerCase();
       if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") {
         return state;
       }
+      if (state.leaders.some((l) => l.email.toLowerCase() === cleanEmail)) {
+        return state;
+      }
       const existing = state.pasantes.find(
         (p) => p.email.toLowerCase() === cleanEmail
       );
       if (existing) {
-        existing.lastConnection = "En línea";
-        existing.connectedToday = true;
-        existing.lastSeenAt = Date.now();
+        touchPasanteSession(existing, { actionText: "Inició sesión" });
         persistState(state);
         return state;
       }
 
+      const now = Date.now();
       const newPasante: PasanteUser = {
-        id: `pas-${Date.now()}`,
+        id: action.id || makeUniqueId("pas"),
         name: action.name.trim() || cleanEmail.split("@")[0] || "Nuevo Pasante",
         email: cleanEmail,
         role: "pasante",
@@ -416,7 +929,7 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         lastActivity: "Recién registrado",
         lastConnection: "En línea",
         connectedToday: true,
-        lastSeenAt: Date.now(),
+        lastSeenAt: now,
         avatarColor: "bg-[#F05A28] text-white",
         currentModuleTitle: "Bloqueado hasta asignación",
         overallPercent: 0,
@@ -432,6 +945,10 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         ],
       };
 
+      touchPasanteSession(newPasante, {
+        actionText: "Se registró e ingresó a la plataforma",
+        now,
+      });
       state.pasantes.unshift(newPasante);
       persistState(state);
       return state;
@@ -443,15 +960,46 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         (p) => p.email.toLowerCase() === cleanEmail
       );
       if (target) {
-        target.lastConnection = "En línea";
-        target.connectedToday = true;
-        target.lastSeenAt = Date.now();
+        touchPasanteSession(target, {
+          route: action.route,
+          sessionId: action.sessionId,
+        });
         if (
           target.lastActivity === "Recién registrado" ||
-          target.lastActivity.includes("días")
+          target.lastActivity.includes("días") ||
+          target.lastActivity === "Salió de la plataforma"
         ) {
           target.lastActivity = "Activo ahora";
         }
+        persistState(state);
+      }
+      return state;
+    }
+
+    case "record_pasante_activity": {
+      const cleanEmail = action.email.trim().toLowerCase();
+      const target = state.pasantes.find(
+        (p) => p.email.toLowerCase() === cleanEmail
+      );
+      if (target) {
+        touchPasanteSession(target, {
+          route: action.route,
+          sessionId: action.sessionId,
+          actionText: action.action,
+          detail: action.detail,
+        });
+        persistState(state);
+      }
+      return state;
+    }
+
+    case "end_pasante_session": {
+      const cleanEmail = action.email.trim().toLowerCase();
+      const target = state.pasantes.find(
+        (p) => p.email.toLowerCase() === cleanEmail
+      );
+      if (target) {
+        closePasanteSession(target, action.sessionId);
         persistState(state);
       }
       return state;
@@ -463,24 +1011,98 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         (p) => p.email.toLowerCase() === cleanEmail
       );
       if (target) {
-        target.modulesCompleted = action.modulesCompleted;
-        target.overallPercent = action.overallPercent;
-        target.badgesCount = action.badgesCount;
-        target.points = action.points;
-        target.currentModuleTitle = action.currentModuleTitle;
-        target.moduleRoute = action.moduleRoute;
-        target.lastActivity = "Avance actualizado";
-        target.lastConnection = "En línea";
-        target.connectedToday = true;
-        target.lastSeenAt = Date.now();
+        const mergedProgress = action.onboardingProgress
+          ? mergePasanteProgress(target.onboardingProgress, action.onboardingProgress)
+          : target.onboardingProgress;
+        if (mergedProgress) {
+          target.onboardingProgress = mergedProgress;
+        }
+        const mergedCompletedCount = mergedProgress
+          ? mergedProgress.completedModuleIds.length
+          : 0;
+        if (action.modulesCompleted >= (target.modulesCompleted || 0)) {
+          target.modulesCompleted = Math.max(
+            action.modulesCompleted,
+            mergedCompletedCount
+          );
+          target.overallPercent = action.overallPercent;
+          target.badgesCount = Math.max(action.badgesCount, mergedCompletedCount);
+          target.points = Math.max(action.points, target.points || 0);
+          target.currentModuleTitle = action.currentModuleTitle;
+          target.moduleRoute = action.moduleRoute;
+        }
+        touchPasanteSession(target, {
+          route: "/dashboard/modulos",
+          actionText: `Actualizó avance: ${target.currentModuleTitle} (${target.overallPercent}%)`,
+          detail: `${target.modulesCompleted}/8 módulos completados`,
+        });
         persistState(state);
       }
       return state;
     }
 
-    case "accept_pasante_to_dept":
+    case "accept_pasante_to_dept": {
+      const idx = findPasanteIndex(
+        state.pasantes,
+        action.pasanteId,
+        action.pasanteEmail
+      );
+      if (idx === -1) return state;
+
+      // Evitar que dos líderes de distintos departamentos se sobreescriban al mismo tiempo
+      const curr = state.pasantes[idx];
+      if (
+        !action.forceReassign &&
+        curr.status === "activo" &&
+        curr.department &&
+        curr.department !== "Sin asignar" &&
+        curr.department !== action.department
+      ) {
+        return state;
+      }
+
+      if (
+        action.department !== "Sin asignar" &&
+        !state.departments.includes(action.department)
+      ) {
+        state.departments.push(action.department);
+      }
+
+      const isUnassigned = action.department === "Sin asignar";
+      const existingRejected = curr.rejectedDepartments || [];
+
+      state.pasantes[idx] = {
+        ...curr,
+        department: action.department,
+        project: isUnassigned ? "Sin asignar" : action.project,
+        status: isUnassigned ? "pendiente_departamento" : "activo",
+        rejectedDepartments: isUnassigned
+          ? existingRejected
+          : existingRejected.filter((d) => d !== action.department),
+        currentModuleTitle: isUnassigned
+          ? "Bloqueado hasta asignación"
+          : curr.currentModuleTitle.includes("Bloqueado")
+          ? "GitHub"
+          : curr.currentModuleTitle,
+        moduleRoute: curr.moduleRoute.map((m, i) =>
+          isUnassigned
+            ? { ...m, status: "Bloqueado" }
+            : m.status === "Bloqueado"
+            ? { ...m, status: i === 0 ? "En curso" : "Pendiente" }
+            : m
+        ),
+      };
+
+      persistState(state);
+      return state;
+    }
+
     case "assign_pasante": {
-      const idx = state.pasantes.findIndex((p) => p.id === action.pasanteId);
+      const idx = findPasanteIndex(
+        state.pasantes,
+        action.pasanteId,
+        action.pasanteEmail
+      );
       if (idx === -1) return state;
 
       if (
@@ -520,7 +1142,11 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
     }
 
     case "reject_pasante_from_dept": {
-      const idx = state.pasantes.findIndex((p) => p.id === action.pasanteId);
+      const idx = findPasanteIndex(
+        state.pasantes,
+        action.pasanteId,
+        action.pasanteEmail
+      );
       if (idx === -1) return state;
       if (isFixedIngenierosEmail(state.pasantes[idx].email)) return state;
 
@@ -609,12 +1235,27 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
       if (idx !== -1) {
         state.leaders[idx].sector = action.sector;
-        if (
-          action.sector !== "Sin asignar" &&
-          !isAllDepartmentsSector(action.sector) &&
-          !state.departments.includes(action.sector)
-        ) {
-          state.departments.push(action.sector);
+        if (action.sector !== "Sin asignar") {
+          state.leaders[idx].status = "activo";
+          state.leaders[idx].permissions = {
+            viewModuleProgress: true,
+            viewConnections: true,
+            viewDeliveries: true,
+            viewRanking: true,
+            editModules: true,
+            gradeInterns: true,
+          };
+          if (state.leaders[idx].lastAccess.startsWith("Pendiente")) {
+            state.leaders[idx].lastAccess = "Autorizado por Super Admin";
+          }
+          if (
+            !isAllDepartmentsSector(action.sector) &&
+            !state.departments.includes(action.sector)
+          ) {
+            state.departments.push(action.sector);
+          }
+        } else {
+          state.leaders[idx].status = "bloqueado";
         }
         persistState(state);
       }
@@ -624,7 +1265,7 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
     case "add_leader": {
       const created: LeaderUser = {
         ...action.leader,
-        id: `lead-${Date.now()}`,
+        id: action.id || makeUniqueId("lead"),
       };
       state.leaders.unshift(created);
       if (
@@ -662,7 +1303,7 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       }
 
       const newLeader: LeaderUser = {
-        id: `lead-${Date.now()}`,
+        id: makeUniqueId("lead"),
         name: action.name.trim() || cleanEmail.split("@")[0] || "Supervisor",
         email: cleanEmail,
         role: "lider",
@@ -827,16 +1468,31 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
     }
 
     case "send_chat": {
+      const msgId = action.message.id || makeUniqueId("msg");
+      if (state.chatMessages.some((m) => m.id === msgId)) {
+        return state;
+      }
       const newMsg: ChatMessage = {
         ...action.message,
-        id: `msg-${Date.now()}`,
-        timestamp: new Date().toLocaleTimeString("es-CO", {
-          hour: "2-digit",
-          minute: "2-digit",
-        }),
+        id: msgId,
+        timestamp:
+          action.message.timestamp ||
+          new Date().toLocaleTimeString("es-CO", {
+            hour: "2-digit",
+            minute: "2-digit",
+          }),
         read: false,
       };
       state.chatMessages.push(newMsg);
+      if (action.message.senderRole === "pasante") {
+        logActivityByEmail(
+          state,
+          action.message.senderEmail,
+          "Envió mensaje en Chat en vivo",
+          action.message.message.slice(0, 80),
+          "/dashboard/chat"
+        );
+      }
       persistState(state);
       return state;
     }
@@ -887,6 +1543,18 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         state.tasks[idx].submissionLink = action.link;
         state.tasks[idx].noteForSupervisor = action.note;
         state.tasks[idx].status = "entregado";
+        const owner = state.pasantes.find(
+          (p) => p.id === state.tasks[idx].pasanteId
+        );
+        if (owner) {
+          logActivityByEmail(
+            state,
+            owner.email,
+            `Entregó proyecto: ${state.tasks[idx].title}`,
+            action.link,
+            "/dashboard/proyectos"
+          );
+        }
         persistState(state);
       }
       return state;
@@ -913,6 +1581,15 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         state.agenda[idx] = action.event;
       } else {
         state.agenda.push(action.event);
+        if (action.event.authorRole === "pasante") {
+          logActivityByEmail(
+            state,
+            action.event.authorEmail,
+            `Agregó en Agenda: ${action.event.title}`,
+            `${action.event.date} · ${action.event.time}`,
+            "/dashboard/agenda"
+          );
+        }
       }
       persistState(state);
       return state;
@@ -978,6 +1655,19 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         records.unshift(action.record);
       }
       state.attendanceRecords = records;
+      logActivityByEmail(
+        state,
+        action.record.userEmail,
+        `Registró asistencia (${
+          action.record.shift === "morning" ? "Mañana" : "Tarde"
+        })`,
+        action.record.status === "a_tiempo"
+          ? "A tiempo"
+          : action.record.status === "horario_especial"
+          ? "Horario especial"
+          : `Tardía (+${action.record.delayMinutes} min)`,
+        "/dashboard/asistencia"
+      );
       persistState(state);
       return state;
     }
@@ -986,6 +1676,13 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       const absences = state.absences || [];
       absences.unshift(action.absence);
       state.absences = absences;
+      logActivityByEmail(
+        state,
+        action.absence.userEmail,
+        `Reportó ausencia (${action.absence.category})`,
+        action.absence.cause.slice(0, 80),
+        "/dashboard/ausencias"
+      );
       persistState(state);
       return state;
     }
@@ -1002,6 +1699,15 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
       const suggestions = state.suggestions || [];
       suggestions.unshift(action.item);
       state.suggestions = suggestions;
+      if (!action.item.isAnonymous && action.item.authorEmail) {
+        logActivityByEmail(
+          state,
+          action.item.authorEmail,
+          `Envió al buzón (${action.item.type})`,
+          action.item.subject,
+          "/dashboard/ausencias"
+        );
+      }
       persistState(state);
       return state;
     }
@@ -1011,6 +1717,137 @@ export function applyLiveAction(action: LiveStateAction): LiveAppState {
         s.id === action.suggestionId ? { ...s, status: action.status } : s
       );
       persistState(state);
+      return state;
+    }
+
+    case "upsert_special_schedule": {
+      const list = state.specialSchedules || [];
+      const idx = list.findIndex((g) => g.id === action.grant.id);
+      if (idx !== -1) {
+        list[idx] = action.grant;
+      } else {
+        list.unshift(action.grant);
+      }
+      state.specialSchedules = list;
+      if (action.grant.targetEmail && action.grant.targetEmail !== "all") {
+        logActivityByEmail(
+          state,
+          action.grant.targetEmail,
+          action.grant.kind === "permiso"
+            ? `Permiso asignado por ${action.grant.assignedByName}`
+            : `Horario especial asignado por ${action.grant.assignedByName}`,
+          `${action.grant.startDate} al ${action.grant.endDate}: ${action.grant.justification}`,
+          "/dashboard/asistencia"
+        );
+      }
+      persistState(state);
+      return state;
+    }
+
+    case "toggle_special_schedule": {
+      state.specialSchedules = (state.specialSchedules || []).map((g) =>
+        g.id === action.grantId ? { ...g, active: !g.active } : g
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "delete_special_schedule": {
+      state.specialSchedules = (state.specialSchedules || []).filter(
+        (g) => g.id !== action.grantId
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "sync_client_snapshot": {
+      const snap = action.snapshot || {};
+      let dirty = false;
+
+      if (
+        snap.attendanceConfig &&
+        (snap.attendanceConfig.updatedAt || 0) >
+          (state.attendanceConfig?.updatedAt || 0)
+      ) {
+        state.attendanceConfig = snap.attendanceConfig;
+        dirty = true;
+      }
+
+      if (Array.isArray(snap.attendanceCodes)) {
+        const codes = state.attendanceCodes || [];
+        for (const c of snap.attendanceCodes) {
+          const idx = codes.findIndex(
+            (x) => x.date === c.date && x.shift === c.shift
+          );
+          if (idx === -1) {
+            codes.push(c);
+            dirty = true;
+          } else if ((c.generatedAt || 0) > (codes[idx].generatedAt || 0)) {
+            codes[idx] = c;
+            dirty = true;
+          }
+        }
+        state.attendanceCodes = codes;
+      }
+
+      if (Array.isArray(snap.attendanceRecords)) {
+        const recs = state.attendanceRecords || [];
+        for (const r of snap.attendanceRecords) {
+          if (!recs.some((x) => x.id === r.id)) {
+            recs.unshift(r);
+            dirty = true;
+          }
+        }
+        state.attendanceRecords = recs;
+      }
+
+      if (Array.isArray(snap.absences)) {
+        const absences = state.absences || [];
+        for (const a of snap.absences) {
+          if (!absences.some((x) => x.id === a.id)) {
+            absences.unshift(a);
+            dirty = true;
+          }
+        }
+        state.absences = absences;
+      }
+
+      if (Array.isArray(snap.suggestions)) {
+        const suggestions = state.suggestions || [];
+        for (const s of snap.suggestions) {
+          if (!suggestions.some((x) => x.id === s.id)) {
+            suggestions.unshift(s);
+            dirty = true;
+          }
+        }
+        state.suggestions = suggestions;
+      }
+
+      if (Array.isArray(snap.agenda)) {
+        const agenda = state.agenda || [];
+        for (const ev of snap.agenda) {
+          if (!agenda.some((x) => x.id === ev.id)) {
+            agenda.push(ev);
+            dirty = true;
+          }
+        }
+        state.agenda = agenda;
+      }
+
+      if (Array.isArray(snap.specialSchedules)) {
+        const grants = state.specialSchedules || [];
+        for (const g of snap.specialSchedules) {
+          if (!grants.some((x) => x.id === g.id)) {
+            grants.unshift(g);
+            dirty = true;
+          }
+        }
+        state.specialSchedules = grants;
+      }
+
+      if (dirty) {
+        persistState(state);
+      }
       return state;
     }
 

@@ -4,6 +4,82 @@ export type UserRole = "pasante" | "lider" | "superadmin";
 export type UserStatus = "activo" | "bloqueado" | "pendiente_departamento";
 export type SectorArea = string;
 
+export interface PasanteSessionLog {
+  id: string;
+  date: string; // YYYY-MM-DD (CR)
+  enteredAt: number;
+  lastActiveAt: number;
+  exitedAt?: number;
+  durationMinutes: number;
+  lastRoute?: string;
+  isActive: boolean;
+}
+
+export interface PasanteActivityLog {
+  id: string;
+  timestamp: number;
+  route: string;
+  action: string;
+  detail?: string;
+}
+
+export interface PasanteProgressEvidence {
+  urlOrNote: string;
+  checklistDone: boolean[];
+  submittedAt: string;
+}
+
+export interface PasanteOnboardingProgress {
+  completedModuleIds: string[];
+  completedLessonIds: Record<string, string[]>;
+  quizPassedIds: string[];
+  watchedVideoIds: string[];
+  evidenceByModule: Record<string, PasanteProgressEvidence>;
+  completedAllAt: string | null;
+  streakDays: number;
+}
+
+export function mergePasanteProgress(
+  a?: PasanteOnboardingProgress | null,
+  b?: PasanteOnboardingProgress | null
+): PasanteOnboardingProgress {
+  const completedModuleIds = Array.from(
+    new Set([...(a?.completedModuleIds || []), ...(b?.completedModuleIds || [])])
+  );
+  const quizPassedIds = Array.from(
+    new Set([...(a?.quizPassedIds || []), ...(b?.quizPassedIds || [])])
+  );
+  const watchedVideoIds = Array.from(
+    new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])])
+  );
+  const completedLessonIds: Record<string, string[]> = {};
+  const lessonKeys = new Set([
+    ...Object.keys(a?.completedLessonIds || {}),
+    ...Object.keys(b?.completedLessonIds || {}),
+  ]);
+  for (const key of lessonKeys) {
+    completedLessonIds[key] = Array.from(
+      new Set([
+        ...(a?.completedLessonIds?.[key] || []),
+        ...(b?.completedLessonIds?.[key] || []),
+      ])
+    );
+  }
+  const evidenceByModule: Record<string, PasanteProgressEvidence> = {
+    ...(a?.evidenceByModule || {}),
+    ...(b?.evidenceByModule || {}),
+  };
+  return {
+    completedModuleIds,
+    completedLessonIds,
+    quizPassedIds,
+    watchedVideoIds,
+    evidenceByModule,
+    completedAllAt: a?.completedAllAt || b?.completedAllAt || null,
+    streakDays: Math.max(a?.streakDays || 1, b?.streakDays || 1),
+  };
+}
+
 export interface PasanteUser {
   id: string;
   name: string;
@@ -25,6 +101,9 @@ export interface PasanteUser {
   currentModuleTitle: string;
   overallPercent: number;
   lastSeenAt?: number;
+  onboardingProgress?: PasanteOnboardingProgress;
+  sessionHistory?: PasanteSessionLog[];
+  activityHistory?: PasanteActivityLog[];
   moduleRoute: {
     id: string;
     title: string;
@@ -247,7 +326,8 @@ export function isRndDepartment(department?: string | null): boolean {
   const normalized = department.trim().toLowerCase();
   return (
     normalized.includes("r&d") ||
-    normalized.includes("research & development")
+    normalized.includes("research & development") ||
+    normalized.includes("research and development")
   );
 }
 
@@ -269,6 +349,12 @@ export interface ControlSessionDateOverride {
   afternoonControlTime: string; // HH:mm CR
 }
 
+export interface ControlWeekdaySchedule {
+  enabled: boolean;
+  morningControlTime: string; // HH:mm CR
+  afternoonControlTime: string; // HH:mm CR
+}
+
 export interface AttendanceConfig {
   morningEntryTime: string; // default "07:00"
   afternoonEntryTime: string; // default "13:00"
@@ -278,6 +364,7 @@ export interface AttendanceConfig {
   exitTime: string; // default "15:00"
   morningControlTime: string; // default "10:50"
   afternoonControlTime: string; // default "15:50"
+  controlWeekdaySchedules?: Record<string, ControlWeekdaySchedule>; // "1" Lun .. "5" Vie
   controlDateOverrides: ControlSessionDateOverride[];
   workingDays: number[]; // [1..5] (Lun..Vie)
   holidays: { date: string; label: string }[];
@@ -326,24 +413,30 @@ export type AbsenceCategory =
   | "Personal"
   | "Técnico"
   | "Trabajo"
-  | "Asueto";
+  | "Asueto"
+  | "Sin especificar";
 
 export interface AbsenceReport {
   id: string;
+  collaboratorId?: string;
   date: string; // YYYY-MM-DD
-  shift: "morning" | "afternoon" | "full_day";
+  shift: "morning" | "afternoon" | "full_day" | "opcional";
   category: AbsenceCategory;
   cause: string;
   userEmail: string;
   userName: string;
   userRole: "pasante" | "lider" | "superadmin";
   department: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentDataUrl?: string;
   status: "pendiente" | "revisada";
   createdAt: number;
 }
 
 export interface SuggestionMailboxItem {
   id: string;
+  collaboratorId?: string;
   type: "Sugerencia" | "Queja" | "Felicitación" | "Modificación / Mejora";
   topic: string;
   subject: string;
@@ -352,6 +445,9 @@ export interface SuggestionMailboxItem {
   authorEmail?: string;
   authorName?: string;
   department?: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentDataUrl?: string;
   status: "nuevo" | "en_revision" | "atendido";
   createdAt: number;
 }
@@ -402,6 +498,17 @@ export const INITIAL_FEEDBACKS: SupervisorFeedback[] = [];
 
 export const INITIAL_AGENDA: AgendaEvent[] = [];
 
+export const INITIAL_WEEKDAY_CONTROL_SCHEDULES: Record<
+  string,
+  ControlWeekdaySchedule
+> = {
+  "1": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "2": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "3": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "4": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "5": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+};
+
 export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
   morningEntryTime: "07:00",
   afternoonEntryTime: "13:00",
@@ -411,19 +518,41 @@ export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
   exitTime: "15:00",
   morningControlTime: "10:50",
   afternoonControlTime: "15:50",
+  controlWeekdaySchedules: INITIAL_WEEKDAY_CONTROL_SCHEDULES,
   controlDateOverrides: [],
   workingDays: [1, 2, 3, 4, 5],
   holidays: [],
 };
 
+export type SpecialScheduleGrantKind = "horario_especial" | "permiso";
+
+export interface SpecialScheduleGrant {
+  id: string;
+  kind: SpecialScheduleGrantKind;
+  targetEmail: string; // correo del colaborador o "all"
+  targetName: string;
+  targetDepartment: string;
+  shift: AttendanceShift | "both";
+  durationLabel?: string;
+  startDate: string; // YYYY-MM-DD (CR)
+  endDate: string; // YYYY-MM-DD (CR)
+  justification: string;
+  assignedByName: string;
+  assignedByEmail: string;
+  active: boolean;
+  createdAt: number;
+}
+
 export const INITIAL_ATTENDANCE_CODES: AttendanceDailyCode[] = [];
 export const INITIAL_ATTENDANCE_RECORDS: AttendanceRecord[] = [];
 export const INITIAL_ABSENCES: AbsenceReport[] = [];
 export const INITIAL_SUGGESTIONS: SuggestionMailboxItem[] = [];
+export const INITIAL_SPECIAL_SCHEDULES: SpecialScheduleGrant[] = [];
 
 export interface LiveAppState {
   version: number;
   updatedAt: number;
+  lastResetAt?: number;
   departments: string[];
   pasantes: PasanteUser[];
   leaders: LeaderUser[];
@@ -439,4 +568,5 @@ export interface LiveAppState {
   attendanceRecords?: AttendanceRecord[];
   absences?: AbsenceReport[];
   suggestions?: SuggestionMailboxItem[];
+  specialSchedules?: SpecialScheduleGrant[];
 }

@@ -9,6 +9,7 @@ import {
 } from "firebase/auth";
 import { auth } from "./config";
 import type { UserProfile } from "@/src/services/profileService";
+import { AdminStateService } from "@/src/services/adminStateService";
 
 export const SECRET_LEADER_ACCOUNT = {
   email: "ingenieros2026@gmail.com",
@@ -133,15 +134,10 @@ export async function loginWithFirebase(
         localStorage.setItem(existingKey, JSON.stringify(newProfile));
       }
 
-      await fetch("/api/live-state", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          type: "register_pasante",
-          name: cred.user.displayName || cleanEmail.split("@")[0] || "Pasante",
-          email: cleanEmail,
-        }),
-      }).catch(() => {});
+      await AdminStateService.registerNewPasanteAndSync(
+        cred.user.displayName || cleanEmail.split("@")[0] || "Pasante",
+        cleanEmail
+      );
     }
     return {
       success: true,
@@ -221,15 +217,10 @@ export async function loginWithGoogle(): Promise<{
       }
 
       if (cleanEmail) {
-        await fetch("/api/live-state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "register_pasante",
-            name: displayName || cleanEmail.split("@")[0] || "Pasante",
-            email: cleanEmail,
-          }),
-        }).catch(() => {});
+        await AdminStateService.registerNewPasanteAndSync(
+          displayName || cleanEmail.split("@")[0] || "Pasante",
+          cleanEmail
+        );
       }
     }
 

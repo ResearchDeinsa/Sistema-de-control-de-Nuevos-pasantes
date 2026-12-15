@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import {
   getNextModule,
@@ -115,29 +115,107 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
     (progress.watchedVideoIds ?? []).includes(module.id) ||
     status === "completed";
 
-  const [selectedAnswers, setSelectedAnswers] = useState<Record<string, number>>(
-    {}
+  const [activeLessonIndex, setActiveLessonIndex] = useState<number>(() => {
+    const firstPending = module.lessons.findIndex(
+      (l) => !completedLessons.includes(l.id)
+    );
+    return firstPending >= 0 ? firstPending : 0;
+  });
+
+  const [activeQuestionIndex, setActiveQuestionIndex] = useState<number>(0);
+  const [correctQuestionIds, setCorrectQuestionIds] = useState<string[]>(() =>
+    quizAlreadyPassed ? module.quiz.map((q) => q.id) : []
   );
-  const [quizSubmitted, setQuizSubmitted] = useState(false);
+  const [selectedOption, setSelectedOption] = useState<number | null>(null);
+  const [answerFeedback, setAnswerFeedback] = useState<
+    "idle" | "correct" | "wrong"
+  >("idle");
+  const advanceTimerRef = useRef<number | null>(null);
   const [justCompleted, setJustCompleted] = useState(false);
 
-  const quizScore = useMemo(() => {
-    return module.quiz.reduce((acc, q) => {
-      return acc + (selectedAnswers[q.id] === q.correctIndex ? 1 : 0);
-    }, 0);
-  }, [module.quiz, selectedAnswers]);
+  useEffect(() => {
+    return () => {
+      if (advanceTimerRef.current !== null) {
+        window.clearTimeout(advanceTimerRef.current);
+      }
+    };
+  }, []);
 
-  // Requisitos simplificados según instrucción del usuario:
+  const safeLessonIndex =
+    module.lessons.length > 0
+      ? Math.min(activeLessonIndex, module.lessons.length - 1)
+      : 0;
+  const activeLesson = module.lessons[safeLessonIndex];
+
+  const safeQuestionIndex =
+    module.quiz.length > 0
+      ? Math.min(activeQuestionIndex, module.quiz.length - 1)
+      : 0;
+  const activeQuestion = module.quiz[safeQuestionIndex];
+
+  // Requisitos:
   // 1. Mirar completo el video.
   // 2. Mirar todos los materiales / lecciones del Paso 1.
-  // 3. Responder las preguntas finales (Paso 2) aprobadas (100% correctas).
+  // 3. Responder todas las preguntas finales (Paso 2) correctamente.
   const canUnlockNext = allLessonsDone && quizAlreadyPassed && isVideoWatched;
 
-  function handleValidateQuiz() {
-    setQuizSubmitted(true);
-    if (quizScore === module.quiz.length) {
+  function handleMarkLessonAndAdvance() {
+    if (!activeLesson) return;
+    const wasDone = completedLessons.includes(activeLesson.id);
+    if (!wasDone) {
+      toggleLessonComplete(module.id, activeLesson.id);
+    }
+    if (safeLessonIndex < module.lessons.length - 1) {
+      setActiveLessonIndex(safeLessonIndex + 1);
+    }
+  }
+
+  function handleSelectQuizOption(optionIdx: number) {
+    if (!activeQuestion) return;
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+
+    setSelectedOption(optionIdx);
+    const isRight = optionIdx === activeQuestion.correctIndex;
+
+    if (!isRight) {
+      setAnswerFeedback("wrong");
+      return;
+    }
+
+    setAnswerFeedback("correct");
+    const nextCorrect = correctQuestionIds.includes(activeQuestion.id)
+      ? correctQuestionIds
+      : [...correctQuestionIds, activeQuestion.id];
+    setCorrectQuestionIds(nextCorrect);
+
+    const isAllQuizPassed =
+      module.quiz.length > 0 &&
+      module.quiz.every((q) => nextCorrect.includes(q.id));
+    if (isAllQuizPassed && !quizAlreadyPassed) {
       markQuizPassed(module.id);
     }
+
+    if (safeQuestionIndex < module.quiz.length - 1) {
+      advanceTimerRef.current = window.setTimeout(() => {
+        setActiveQuestionIndex(safeQuestionIndex + 1);
+        setSelectedOption(null);
+        setAnswerFeedback("idle");
+        advanceTimerRef.current = null;
+      }, 900);
+    }
+  }
+
+  function handleJumpToQuestion(idx: number) {
+    if (advanceTimerRef.current !== null) {
+      window.clearTimeout(advanceTimerRef.current);
+      advanceTimerRef.current = null;
+    }
+    setActiveQuestionIndex(idx);
+    setSelectedOption(null);
+    setAnswerFeedback("idle");
   }
 
   function handleCompleteModule(e: React.FormEvent) {
@@ -385,7 +463,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
         </div>
       </header>
 
-      {/* PASO 1: Materiales de Aprendizaje y Lecciones */}
+      {/* PASO 1: Materiales de Aprendizaje y Lecciones (una sola card dinámica) */}
       <section className="rounded-3xl border border-neutral-200 bg-white p-6 md:p-8">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pb-5 border-b border-neutral-100">
           <div>
@@ -396,96 +474,198 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
               Guía técnica y conceptos fundamentales
             </h2>
           </div>
-          <span className="text-xs font-semibold text-neutral-500">
+          <span
+            className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold ${
+              allLessonsDone
+                ? "border border-emerald-200 bg-emerald-50 text-emerald-700"
+                : "border border-neutral-200 bg-neutral-50 text-neutral-600"
+            }`}
+          >
+            {allLessonsDone && (
+              <MaterialIcon name="check_circle" size={14} filled />
+            )}
             {completedLessons.length} de {module.lessons.length} lecciones vistas
           </span>
         </div>
 
-        <div className="mt-6 space-y-6">
+        {/* Selector de pasos dentro de la misma card */}
+        <div className="mt-5 flex flex-wrap items-center gap-2">
           {module.lessons.map((lesson, idx) => {
             const done = completedLessons.includes(lesson.id);
+            const isCurrent = idx === safeLessonIndex;
             return (
-              <article
+              <button
                 key={lesson.id}
-                className={`rounded-2xl border p-5 sm:p-6 transition-all ${
-                  done
-                    ? "border-emerald-200 bg-emerald-50/20"
-                    : "border-neutral-200 bg-white"
+                type="button"
+                onClick={() => setActiveLessonIndex(idx)}
+                className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                  isCurrent
+                    ? "border-[#121316] bg-[#121316] text-white shadow-xs"
+                    : done
+                    ? "border-emerald-200 bg-emerald-50 text-emerald-800 hover:border-emerald-300"
+                    : "border-neutral-200 bg-[#FAF7F2] text-neutral-600 hover:border-[#F05A28]"
                 }`}
               >
-                <div className="flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex items-center gap-3">
-                    <span className="flex h-7 w-7 items-center justify-center rounded-full bg-neutral-100 text-xs font-bold text-neutral-700">
-                      {idx + 1}
-                    </span>
-                    <h3 className="text-base font-bold text-neutral-900">
-                      {lesson.title}
-                    </h3>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() => toggleLessonComplete(module.id, lesson.id)}
-                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-semibold transition-colors cursor-pointer ${
-                      done
-                        ? "border-emerald-200 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
-                        : "border-neutral-200 bg-white text-neutral-700 hover:border-orange-300 hover:text-orange-700"
-                    }`}
-                  >
-                    <MaterialIcon
-                      name={done ? "check_circle" : "radio_button_unchecked"}
-                      size={16}
-                      filled={done}
-                    />
-                    {done ? "Lección completada" : "Marcar como vista"}
-                  </button>
-                </div>
-
-                <p className="mt-3 text-sm leading-relaxed text-neutral-600">
-                  {lesson.summary}
-                </p>
-
-                <ul className="mt-4 space-y-2 rounded-xl border border-neutral-100 bg-neutral-50/60 p-4">
-                  {lesson.keyPoints.map((point, pIdx) => (
-                    <li
-                      key={pIdx}
-                      className="flex items-start gap-2 text-sm text-neutral-700"
-                    >
-                      <MaterialIcon
-                        name="arrow_right"
-                        size={18}
-                        className="text-orange-500 shrink-0 mt-0.5"
-                      />
-                      <span>{point}</span>
-                    </li>
-                  ))}
-                </ul>
-
-                {lesson.codeSnippet && (
-                  <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200 bg-white">
-                    <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-600">
-                      <span className="flex items-center gap-1.5">
-                        <MaterialIcon name="code" size={16} className="text-orange-500" />
-                        {lesson.codeTitle ?? "Ejemplo técnico"}
-                      </span>
-                      {lesson.codeLanguage && (
-                        <span className="font-mono uppercase text-[11px] text-neutral-400">
-                          {lesson.codeLanguage}
-                        </span>
-                      )}
-                    </div>
-                    <pre className="overflow-x-auto p-4 text-xs sm:text-sm leading-relaxed font-mono text-neutral-800 bg-white">
-                      <code>{lesson.codeSnippet}</code>
-                    </pre>
-                  </div>
+                {done ? (
+                  <MaterialIcon name="check_circle" size={14} filled />
+                ) : (
+                  <span>{idx + 1}.</span>
                 )}
-              </article>
+                <span className="max-w-[160px] truncate">{lesson.title}</span>
+              </button>
             );
           })}
         </div>
+
+        {activeLesson && (
+          <article
+            key={activeLesson.id}
+            className={`mt-5 rounded-2xl border p-5 sm:p-6 transition-all ${
+              completedLessons.includes(activeLesson.id)
+                ? "border-emerald-200 bg-emerald-50/20"
+                : "border-neutral-200 bg-white"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-3">
+                <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#F05A28]/10 text-xs font-black text-[#F05A28]">
+                  {safeLessonIndex + 1}/{module.lessons.length}
+                </span>
+                <div>
+                  <h3 className="text-base sm:text-lg font-extrabold text-neutral-900">
+                    {activeLesson.title}
+                  </h3>
+                  {activeLesson.duration && (
+                    <span className="text-[11px] font-semibold text-neutral-400">
+                      Lectura estimada: {activeLesson.duration}
+                    </span>
+                  )}
+                </div>
+              </div>
+
+              {completedLessons.includes(activeLesson.id) && (
+                <span className="inline-flex items-center gap-1 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-bold text-emerald-700">
+                  <MaterialIcon name="check_circle" size={14} filled />
+                  Vista
+                </span>
+              )}
+            </div>
+
+            <p className="mt-4 text-sm leading-relaxed text-neutral-700">
+              {activeLesson.summary}
+            </p>
+
+            <ul className="mt-4 space-y-2 rounded-xl border border-neutral-100 bg-neutral-50/70 p-4">
+              {activeLesson.keyPoints.map((point, pIdx) => (
+                <li
+                  key={pIdx}
+                  className="flex items-start gap-2 text-sm text-neutral-700"
+                >
+                  <MaterialIcon
+                    name="arrow_right"
+                    size={18}
+                    className="text-orange-500 shrink-0 mt-0.5"
+                  />
+                  <span>{point}</span>
+                </li>
+              ))}
+            </ul>
+
+            {activeLesson.codeSnippet && (
+              <div className="mt-4 overflow-hidden rounded-xl border border-neutral-200 bg-white">
+                <div className="flex items-center justify-between border-b border-neutral-200 bg-neutral-50 px-4 py-2 text-xs font-semibold text-neutral-600">
+                  <span className="flex items-center gap-1.5">
+                    <MaterialIcon
+                      name="code"
+                      size={16}
+                      className="text-orange-500"
+                    />
+                    {activeLesson.codeTitle ?? "Ejemplo técnico"}
+                  </span>
+                  {activeLesson.codeLanguage && (
+                    <span className="font-mono uppercase text-[11px] text-neutral-400">
+                      {activeLesson.codeLanguage}
+                    </span>
+                  )}
+                </div>
+                <pre className="overflow-x-auto p-4 text-xs sm:text-sm leading-relaxed font-mono text-neutral-800 bg-white">
+                  <code>{activeLesson.codeSnippet}</code>
+                </pre>
+              </div>
+            )}
+
+            {/* Barra de navegación en la misma card */}
+            <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-neutral-100 pt-4">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  disabled={safeLessonIndex === 0}
+                  onClick={() =>
+                    setActiveLessonIndex(Math.max(0, safeLessonIndex - 1))
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-bold text-neutral-700 hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  <MaterialIcon name="arrow_back" size={14} />
+                  Anterior
+                </button>
+                <button
+                  type="button"
+                  disabled={safeLessonIndex >= module.lessons.length - 1}
+                  onClick={() =>
+                    setActiveLessonIndex(
+                      Math.min(module.lessons.length - 1, safeLessonIndex + 1)
+                    )
+                  }
+                  className="inline-flex items-center gap-1 rounded-xl border border-neutral-200 bg-white px-3.5 py-2 text-xs font-bold text-neutral-700 hover:bg-neutral-50 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
+                >
+                  Siguiente
+                  <MaterialIcon name="arrow_forward" size={14} />
+                </button>
+              </div>
+
+              <div className="flex items-center gap-2">
+                {completedLessons.includes(activeLesson.id) ? (
+                  <>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        toggleLessonComplete(module.id, activeLesson.id)
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3.5 py-2 text-xs font-bold text-emerald-700 hover:bg-emerald-100 cursor-pointer"
+                    >
+                      <MaterialIcon name="check_circle" size={15} filled />
+                      Lección completada
+                    </button>
+                    {safeLessonIndex < module.lessons.length - 1 && (
+                      <button
+                        type="button"
+                        onClick={() => setActiveLessonIndex(safeLessonIndex + 1)}
+                        className="inline-flex items-center gap-1.5 rounded-xl bg-[#F05A28] px-4 py-2 text-xs font-bold text-white hover:bg-[#E04D1B] cursor-pointer"
+                      >
+                        Ir a la siguiente
+                        <MaterialIcon name="arrow_forward" size={15} />
+                      </button>
+                    )}
+                  </>
+                ) : (
+                  <button
+                    type="button"
+                    onClick={handleMarkLessonAndAdvance}
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-[#F05A28] px-4 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B] transition-colors cursor-pointer"
+                  >
+                    <MaterialIcon name="visibility" size={16} />
+                    {safeLessonIndex < module.lessons.length - 1
+                      ? "Marcar como vista y continuar"
+                      : "Marcar última lección como vista"}
+                  </button>
+                )}
+              </div>
+            </div>
+          </article>
+        )}
       </section>
 
-      {/* PASO 2: Evaluación rápida de verificación */}
+      {/* PASO 2: Evaluación rápida (una pregunta a la vez con retroalimentación inmediata) */}
       <section className="rounded-3xl border border-neutral-200 bg-white p-6 md:p-8">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pb-5 border-b border-neutral-100">
           <div>
@@ -497,12 +677,16 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
             </h2>
           </div>
 
-          {quizAlreadyPassed && (
+          {quizAlreadyPassed ? (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               <MaterialIcon name="check_circle" size={15} filled />
               {module.quiz.length === 0
                 ? "Evaluación omitida por el supervisor"
                 : `Evaluación aprobada (${module.quiz.length}/${module.quiz.length})`}
+            </span>
+          ) : (
+            <span className="text-xs font-semibold text-neutral-500">
+              {correctQuestionIds.length} de {module.quiz.length} respondidas correctamente
             </span>
           )}
         </div>
@@ -515,107 +699,135 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
             </p>
           </div>
         ) : (
-          <>
-            <div className="mt-6 space-y-6">
+          <div className="mt-5 space-y-5">
+            {/* Barra de preguntas */}
+            <div className="flex flex-wrap items-center gap-2">
               {module.quiz.map((q, qIdx) => {
-            const chosen = selectedAnswers[q.id];
-            const isCorrect = chosen === q.correctIndex;
+                const isSolved =
+                  quizAlreadyPassed || correctQuestionIds.includes(q.id);
+                const isCurrent = qIdx === safeQuestionIndex;
+                return (
+                  <button
+                    key={q.id}
+                    type="button"
+                    onClick={() => handleJumpToQuestion(qIdx)}
+                    className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-xs font-bold transition-all cursor-pointer ${
+                      isCurrent
+                        ? "border-[#121316] bg-[#121316] text-white"
+                        : isSolved
+                        ? "border-emerald-200 bg-emerald-50 text-emerald-700"
+                        : "border-neutral-200 bg-[#FAF7F2] text-neutral-600 hover:border-[#F05A28]"
+                    }`}
+                  >
+                    {isSolved && (
+                      <MaterialIcon name="check_circle" size={14} filled />
+                    )}
+                    <span>Pregunta {qIdx + 1}</span>
+                  </button>
+                );
+              })}
+            </div>
 
-            return (
+            {activeQuestion && (
               <div
-                key={q.id}
-                className="rounded-2xl border border-neutral-200 bg-white p-5"
+                key={activeQuestion.id}
+                className="rounded-2xl border border-neutral-200 bg-[#FAF7F2]/40 p-5 sm:p-6 space-y-4"
               >
-                <p className="text-sm font-bold text-neutral-900">
-                  {qIdx + 1}. {q.question}
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#F05A28]">
+                    Pregunta {safeQuestionIndex + 1} de {module.quiz.length}
+                  </span>
+                  {(quizAlreadyPassed ||
+                    correctQuestionIds.includes(activeQuestion.id)) && (
+                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-700">
+                      <MaterialIcon name="check_circle" size={13} filled />
+                      Correcta
+                    </span>
+                  )}
+                </div>
+
+                <p className="text-base font-extrabold text-neutral-900">
+                  {safeQuestionIndex + 1}. {activeQuestion.question}
                 </p>
 
-                <div className="mt-3.5 space-y-2">
-                  {q.options.map((option, oIdx) => {
-                    const selected = chosen === oIdx;
+                <div className="space-y-2.5">
+                  {activeQuestion.options.map((option, oIdx) => {
+                    const isPicked = selectedOption === oIdx;
+                    const isSolvedAlready =
+                      quizAlreadyPassed && oIdx === activeQuestion.correctIndex;
                     let optionStyle =
-                      "border-neutral-200 bg-white text-neutral-700 hover:border-orange-300";
+                      "border-neutral-200 bg-white text-neutral-700 hover:border-[#F05A28]";
 
-                    if (quizSubmitted) {
-                      if (oIdx === q.correctIndex) {
-                        optionStyle =
-                          "border-emerald-300 bg-emerald-50 text-emerald-900 font-semibold";
-                      } else if (selected && !isCorrect) {
-                        optionStyle =
-                          "border-red-300 bg-red-50 text-red-800";
-                      }
-                    } else if (selected) {
+                    if (isPicked && answerFeedback === "correct") {
                       optionStyle =
-                        "border-orange-400 bg-orange-50/70 text-neutral-900 font-semibold";
+                        "border-emerald-400 bg-emerald-50 text-emerald-950 font-semibold";
+                    } else if (isPicked && answerFeedback === "wrong") {
+                      optionStyle =
+                        "border-red-400 bg-red-50 text-red-900 font-semibold";
+                    } else if (isSolvedAlready && selectedOption === null) {
+                      optionStyle =
+                        "border-emerald-300 bg-emerald-50/70 text-emerald-900 font-semibold";
                     }
 
                     return (
                       <button
                         key={oIdx}
                         type="button"
-                        onClick={() => {
-                          setQuizSubmitted(false);
-                          setSelectedAnswers((prev) => ({
-                            ...prev,
-                            [q.id]: oIdx,
-                          }));
-                        }}
+                        onClick={() => handleSelectQuizOption(oIdx)}
                         className={`flex w-full items-center gap-3 rounded-xl border px-4 py-3 text-left text-sm transition-colors cursor-pointer ${optionStyle}`}
                       >
                         <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-current text-xs font-bold">
                           {String.fromCharCode(65 + oIdx)}
                         </span>
-                        <span>{option}</span>
+                        <span className="flex-1">{option}</span>
                       </button>
                     );
                   })}
                 </div>
 
-                {quizSubmitted && (
-                  <p
-                    className={`mt-3 text-xs font-medium ${
-                      isCorrect ? "text-emerald-700" : "text-red-600"
-                    }`}
-                  >
-                    {isCorrect ? "Correcto: " : "Revisa este concepto: "}
-                    {q.explanation}
-                  </p>
+                {answerFeedback === "wrong" && (
+                  <div className="flex items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs font-bold text-red-700">
+                    <MaterialIcon name="error" size={17} filled />
+                    <span>Está mal, vuelve a intentarlo.</span>
+                  </div>
+                )}
+
+                {answerFeedback === "correct" && (
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-emerald-200 bg-emerald-50 px-4 py-3 text-xs text-emerald-900">
+                    <div className="flex items-start gap-2">
+                      <MaterialIcon
+                        name="check_circle"
+                        size={17}
+                        filled
+                        className="text-emerald-600 shrink-0 mt-0.5"
+                      />
+                      <div>
+                        <p className="font-extrabold">¡Está bien! Respuesta correcta.</p>
+                        <p className="mt-0.5 text-emerald-800">
+                          {activeQuestion.explanation}
+                        </p>
+                      </div>
+                    </div>
+
+                    {safeQuestionIndex < module.quiz.length - 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleJumpToQuestion(safeQuestionIndex + 1)}
+                        className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-emerald-700 cursor-pointer"
+                      >
+                        Siguiente pregunta
+                        <MaterialIcon name="arrow_forward" size={14} />
+                      </button>
+                    )}
+                  </div>
                 )}
               </div>
-            );
-          })}
-        </div>
-
-        <div className="mt-6 flex flex-wrap items-center justify-between gap-4">
-          <button
-            type="button"
-            onClick={handleValidateQuiz}
-            disabled={Object.keys(selectedAnswers).length < module.quiz.length}
-            className="inline-flex items-center gap-2 rounded-xl bg-neutral-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-neutral-800 disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer"
-          >
-            <MaterialIcon name="fact_check" size={18} />
-            Validar respuestas
-          </button>
-
-          {quizSubmitted && (
-            <p
-              className={`text-sm font-semibold ${
-                quizScore === module.quiz.length
-                  ? "text-emerald-700"
-                  : "text-orange-700"
-              }`}
-            >
-              Resultado: {quizScore} de {module.quiz.length} respuestas correctas.
-              {quizScore < module.quiz.length &&
-                " Corrige las respuestas señaladas para aprobar."}
-            </p>
-          )}
-        </div>
-          </>
+            )}
+          </div>
         )}
       </section>
 
-      {/* PASO 3: Masterclass en Video de YouTube & Desbloqueo de Insignia */}
+      {/* PASO 3: Masterclass en Video de YouTube + Espacio para Short/TikTok vertical */}
       <section className="rounded-3xl border border-[#EAE5DB] bg-white p-6 md:p-8">
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between pb-5 border-b border-[#EAE5DB]">
           <div>
@@ -641,53 +853,85 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
           , reproduce la masterclass completa a continuación. Los líderes del departamento de R&amp;D han seleccionado este video con los fundamentos indispensables.
         </p>
 
-        {/* Reproductor de Video de YouTube con margen estilizado */}
-        <div className="mt-6 overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-900 shadow-md">
-          {/* Barra superior de información del video */}
-          <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-4 py-2.5 text-xs text-neutral-300">
-            <span className="flex items-center gap-2 font-medium">
-              <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
-              {module.videoTitle || badgeData?.videoTitle || `Masterclass oficial: ${module.technology}`}
-            </span>
-            <span className="font-mono text-neutral-400">
-              {badgeData?.videoDuration ?? "30 min"}
-            </span>
-          </div>
-
-          {/* Iframe 16:9 responsive */}
-          <div className="relative w-full aspect-video">
-            <iframe
-              src={module.videoUrl || badgeData?.youtubeUrl || "https://www.youtube.com/embed/RGOj5yH7evk"}
-              title={`Video de formación ${module.technology}`}
-              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
-              allowFullScreen
-              className="absolute inset-0 h-full w-full border-0"
-            />
-          </div>
-
-          {/* Barra inferior de confirmación de visualización */}
-          <div className="flex flex-wrap items-center justify-between gap-3 bg-neutral-950 p-4 text-xs text-neutral-400">
-            <div className="flex items-center gap-2">
-              <MaterialIcon name="play_circle" size={18} className="text-red-500" />
-              <span>Instrucción R&amp;D: Mira el video atentamente antes de finalizar el módulo.</span>
+        {/* Contenedor Video principal (16:9) + Espacio vertical Short / TikTok (9:16) al lado */}
+        <div className="mt-6 grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+          {/* Reproductor de Video de YouTube (8 cols) */}
+          <div className="lg:col-span-8 flex flex-col overflow-hidden rounded-2xl border border-neutral-200 bg-neutral-900 shadow-md">
+            {/* Barra superior de información del video */}
+            <div className="flex items-center justify-between border-b border-neutral-800 bg-neutral-950 px-4 py-2.5 text-xs text-neutral-300">
+              <span className="flex items-center gap-2 font-medium">
+                <span className="flex h-2 w-2 rounded-full bg-red-500 animate-pulse" />
+                {module.videoTitle || badgeData?.videoTitle || `Masterclass oficial: ${module.technology}`}
+              </span>
+              <span className="font-mono text-neutral-400">
+                {badgeData?.videoDuration ?? "30 min"}
+              </span>
             </div>
 
-            <button
-              type="button"
-              onClick={() => toggleVideoWatched(module.id)}
-              className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
-                isVideoWatched
-                  ? "bg-emerald-600 text-white hover:bg-emerald-700"
-                  : "bg-white/10 text-white hover:bg-white/20 border border-white/20"
-              }`}
-            >
-              <MaterialIcon
-                name={isVideoWatched ? "check_circle" : "visibility"}
-                size={16}
-                filled={isVideoWatched}
+            {/* Iframe 16:9 responsive */}
+            <div className="relative w-full aspect-video">
+              <iframe
+                src={module.videoUrl || badgeData?.youtubeUrl || "https://www.youtube.com/embed/RGOj5yH7evk"}
+                title={`Video de formación ${module.technology}`}
+                allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"
+                allowFullScreen
+                className="absolute inset-0 h-full w-full border-0"
               />
-              {isVideoWatched ? "¡Video visto al 100%!" : "Marcar video como visto"}
-            </button>
+            </div>
+
+            {/* Barra inferior de confirmación de visualización */}
+            <div className="mt-auto flex flex-wrap items-center justify-between gap-3 bg-neutral-950 p-4 text-xs text-neutral-400">
+              <div className="flex items-center gap-2">
+                <MaterialIcon name="play_circle" size={18} className="text-red-500" />
+                <span>Instrucción R&amp;D: Mira el video atentamente antes de finalizar el módulo.</span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => toggleVideoWatched(module.id)}
+                className={`inline-flex items-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+                  isVideoWatched
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                    : "bg-white/10 text-white hover:bg-white/20 border border-white/20"
+                }`}
+              >
+                <MaterialIcon
+                  name={isVideoWatched ? "check_circle" : "visibility"}
+                  size={16}
+                  filled={isVideoWatched}
+                />
+                {isVideoWatched ? "¡Video visto al 100%!" : "Marcar video como visto"}
+              </button>
+            </div>
+          </div>
+
+          {/* Espacio reservado al lado para YouTube Shorts / TikTok (9:16) */}
+          <div className="lg:col-span-4 rounded-2xl border border-neutral-800 bg-neutral-950 p-4 text-white shadow-md flex flex-col justify-between gap-3">
+            <div className="flex items-center justify-between text-xs">
+              <span className="inline-flex items-center gap-1.5 font-bold text-neutral-200">
+                <MaterialIcon
+                  name="smart_display"
+                  size={16}
+                  className="text-[#F05A28]"
+                />
+                Shorts / TikTok
+              </span>
+              <span className="rounded-md bg-white/10 px-2 py-0.5 font-mono text-[10px] font-bold text-neutral-300">
+                9:16
+              </span>
+            </div>
+
+            <div className="mx-auto w-full max-w-[215px] aspect-[9/16] rounded-2xl border-2 border-dashed border-white/20 bg-white/[0.03] flex flex-col items-center justify-center p-4 text-center">
+              <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F05A28]/15 text-[#F05A28]">
+                <MaterialIcon name="play_circle" size={24} />
+              </div>
+              <p className="mt-3 text-xs font-bold text-neutral-200">
+                Espacio para video vertical
+              </p>
+              <p className="mt-1 text-[11px] text-neutral-400">
+                YouTube Shorts / TikTok · {module.shortTitle}
+              </p>
+            </div>
           </div>
         </div>
 
