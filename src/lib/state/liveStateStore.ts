@@ -66,6 +66,8 @@ declare global {
   var __deinsaMutationQueue: Promise<unknown> | undefined;
   var __deinsaStorageError: string | undefined;
   var __deinsaSupabaseVerified: boolean | undefined;
+  var __deinsaTableMissingAt: number | undefined;
+  var __deinsaBucketReady: boolean | undefined;
 }
 
 export type StorageBackendMode = "supabase" | "local-file" | "vercel-ephemeral";
@@ -390,59 +392,208 @@ function persistState(state: LiveAppState): void {
   }
 }
 
-function getSupabaseRestConfig(): { url: string; key: string } | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
+function getSupabaseRestConfig(): {
+  url: string;
+  key: string;
+  hasSecret: boolean;
+} | null {
+  const url = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const secret = (
+    process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    ""
+  ).trim();
+  const pub = (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    ""
+  ).trim();
+  const key = secret || pub;
   if (!url || !key) return null;
-  return { url: url.replace(/\/+$/, ""), key };
+  return { url, key, hasSecret: Boolean(secret) };
 }
 
-async function loadStateWithMetaFromSupabase(): Promise<{
+function supabaseHeaders(key: string): Record<string, string> {
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+  };
+}
+
+const STORAGE_BUCKET = "deinsa-live-state";
+const STORAGE_OBJECT = "global.json";
+
+async function ensureStorageBucket(cfg: {
+  url: string;
+  key: string;
+}): Promise<boolean> {
+  if (globalThis.__deinsaBucketReady) return true;
+  try {
+    const res = await fetch(`${cfg.url}/storage/v1/bucket`, {
+      method: "POST",
+      headers: {
+        ...supabaseHeaders(cfg.key),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: STORAGE_BUCKET,
+        name: STORAGE_BUCKET,
+        public: false,
+      }),
+      cache: "no-store",
+    });
+    if (res.ok || res.status === 409) {
+      globalThis.__deinsaBucketReady = true;
+      return true;
+    }
+    const txt = await res.text().catch(() => "");
+    if (res.status === 400 && /already exists|duplicate/i.test(txt)) {
+      globalThis.__deinsaBucketReady = true;
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+async function loadFromStorageBucket(cfg: {
+  url: string;
+  key: string;
+}): Promise<{
+  mode: "storage";
   state: LiveAppState;
   updatedAt: string | null;
 } | null> {
-  const cfg = getSupabaseRestConfig();
-  if (!cfg) return null;
   try {
     const res = await fetch(
-      `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state,updated_at`,
+      `${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${STORAGE_OBJECT}`,
       {
-        headers: {
-          apikey: cfg.key,
-          Authorization: `Bearer ${cfg.key}`,
-        },
+        headers: supabaseHeaders(cfg.key),
         cache: "no-store",
       }
     );
     if (!res.ok) {
-      globalThis.__deinsaSupabaseVerified = false;
-      globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      globalThis.__deinsaStorageError = `storage_get_${res.status}`;
       return null;
     }
-    globalThis.__deinsaSupabaseVerified = true;
-    globalThis.__deinsaStorageError = undefined;
-    const rows = (await res.json()) as Array<{
-      state?: Partial<LiveAppState>;
-      updated_at?: string;
-    }>;
-    const raw = rows?.[0]?.state;
+    const raw = (await res.json()) as Partial<LiveAppState>;
     if (!raw || !Array.isArray(raw.pasantes)) return null;
     const normalized = normalizeParsedState(raw);
     ensureSecretLeaderPasante(normalized);
     ensureGlobalSupervisorLeader(normalized);
     ensureDailyAttendanceDefaults(normalized);
+    globalThis.__deinsaSupabaseVerified = true;
+    globalThis.__deinsaStorageError = undefined;
+    globalThis.__deinsaBucketReady = true;
     return {
+      mode: "storage",
       state: normalized,
-      updatedAt: rows?.[0]?.updated_at || null,
+      updatedAt: res.headers.get("etag") || null,
     };
+  } catch (err) {
+    globalThis.__deinsaStorageError =
+      err instanceof Error ? err.message : "storage_network_error";
+    return null;
+  }
+}
+
+async function saveToStorageBucket(
+  cfg: { url: string; key: string },
+  state: LiveAppState
+): Promise<"saved" | "skipped"> {
+  try {
+    await ensureStorageBucket(cfg);
+    const res = await fetch(
+      `${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${STORAGE_OBJECT}`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders(cfg.key),
+          "Content-Type": "application/json",
+          "x-upsert": "true",
+        },
+        body: JSON.stringify(state),
+        cache: "no-store",
+      }
+    );
+    if (res.ok) {
+      globalThis.__deinsaSupabaseVerified = true;
+      globalThis.__deinsaStorageError = undefined;
+      globalThis.__deinsaBucketReady = true;
+      return "saved";
+    }
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError = `storage_post_${res.status}`;
+    return "skipped";
   } catch (err) {
     globalThis.__deinsaSupabaseVerified = false;
     globalThis.__deinsaStorageError =
-      err instanceof Error ? err.message : "supabase_network_error";
-    return null;
+      err instanceof Error ? err.message : "storage_write_error";
+    return "skipped";
   }
+}
+
+async function loadStateWithMetaFromSupabase(): Promise<{
+  mode: "table" | "storage";
+  state: LiveAppState;
+  updatedAt: string | null;
+} | null> {
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return null;
+
+  const tableRecentlyMissing =
+    Boolean(globalThis.__deinsaTableMissingAt) &&
+    Date.now() - (globalThis.__deinsaTableMissingAt || 0) < 60000;
+
+  if (!tableRecentlyMissing) {
+    try {
+      const res = await fetch(
+        `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state,updated_at`,
+        {
+          headers: supabaseHeaders(cfg.key),
+          cache: "no-store",
+        }
+      );
+      if (res.ok) {
+        globalThis.__deinsaSupabaseVerified = true;
+        globalThis.__deinsaStorageError = undefined;
+        globalThis.__deinsaTableMissingAt = undefined;
+        const rows = (await res.json()) as Array<{
+          state?: Partial<LiveAppState>;
+          updated_at?: string;
+        }>;
+        const raw = rows?.[0]?.state;
+        if (!raw || !Array.isArray(raw.pasantes)) return null;
+        const normalized = normalizeParsedState(raw);
+        ensureSecretLeaderPasante(normalized);
+        ensureGlobalSupervisorLeader(normalized);
+        ensureDailyAttendanceDefaults(normalized);
+        return {
+          mode: "table",
+          state: normalized,
+          updatedAt: rows?.[0]?.updated_at || null,
+        };
+      }
+      if (res.status === 404) {
+        globalThis.__deinsaTableMissingAt = Date.now();
+      } else {
+        globalThis.__deinsaSupabaseVerified = false;
+        globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      }
+    } catch (err) {
+      globalThis.__deinsaStorageError =
+        err instanceof Error ? err.message : "supabase_network_error";
+    }
+  }
+
+  return loadFromStorageBucket(cfg);
 }
 
 async function loadStateFromSupabase(): Promise<LiveAppState | null> {
@@ -454,75 +605,94 @@ async function loadStateFromSupabase(): Promise<LiveAppState | null> {
 
 async function saveStateToSupabase(
   state: LiveAppState,
-  expectedUpdatedAt?: string | null
+  expectedUpdatedAt?: string | null,
+  preferredMode?: "table" | "storage"
 ): Promise<"saved" | "conflict" | "skipped"> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return "skipped";
-  const nextUpdatedAt = new Date().toISOString();
-  try {
-    if (expectedUpdatedAt) {
-      const patchRes = await fetch(
-        `${cfg.url}/rest/v1/app_live_state?id=eq.global&updated_at=eq.${encodeURIComponent(
-          expectedUpdatedAt
-        )}`,
-        {
-          method: "PATCH",
-          headers: {
-            apikey: cfg.key,
-            Authorization: `Bearer ${cfg.key}`,
-            "Content-Type": "application/json",
-            Prefer: "return=representation",
-          },
-          body: JSON.stringify({ state, updated_at: nextUpdatedAt }),
-          cache: "no-store",
+
+  const tableRecentlyMissing =
+    preferredMode === "storage" ||
+    (Boolean(globalThis.__deinsaTableMissingAt) &&
+      Date.now() - (globalThis.__deinsaTableMissingAt || 0) < 60000);
+
+  if (!tableRecentlyMissing) {
+    const nextUpdatedAt = new Date().toISOString();
+    try {
+      if (expectedUpdatedAt && preferredMode === "table") {
+        const patchRes = await fetch(
+          `${cfg.url}/rest/v1/app_live_state?id=eq.global&updated_at=eq.${encodeURIComponent(
+            expectedUpdatedAt
+          )}`,
+          {
+            method: "PATCH",
+            headers: {
+              ...supabaseHeaders(cfg.key),
+              "Content-Type": "application/json",
+              Prefer: "return=representation",
+            },
+            body: JSON.stringify({ state, updated_at: nextUpdatedAt }),
+            cache: "no-store",
+          }
+        );
+        if (patchRes.ok) {
+          const updatedRows = (await patchRes.json()) as unknown[];
+          if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+            globalThis.__deinsaSupabaseVerified = true;
+            globalThis.__deinsaStorageError = undefined;
+            return "saved";
+          }
+          return "conflict";
         }
-      );
-      if (patchRes.ok) {
-        const updatedRows = (await patchRes.json()) as unknown[];
-        if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+        if (patchRes.status === 404) {
+          globalThis.__deinsaTableMissingAt = Date.now();
+        } else {
+          globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+        }
+      }
+
+      if (!globalThis.__deinsaTableMissingAt) {
+        const postRes = await fetch(
+          `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
+          {
+            method: "POST",
+            headers: {
+              ...supabaseHeaders(cfg.key),
+              "Content-Type": "application/json",
+              Prefer: "resolution=merge-duplicates,return=minimal",
+            },
+            body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
+            cache: "no-store",
+          }
+        );
+        if (postRes.ok) {
           globalThis.__deinsaSupabaseVerified = true;
           globalThis.__deinsaStorageError = undefined;
           return "saved";
         }
-        return "conflict";
+        if (postRes.status === 404) {
+          globalThis.__deinsaTableMissingAt = Date.now();
+        } else {
+          globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
+        }
       }
-      globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+    } catch (err) {
+      globalThis.__deinsaStorageError =
+        err instanceof Error ? err.message : "supabase_write_error";
     }
-
-    const postRes = await fetch(
-      `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
-      {
-        method: "POST",
-        headers: {
-          apikey: cfg.key,
-          Authorization: `Bearer ${cfg.key}`,
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates,return=minimal",
-        },
-        body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
-        cache: "no-store",
-      }
-    );
-    if (postRes.ok) {
-      globalThis.__deinsaSupabaseVerified = true;
-      globalThis.__deinsaStorageError = undefined;
-      return "saved";
-    }
-    globalThis.__deinsaSupabaseVerified = false;
-    globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
-    return "skipped";
-  } catch (err) {
-    globalThis.__deinsaSupabaseVerified = false;
-    globalThis.__deinsaStorageError =
-      err instanceof Error ? err.message : "supabase_write_error";
-    return "skipped";
   }
+
+  return saveToStorageBucket(cfg, state);
 }
 
 export async function getLiveStateAsync(): Promise<LiveAppState> {
   const remote = await loadStateFromSupabase();
   if (remote) return remote;
-  return getLiveState();
+  const local = getLiveState();
+  if (getSupabaseRestConfig()) {
+    await saveStateToSupabase(local);
+  }
+  return local;
 }
 
 export async function applyLiveActionAsync(
@@ -541,7 +711,8 @@ export async function applyLiveActionAsync(
       const updated = applyLiveActionOnState(workingCopy, action);
       const saveResult = await saveStateToSupabase(
         updated,
-        remote?.updatedAt ?? null
+        remote?.updatedAt ?? null,
+        remote?.mode
       );
       if (saveResult !== "conflict") {
         globalThis.__deinsaLiveState = updated;
