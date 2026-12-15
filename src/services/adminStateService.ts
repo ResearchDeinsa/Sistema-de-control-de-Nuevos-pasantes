@@ -31,8 +31,10 @@ import {
   INITIAL_TASKS,
   LeaderUser,
   LiveAppState,
+  mergePasanteProgress,
   ModuleDocument,
   ModuleOverrideData,
+  PasanteOnboardingProgress,
   PasanteTask,
   PasanteUser,
   RankingEntry,
@@ -172,6 +174,8 @@ let lastHydratedResetAt = 0;
 let initialSyncDone = false;
 let inFlightSyncPromise: Promise<LiveAppState | null> | null = null;
 let inFlightPostCount = 0;
+let lastStorageBackend: "supabase" | "local-file" | "vercel-ephemeral" | null =
+  null;
 const liveSubscribers = new Set<() => void>();
 let sharedPollTimer: number | null = null;
 let visibilityListenerAttached = false;
@@ -227,6 +231,23 @@ function hydrateLocalFromServer(
 
   if (!versionChanged) {
     return false;
+  }
+
+  // Protección ante contenedores fríos efímeros (sin Supabase configurado en Vercel):
+  // evita borrar cachés locales con datos más completos si llega un snapshot inicial vacío
+  const localPasantes = safeGet<PasanteUser[]>(STORAGE_KEYS.PASANTES, []);
+  const localMessages = safeGet<ChatMessage[]>(STORAGE_KEYS.CHAT, []);
+  const isBlankColdServer =
+    !fromMutation &&
+    !isFreshReset &&
+    lastStorageBackend === "vercel-ephemeral" &&
+    incomingVersion <= 3 &&
+    (state.pasantes || []).length <= 2 &&
+    (localPasantes.length > (state.pasantes || []).length ||
+      localMessages.length > (state.chatMessages || []).length);
+
+  if (isBlankColdServer) {
+    return true;
   }
 
   safeSet(STORAGE_KEYS.DEPARTMENTS, state.departments, false);
@@ -346,11 +367,22 @@ function postLiveAction(action: LiveStateAction): Promise<void> {
   pendingPostQueue = pendingPostQueue
     .then(async () => {
       try {
+        const body = JSON.stringify(action);
         const res = await fetch("/api/live-state", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(action),
+          body,
+          // keepalive evita abortar mensajes/aceptaciones justo al recargar o navegar (límite ~64KB)
+          keepalive: body.length < 55000,
         });
+        const hdr = res.headers.get("X-Deinsa-Storage");
+        if (
+          hdr === "supabase" ||
+          hdr === "local-file" ||
+          hdr === "vercel-ephemeral"
+        ) {
+          lastStorageBackend = hdr;
+        }
         if (res.ok) {
           const updated = (await res.json()) as LiveAppState;
           initialSyncDone = true;
@@ -401,6 +433,10 @@ export const AdminStateService = {
     return initialSyncDone;
   },
 
+  getStorageBackend(): "supabase" | "local-file" | "vercel-ephemeral" | null {
+    return lastStorageBackend;
+  },
+
   async syncFromServer(): Promise<LiveAppState | null> {
     if (typeof window === "undefined") return null;
     if (inFlightSyncPromise) {
@@ -410,6 +446,14 @@ export const AdminStateService = {
     inFlightSyncPromise = (async () => {
       try {
         const res = await fetch("/api/live-state", { cache: "no-store" });
+        const hdr = res.headers.get("X-Deinsa-Storage");
+        if (
+          hdr === "supabase" ||
+          hdr === "local-file" ||
+          hdr === "vercel-ephemeral"
+        ) {
+          lastStorageBackend = hdr;
+        }
         if (!res.ok) return null;
         const state = (await res.json()) as LiveAppState;
         initialSyncDone = true;
@@ -788,6 +832,25 @@ export const AdminStateService = {
     return newPasante;
   },
 
+  async registerNewPasanteAndSync(name: string, email: string): Promise<void> {
+    const cleanEmail = email.trim().toLowerCase();
+    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
+    const pasantes = this.getPasantes();
+    const exists = pasantes.find((p) => p.email.toLowerCase() === cleanEmail);
+    const id = exists?.id || createUniqueId("pas");
+    if (!exists) {
+      this.registerNewPasante(name, cleanEmail);
+      await pendingPostQueue;
+      return;
+    }
+    await postLiveAction({
+      type: "register_pasante",
+      id,
+      name,
+      email: cleanEmail,
+    });
+  },
+
   pingPasantePresence(email: string, route?: string, sessionId?: string): void {
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
@@ -852,6 +915,7 @@ export const AdminStateService = {
     points: number;
     currentModuleTitle: string;
     moduleRoute: PasanteUser["moduleRoute"];
+    onboardingProgress?: PasanteOnboardingProgress;
   }): void {
     const cleanEmail = payload.email.trim().toLowerCase();
     if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
@@ -861,6 +925,12 @@ export const AdminStateService = {
       (p) => p.email.toLowerCase() === cleanEmail
     );
     if (idx !== -1) {
+      const mergedProg = payload.onboardingProgress
+        ? mergePasanteProgress(
+            pasantes[idx].onboardingProgress,
+            payload.onboardingProgress
+          )
+        : pasantes[idx].onboardingProgress;
       pasantes[idx] = {
         ...pasantes[idx],
         modulesCompleted: payload.modulesCompleted,
@@ -869,6 +939,7 @@ export const AdminStateService = {
         points: payload.points,
         currentModuleTitle: payload.currentModuleTitle,
         moduleRoute: payload.moduleRoute,
+        ...(mergedProg ? { onboardingProgress: mergedProg } : {}),
         lastActivity: "Avance actualizado",
         lastConnection: "En línea",
         connectedToday: true,

@@ -23,6 +23,63 @@ export interface PasanteActivityLog {
   detail?: string;
 }
 
+export interface PasanteProgressEvidence {
+  urlOrNote: string;
+  checklistDone: boolean[];
+  submittedAt: string;
+}
+
+export interface PasanteOnboardingProgress {
+  completedModuleIds: string[];
+  completedLessonIds: Record<string, string[]>;
+  quizPassedIds: string[];
+  watchedVideoIds: string[];
+  evidenceByModule: Record<string, PasanteProgressEvidence>;
+  completedAllAt: string | null;
+  streakDays: number;
+}
+
+export function mergePasanteProgress(
+  a?: PasanteOnboardingProgress | null,
+  b?: PasanteOnboardingProgress | null
+): PasanteOnboardingProgress {
+  const completedModuleIds = Array.from(
+    new Set([...(a?.completedModuleIds || []), ...(b?.completedModuleIds || [])])
+  );
+  const quizPassedIds = Array.from(
+    new Set([...(a?.quizPassedIds || []), ...(b?.quizPassedIds || [])])
+  );
+  const watchedVideoIds = Array.from(
+    new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])])
+  );
+  const completedLessonIds: Record<string, string[]> = {};
+  const lessonKeys = new Set([
+    ...Object.keys(a?.completedLessonIds || {}),
+    ...Object.keys(b?.completedLessonIds || {}),
+  ]);
+  for (const key of lessonKeys) {
+    completedLessonIds[key] = Array.from(
+      new Set([
+        ...(a?.completedLessonIds?.[key] || []),
+        ...(b?.completedLessonIds?.[key] || []),
+      ])
+    );
+  }
+  const evidenceByModule: Record<string, PasanteProgressEvidence> = {
+    ...(a?.evidenceByModule || {}),
+    ...(b?.evidenceByModule || {}),
+  };
+  return {
+    completedModuleIds,
+    completedLessonIds,
+    quizPassedIds,
+    watchedVideoIds,
+    evidenceByModule,
+    completedAllAt: a?.completedAllAt || b?.completedAllAt || null,
+    streakDays: Math.max(a?.streakDays || 1, b?.streakDays || 1),
+  };
+}
+
 export interface PasanteUser {
   id: string;
   name: string;
@@ -44,6 +101,7 @@ export interface PasanteUser {
   currentModuleTitle: string;
   overallPercent: number;
   lastSeenAt?: number;
+  onboardingProgress?: PasanteOnboardingProgress;
   sessionHistory?: PasanteSessionLog[];
   activityHistory?: PasanteActivityLog[];
   moduleRoute: {

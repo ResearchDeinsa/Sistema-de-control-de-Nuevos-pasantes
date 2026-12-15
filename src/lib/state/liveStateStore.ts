@@ -32,8 +32,10 @@ import {
   isGlobalSupervisorEmail,
   LeaderUser,
   LiveAppState,
+  mergePasanteProgress,
   ModuleOverrideData,
   PasanteActivityLog,
+  PasanteOnboardingProgress,
   PasanteSessionLog,
   PasanteTask,
   PasanteUser,
@@ -62,6 +64,36 @@ declare global {
   var __deinsaLiveState: LiveAppState | undefined;
   var __deinsaLiveStateHadDiskFile: boolean | undefined;
   var __deinsaMutationQueue: Promise<unknown> | undefined;
+  var __deinsaStorageError: string | undefined;
+  var __deinsaSupabaseVerified: boolean | undefined;
+}
+
+export type StorageBackendMode = "supabase" | "local-file" | "vercel-ephemeral";
+
+export function getStorageHealth(): {
+  backend: StorageBackendMode;
+  supabaseConfigured: boolean;
+  supabaseConnected: boolean;
+  error: string | null;
+} {
+  const cfg = getSupabaseRestConfig();
+  const isEphemeral = Boolean(
+    process.env.VERCEL || !STATE_DIR_WRITABLE || STATE_FILE.startsWith(os.tmpdir())
+  );
+  if (cfg && globalThis.__deinsaSupabaseVerified) {
+    return {
+      backend: "supabase",
+      supabaseConfigured: true,
+      supabaseConnected: true,
+      error: null,
+    };
+  }
+  return {
+    backend: isEphemeral ? "vercel-ephemeral" : "local-file",
+    supabaseConfigured: Boolean(cfg),
+    supabaseConnected: Boolean(cfg && globalThis.__deinsaSupabaseVerified),
+    error: globalThis.__deinsaStorageError || (!cfg && isEphemeral ? "supabase_not_configured" : null),
+  };
 }
 
 function makeUniqueId(prefix: string): string {
@@ -384,7 +416,13 @@ async function loadStateWithMetaFromSupabase(): Promise<{
         cache: "no-store",
       }
     );
-    if (!res.ok) return null;
+    if (!res.ok) {
+      globalThis.__deinsaSupabaseVerified = false;
+      globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      return null;
+    }
+    globalThis.__deinsaSupabaseVerified = true;
+    globalThis.__deinsaStorageError = undefined;
     const rows = (await res.json()) as Array<{
       state?: Partial<LiveAppState>;
       updated_at?: string;
@@ -399,7 +437,10 @@ async function loadStateWithMetaFromSupabase(): Promise<{
       state: normalized,
       updatedAt: rows?.[0]?.updated_at || null,
     };
-  } catch {
+  } catch (err) {
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError =
+      err instanceof Error ? err.message : "supabase_network_error";
     return null;
   }
 }
@@ -407,16 +448,6 @@ async function loadStateWithMetaFromSupabase(): Promise<{
 async function loadStateFromSupabase(): Promise<LiveAppState | null> {
   const loaded = await loadStateWithMetaFromSupabase();
   if (!loaded) return null;
-  const current = globalThis.__deinsaLiveState;
-  const remoteResetAt = loaded.state.lastResetAt || 0;
-  const localResetAt = current?.lastResetAt || 0;
-  if (
-    current &&
-    remoteResetAt <= localResetAt &&
-    (loaded.state.version || 0) < (current.version || 0)
-  ) {
-    return current;
-  }
   globalThis.__deinsaLiveState = loaded.state;
   return loaded.state;
 }
@@ -449,26 +480,41 @@ async function saveStateToSupabase(
       if (patchRes.ok) {
         const updatedRows = (await patchRes.json()) as unknown[];
         if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+          globalThis.__deinsaSupabaseVerified = true;
+          globalThis.__deinsaStorageError = undefined;
           return "saved";
         }
         return "conflict";
       }
+      globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
     }
 
-    await fetch(`${cfg.url}/rest/v1/app_live_state?on_conflict=id`, {
-      method: "POST",
-      headers: {
-        apikey: cfg.key,
-        Authorization: `Bearer ${cfg.key}`,
-        "Content-Type": "application/json",
-        Prefer: "resolution=merge-duplicates,return=minimal",
-      },
-      body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
-      cache: "no-store",
-    });
-    return "saved";
-  } catch {
-    // Ignore when table is not provisioned
+    const postRes = await fetch(
+      `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
+      {
+        method: "POST",
+        headers: {
+          apikey: cfg.key,
+          Authorization: `Bearer ${cfg.key}`,
+          "Content-Type": "application/json",
+          Prefer: "resolution=merge-duplicates,return=minimal",
+        },
+        body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
+        cache: "no-store",
+      }
+    );
+    if (postRes.ok) {
+      globalThis.__deinsaSupabaseVerified = true;
+      globalThis.__deinsaStorageError = undefined;
+      return "saved";
+    }
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
+    return "skipped";
+  } catch (err) {
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError =
+      err instanceof Error ? err.message : "supabase_write_error";
     return "skipped";
   }
 }
@@ -549,6 +595,7 @@ export type LiveStateAction =
       points: number;
       currentModuleTitle: string;
       moduleRoute: PasanteUser["moduleRoute"];
+      onboardingProgress?: PasanteOnboardingProgress;
     }
   | {
       type: "accept_pasante_to_dept";
@@ -964,16 +1011,30 @@ function applyLiveActionOnState(
         (p) => p.email.toLowerCase() === cleanEmail
       );
       if (target) {
-        target.modulesCompleted = action.modulesCompleted;
-        target.overallPercent = action.overallPercent;
-        target.badgesCount = action.badgesCount;
-        target.points = action.points;
-        target.currentModuleTitle = action.currentModuleTitle;
-        target.moduleRoute = action.moduleRoute;
+        const mergedProgress = action.onboardingProgress
+          ? mergePasanteProgress(target.onboardingProgress, action.onboardingProgress)
+          : target.onboardingProgress;
+        if (mergedProgress) {
+          target.onboardingProgress = mergedProgress;
+        }
+        const mergedCompletedCount = mergedProgress
+          ? mergedProgress.completedModuleIds.length
+          : 0;
+        if (action.modulesCompleted >= (target.modulesCompleted || 0)) {
+          target.modulesCompleted = Math.max(
+            action.modulesCompleted,
+            mergedCompletedCount
+          );
+          target.overallPercent = action.overallPercent;
+          target.badgesCount = Math.max(action.badgesCount, mergedCompletedCount);
+          target.points = Math.max(action.points, target.points || 0);
+          target.currentModuleTitle = action.currentModuleTitle;
+          target.moduleRoute = action.moduleRoute;
+        }
         touchPasanteSession(target, {
           route: "/dashboard/modulos",
-          actionText: `Actualizó avance: ${action.currentModuleTitle} (${action.overallPercent}%)`,
-          detail: `${action.modulesCompleted}/8 módulos completados`,
+          actionText: `Actualizó avance: ${target.currentModuleTitle} (${target.overallPercent}%)`,
+          detail: `${target.modulesCompleted}/8 módulos completados`,
         });
         persistState(state);
       }
