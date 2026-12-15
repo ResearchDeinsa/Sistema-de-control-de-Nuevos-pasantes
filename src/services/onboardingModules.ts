@@ -2974,76 +2974,533 @@ Descripción breve del problema que resuelve.
     lessons: [
       {
         id: "n8n-l1",
-        title: "Arquitectura de nodos y estructura de datos en n8n",
-        duration: "20 min",
+        title: "¿Qué es n8n y qué es un flujo de automatización?",
+        duration: "8 min",
         summary:
-          "En n8n, cada nodo recibe y emite un arreglo de ítems JSON. Entender esta estructura te permite encadenar nodos sin errores y usar expresiones dinámicas.",
+          "Automatizar es lograr que las tareas repetitivas se hagan solas. Por ejemplo, cuando llega un formulario, se guarda el dato, se avisa a alguien y se actualiza una planilla, sin que nadie toque nada. n8n es una herramienta low-code para armar esas automatizaciones de forma visual: en lugar de programar todo desde cero, conectas bloques llamados nodos en un lienzo, y cada conjunto de nodos conectados forma un flujo (workflow). Puedes usar la versión en la nube o instalarla en tu propia máquina o servidor. En esta lección vamos a ver qué problema resuelve, cómo piensa un flujo y en qué se diferencia de escribir una API a mano.",
         keyPoints: [
-          "Cada ítem viaja como { json: { ... } } entre nodos consecutivos.",
-          "Usa el nodo Edit Fields (Set) para limpiar y renombrar propiedades antes de enviarlas a otra API.",
-          "Aprovecha la vista de esquema y JSON en cada nodo para arrastrar expresiones exactas.",
+          "Un flujo de automatización siempre responde a la misma estructura: un evento que lo dispara (trigger), uno o más pasos que procesan la información y una acción final (guardar, enviar, responder).",
+          "n8n es visual y low-code: arrastras nodos, los conectas y configuras sus campos. Cuando hace falta, puedes escribir JavaScript en un nodo Code.",
+          "Cada flujo se compone de nodos conectados. La información viaja de nodo en nodo, de izquierda a derecha, y cada nodo recibe lo que produjo el anterior.",
+          "Tiene cientos de integraciones listas (Google Sheets, Slack, Gmail, Telegram, bases de datos) y un nodo HTTP Request para conectarte con cualquier API que no tenga integración propia.",
+          "Se puede usar en n8n Cloud (hospedado, sin instalar nada) o auto-hospedado (self-hosted) con Docker o npm, donde tú controlas dónde viven tus datos.",
+          "Cuándo conviene: tareas repetitivas que conectan varios servicios (notificaciones, sincronización de datos, procesamiento de formularios)",
+          "Se complementa con lo que ya conoces: tu API de Express puede disparar un flujo de n8n mediante un webhook, o un flujo puede llamar a tu API con un HTTP Request.",
         ],
+        codeTitle: "Anatomía de un flujo: de un evento a una acción",
+        codeLanguage: "text",
+        codeSnippet: `Ejemplo: avisar y registrar cada vez que alguien completa un formulario de contacto
+
+  [Trigger]            [Procesar]            [Decidir]           [Acción]
+  Webhook      ->    Edit Fields     ->       IF          ->    Google Sheets
+  (llega un          (ordenar los         (¿el email es         (guarda una fila)
+   formulario)        datos)               válido?)                  |
+                                                |                    v
+                                                +--- no --->   Respond to Webhook
+                                                              
+Todo flujo tiene:
+  1. Un TRIGGER: lo que lo pone en marcha (un webhook, un horario, un mensaje nuevo)
+  2. NODOS intermedios: transforman, filtran o consultan datos
+  3. Una ACCIÓN final: lo que se quiere lograr (guardar, enviar, responder)
+
+Los datos viajan así: cada nodo recibe lo del anterior, lo procesa y se lo pasa al siguiente.`,
       },
       {
         id: "n8n-l2",
-        title: "Webhooks, nodo IF y peticiones HTTP Request",
-        duration: "35 min",
+        title: "Instalación e interfaz de n8n",
+        duration: "10 min",
         summary:
-          "Los webhooks convierten tu flujo de n8n en un microservicio automatizado capaz de recibir eventos desde tu aplicación Next.js o Supabase y ejecutar integraciones complejas.",
+          "Antes de armar flujos hay que tener n8n funcionando. Hay tres caminos: usar n8n Cloud (cuenta en la web, sin instalar), correrlo con Docker o ejecutarlo con npx. Para practicar en tu computadora, Docker es la opción más prolija porque guarda tus flujos en un volumen y no ensucia tu sistema. En esta lección vamos a levantar n8n en local, crear la cuenta de propietario y recorrer las partes de la interfaz que vas a usar todo el tiempo: el lienzo, el panel de nodos y la ejecución manual.",
         keyPoints: [
-          "Diferencia la Test URL (solo activa al pulsar Listen) de la Production URL (requiere flujo activo).",
-          "Agrega validación con un nodo IF antes de escribir en sistemas externos.",
-          "Usa el nodo Respond to Webhook para devolver un JSON estructurado al cliente que llamó el flujo.",
+          "n8n Cloud: creas una cuenta en n8n.io y empiezas sin instalar nada. Suele ofrecer un período de prueba, así que revisa las condiciones vigentes.",
+          "Con Docker: un solo comando levanta n8n en el puerto 5678. El volumen n8n_data conserva tus flujos y credenciales aunque detengas el contenedor.",
+          "Con npx: npx n8n lo ejecuta sin instalar nada de forma permanente. Requiere una versión de Node compatible, que figura en la documentación oficial.",
+          "La primera vez que abres http://localhost:5678, n8n te pide crear la cuenta de propietario (email y contraseña). Es una cuenta local: no se comparte con nadie.",
+          "Interfaz: el lienzo (canvas) donde conectas los nodos, el botón + para agregar nodos, el botón Execute workflow para probar el flujo completo y el panel de cada nodo, donde ves los datos de entrada (Input) y salida (Output).",
+          "Ejecutar un nodo individual (Execute step) permite probar el flujo paso a paso y ver exactamente qué datos produce cada uno.",
+          "Cada flujo se guarda con su nombre y puede estar activo o inactivo. Solo los flujos activos responden a eventos reales; los inactivos se prueban a mano.",
         ],
-        codeTitle: "Ejemplo de expresión y transformación en nodo Code de n8n",
-        codeLanguage: "js",
-        codeSnippet: `// Transformación de ítems en nodo Code de n8n
-return $input.all().map((item) => {
-  const { firstName, lastName, moduleName } = item.json.body;
-  return {
-    json: {
-      internFullName: \`\${firstName} \${lastName}\`.trim(),
-      completedModule: moduleName,
-      processedAt: new Date().toISOString(),
-    },
-  };
-});`,
+        codeTitle: "Levantar n8n en local con Docker o npx",
+        codeLanguage: "bash",
+        codeSnippet: `# ===== Opción 1: Docker (recomendada) =====
+# Crea un volumen para conservar flujos y credenciales
+  > docker volume create n8n_data
+
+# Levanta n8n en el puerto 5678
+  > docker run -it --rm --name n8n -p 5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n
+
+# ===== Opción 2: npx (sin instalar nada de forma permanente) =====
+  > npx n8n
+
+# ===== Luego =====
+  # 1. Abre http://localhost:5678 en el navegador
+  # 2. Crea la cuenta de propietario (email y contraseña)
+  # 3. Crea un flujo nuevo con el botón "Create workflow"
+
+# Para detener n8n: Ctrl + C en la terminal
+# (con el volumen de Docker, tus flujos siguen ahí la próxima vez)`,
+      },
+      {
+        id: "n8n-l3",
+        title: "Nodos: triggers, acciones y lógica",
+        duration: "12 min",
+        summary:
+          "Los nodos son los bloques con los que armas cada flujo. Cada uno hace una sola cosa: recibir un evento, consultar una API, transformar datos, tomar una decisión o enviar un mensaje. Se agrupan en tres familias que conviene distinguir: los triggers, que inician el flujo, los nodos de acción, que hacen algo con un servicio, y los nodos de lógica y transformación, que controlan el camino de los datos. En esta lección vamos a ver los más usados y cómo se conectan entre sí.",
+        keyPoints: [
+          "Trigger: inicia el flujo. Todo flujo tiene al menos uno. Ejemplos: Webhook (llega una request HTTP), Schedule Trigger (cada cierto horario), Manual Trigger (lo ejecutas tú con un clic) y triggers de servicios (por ejemplo, un mensaje nuevo en Telegram).",
+          "Nodos de acción: interactúan con un servicio externo (Gmail, Slack, Google Sheets, una base de datos) para leer, crear o modificar información.",
+          "HTTP Request: permite llamar a cualquier API REST con el método, los headers y el body que necesites.",
+          "Edit Fields (Set): crea o renombra campos y descarta los que sobran. Sirve para dejar los datos ordenados antes de enviarlos a otro nodo.",
+          "IF: divide el flujo en dos caminos (true y false) según una condición. Switch lo hace con más de dos caminos. Merge junta dos ramas en una sola.",
+          "Code: permite escribir JavaScript cuando los nodos ya hechos no alcanzan. Tiene dos modos: Run Once for All Items (procesa todos los items juntos) y Run Once for Each Item (uno por uno).",
+          "Las conexiones definen el orden: un nodo solo se ejecuta cuando le llegan datos del anterior. Si una rama del IF no se activa, los nodos de esa rama no corren.",
+          "Cuando conectes dos nodos, ponles nombres descriptivos (por ejemplo 'Validar email' en lugar de 'IF'). Después, al referirte a ellos en expresiones, el flujo será mucho más legible.",
+        ],
+      },
+       {
+        id: "n8n-l4",
+        title: "Datos en n8n: items, JSON y expresiones",
+        duration: "12 min",
+        summary:
+          "Lo que viaja de un nodo a otro son los datos, y entender cómo están organizados es la clave para que tus flujos funcionen. En n8n todo se representa como una lista de items, y cada item es un objeto JSON. Para usar un dato de un nodo anterior dentro de otro nodo, se escriben expresiones entre llaves dobles, con un formato que se parece mucho a JavaScript. En esta lección vamos a ver cómo se estructuran los items.",
+        keyPoints: [
+          "Los datos entre nodos son una lista (array) de items. Cada item contiene un objeto json con los campos reales. Aunque haya un solo dato, igual viaja dentro de una lista de un elemento.",
+          "Por defecto, cada nodo se ejecuta una vez por cada item que recibe. Si llegan 5 items a un nodo, se ejecutan 5 veces.",
+          "Una expresión se escribe entre dobles llaves: {{ ... }}. Dentro puedes usar JavaScript. En el panel de un campo, cambia a modo Expression para activarlas.",
+          "$json representa los datos del item actual: {{ $json.email }}. Para campos anidados, usa puntos: {{ $json.usuario.nombre }}.",
+          "Para leer datos de un nodo anterior, no solo del inmediato: {{ $('Nombre del nodo').item.json.campo }}. Sirve cuando necesitas un dato que se perdió en el camino.",
+          "El nodo Webhook entrega los datos en cuatro grupos: body (el JSON enviado), headers, query (parámetros de la URL) y params. Por eso el título de una tarea se lee con {{ $json.body.titulo }}, no con {{ $json.titulo }}.",
+          "En el panel de cada nodo puedes arrastrar un campo desde la pestaña Input hacia el campo a completar, y n8n escribe la expresión por ti.",
+          "Si un campo puede no existir, usa el operador de encadenamiento opcional y un valor por defecto: {{ $json.body?.telefono ?? 'sin teléfono' }}. Evita que el flujo se detenga por un dato faltante.",
+          "También hay variables útiles: $now (fecha y hora actuales), $today y $itemIndex (posición del item). Sirven, por ejemplo, para agregar una marca de tiempo a cada registro.",
+        ],
+        codeTitle: "Estructura de un item y expresiones habituales",
+        codeLanguage: "text",
+        codeSnippet: `===== Lo que entrega un nodo Webhook (un item) =====
+[
+  {
+    "headers": { "content-type": "application/json" },
+    "params": {},
+    "query": { "origen": "web" },
+    "body": {
+      "titulo": "Preparar la clase",
+      "email": "nico@example.com"
+    }
+  }
+]
+  
+===== Expresiones para leer esos datos en el nodo siguiente =====
+{{ $json.body.titulo }}                    -> "Preparar la clase"
+{{ $json.body.email }}                     -> "nico@example.com"
+{{ $json.query.origen }}                   -> "web"
+
+===== Usar JavaScript dentro de una expresión =====
+{{ $json.body.titulo.toUpperCase() }}      -> "PREPARAR LA CLASE"
+{{ $json.body.titulo.length > 3 }}         -> true
+{{ $json.body?.telefono ?? "sin teléfono" }}  -> "sin teléfono"
+
+===== Leer un dato de un nodo anterior específico =====
+{{ $('Webhook').item.json.body.email }}
+
+===== Variables de fecha =====
+{{ $now.toISO() }}                         -> fecha y hora actuales en formato ISO
+
+===== Ejemplo de Edit Fields (Set) para ordenar los datos =====
+Campo "titulo"     ->  {{ $json.body.titulo }}
+Campo "email"      ->  {{ $json.body.email }}
+Campo "creadoEn"   ->  {{ $now.toISO() }}`,
+      },
+      {
+        id: "n8n-l5",
+        title: "Conectarse a APIs: HTTP Request y credenciales",
+        duration: "12 min",
+        summary:
+          "La mayoría de las automatizaciones útiles necesitan hablar con otros servicios. Para eso n8n ofrece nodos específicos de cada aplicación y, para todo lo demás, el nodo HTTP Request, que te permite llamar a cualquier API REST, como las que construiste con Express. Cuando una API requiere autenticarse, no escribes las claves dentro del nodo: las guardas como credenciales, que n8n almacena cifradas y reutiliza entre flujos. En esta lección vamos a configurar un HTTP Request y a manejar credenciales de forma segura.",
+        keyPoints: [
+          "El nodo HTTP Request se configura con los mismos elementos que ya conoces: método (GET, POST, PATCH, DELETE), URL, headers, query params y body.",
+          "Para enviar JSON, activa Send Body, elige el formato JSON y completa los campos o escribe el JSON completo con expresiones.",
+          "La respuesta de la API se convierte en el item de salida del nodo. Si devuelve una lista, normalmente se divide en varios items, uno por elemento.",
+          "Credenciales: se crean una sola vez desde el propio nodo (o desde el menú Credentials) y se reutilizan en cualquier flujo. n8n las guarda cifradas.",
+          "Nunca escribas tokens ni contraseñas directamente en un campo del flujo: quedarían visibles en el flujo y en las exportaciones. Usa siempre credenciales.",
+          "Tipos de autenticación habituales en el HTTP Request: Header Auth (por ejemplo Authorization: Bearer <token>), Basic Auth y OAuth2. Es el mismo Bearer token que usaste en la API con JWT.",
+          "Si la API devuelve un error (4xx o 5xx), el nodo falla y detiene el flujo por defecto. En la configuración del nodo puedes elegir continuar igual o enviar el error por otra salida.",
+          "Si n8n corre en Docker y tu API en tu computadora, localhost dentro del contenedor no apunta a tu máquina. Usa host.docker.internal en lugar de localhost para llegar a tu API local.",
+          "Antes de probar con datos reales, usa una API de práctica como jsonplaceholder.typicode.com: es pública y no requiere credenciales.",
+        ],
+      },
+      {
+        id: "n8n-l6",
+        title: "Webhooks: recibir eventos desde afuera",
+        duration: "12 min",
+        summary:
+          "Un webhook es una URL que tu flujo deja abierta para que otros sistemas le avisen cuando pasa algo: un formulario enviado, un pago aprobado, un commit en GitHub o una llamada desde tu propia aplicación. Es la forma más habitual de iniciar un flujo desde el exterior. Es como crear un endpoint de API sin escribir código. En esta lección vamos a ver cómo configurar el nodo Webhook, la diferencia entre la URL de prueba y la de producción y cómo responder al que llamó.",
+        keyPoints: [
+          "El nodo Webhook crea una URL que, al recibir una request HTTP, dispara el flujo y entrega los datos recibidos (body, headers, query y params) a los nodos siguientes.",
+          "Se configura con el método HTTP (GET, POST, etc.) y un path personalizado, por ejemplo nueva-tarea. Por defecto el método es GET, así que para recibir un JSON hay que cambiarlo a POST.",
+          "Cada webhook tiene dos URLs: la de prueba (/webhook-test/...) y la de producción (/webhook/...). Son distintas y es una fuente habitual de confusión.",
+          "URL de prueba: solo funciona mientras el nodo está escuchando. Se activa con el botón Listen for test event, recibe una sola request y muestra los datos en el editor. Úsala para desarrollar.",
+          "URL de producción: solo funciona cuando el flujo está activo (interruptor Active). Las ejecuciones aparecen en el historial de Executions, no en el lienzo.",
+          "Responder al que llama: Respond controla cuándo se contesta. Immediately responde al instante con un mensaje fijo, When Last Node Finishes responde con el resultado final y Using 'Respond to Webhook' Node te permite controlar el cuerpo y el código de estado.",
+          "El nodo Respond to Webhook permite devolver JSON y elegir el código de estado (200, 201, 400...), igual que hacías con res.status().json() en Express.",
+          "Seguridad: un webhook público puede ser llamado por cualquiera que conozca la URL. En el nodo, la opción Authentication permite exigir Basic Auth, un header propio o JWT.",
+          "Para que un servicio externo (GitHub, Stripe, un formulario) llame a tu n8n local, necesita una URL pública. Para pruebas se suelen usar túneles; para producción, un servidor con dominio propio.",
+        ],
+        codeTitle: "Probar un webhook con curl",
+        codeLanguage: "bash",
+        codeSnippet: `# ===== Configuración del nodo Webhook =====
+# HTTP Method:  POST
+# Path:         nueva-tarea
+# Respond:      Using 'Respond to Webhook' Node
+#
+# URLs resultantes (n8n en local):
+#   Prueba:       http://localhost:5678/webhook-test/nueva-tarea
+#   Producción:   http://localhost:5678/webhook/nueva-tarea
+
+# ===== Paso 1: probar en modo de prueba =====
+# En n8n, haz clic en "Listen for test event" y luego ejecuta:
+curl -X POST http://localhost:5678/webhook-test/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "Preparar la clase", "email": "nico@example.com"}'
+
+# El editor muestra los datos recibidos:
+# {
+#   "headers": { ... },
+#   "params": {},
+#   "query": {},
+#   "body": { "titulo": "Preparar la clase", "email": "nico@example.com" }
+# }
+
+# ===== Paso 2: probar en producción =====
+# 1. Activa el flujo con el interruptor "Active"
+# 2. Usa la URL /webhook/ (sin "-test"):
+curl -X POST http://localhost:5678/webhook/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "Preparar la clase", "email": "nico@example.com"}'
+
+# ===== Nodo "Respond to Webhook" =====
+# Respond With:   JSON
+# Response Body:  { "ok": true, "mensaje": "Tarea recibida" }
+# Options -> Response Code:  201
+
+# ===== Llamar a un webhook desde tu API de Express =====
+# await fetch("http://localhost:5678/webhook/nueva-tarea", {
+#   method: "POST",
+#   headers: { "Content-Type": "application/json" },
+#   body: JSON.stringify({ titulo: "Nueva tarea", email: "nico@example.com" }),
+# });`,
+      },
+      {
+        id: "n8n-l7",
+        title: "Tu primer flujo funcional",
+        duration: "15 min",
+        summary:
+          "Ahora juntamos todo lo anterior en un flujo completo que funciona de punta a punta: recibe una tarea por webhook, valida los datos, la envía a una API y le responde al que llamó. El flujo tiene un trigger, un nodo de ordenamiento de datos, una decisión con dos caminos, una llamada a una API y dos respuestas posibles (éxito y error). Lo vamos a armar paso a paso y a probarlo con curl, primero con la URL de prueba y después con el flujo activado.",
+        keyPoints: [
+          "Objetivo del flujo: recibir un POST con un título, validarlo, crear la tarea en una API y responder con el resultado. Si el título es inválido, responder 400 sin llamar a la API.",
+          "Estructura: Webhook -> IF -> (true) HTTP Request -> Respond to Webhook (201) y (false) Respond to Webhook (400).",
+          "Primero construye y prueba cada nodo por separado con Execute step. Es mucho más fácil encontrar un error cuando sabes qué nodo lo produce.",
+          "El IF valida que el título exista y tenga al menos 3 caracteres, el mismo criterio que usabas en el middleware de validación de Express.",
+          "El HTTP Request usa el título del webhook mediante la expresión {{ $json.body.titulo }}.",
+          "Al HTTP Request llega lo que salió del IF, y la respuesta de la API reemplaza esos datos. Si después necesitas algo que venía del webhook, léelo con {{ $('Webhook').item.json.body.email }}.",
+          "Cada rama del IF necesita su propio nodo Respond to Webhook: uno con código 201 y los datos de la tarea creada, y otro con código 400 y un mensaje de error.",
+          "Antes de activar el flujo, pruébalo con la URL de prueba. Cuando funcione, activa el interruptor Active y repite la prueba con la URL de producción.",
+          "Siguiente nivel: agrega un nodo después de crear la tarea para avisar por email o por Telegram, o guarda el registro en Google Sheets.",
+        ],
+        codeTitle: "Primer flujo: recibir, validar, crear y responder",
+        codeLanguage: "text",
+        codeSnippet: `===== El flujo completo =====
+
+  Webhook  ->  IF (título válido)  --true-->   HTTP Request  ->  Respond 201
+                    |
+                    +-------------false-->   Respond 400
+
+===== Nodo 1: Webhook =====
+HTTP Method:  POST
+Path:         nueva-tarea
+Respond:      Using 'Respond to Webhook' Node
+
+===== Nodo 2: IF  (renómbralo "Título válido") =====
+Condición 1 (todas deben cumplirse, operador AND):
+  Valor 1:  {{ $json.body.titulo }}      Operador: String -> is not empty
+  Valor 2:  {{ $json.body.titulo.length }}   Operador: Number -> is greater than or equal to   Valor: 3
+
+===== Nodo 3 (rama true): HTTP Request  (renómbralo "Crear tarea") =====
+Method:  POST
+URL:     https://jsonplaceholder.typicode.com/todos
+Send Body: activado   |   Body Content Type: JSON
+JSON Body:
+{
+  "title": "{{ $('Webhook').item.json.body.titulo }}",
+  "completed": false,
+  "userId": 1
+}
+
+===== Nodo 4 (después de Crear tarea): Respond to Webhook =====
+Respond With:  JSON
+Response Body:
+{
+  "ok": true,
+  "tarea": {{ JSON.stringify($json) }}
+}
+Options -> Response Code: 201
+
+===== Nodo 5 (rama false del IF): Respond to Webhook =====
+Respond With:  JSON
+Response Body:
+{
+  "ok": false,
+  "error": "El título es obligatorio y debe tener al menos 3 caracteres"
+}
+Options -> Response Code: 400
+
+===== Pruebas con curl (después de "Listen for test event") =====
+
+# Caso válido -> responde 201 con la tarea creada
+curl -i -X POST http://localhost:5678/webhook-test/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "Preparar la clase"}'
+
+# Caso inválido -> responde 400
+curl -i -X POST http://localhost:5678/webhook-test/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "ab"}'
+
+# Para producción: activa el flujo y cambia /webhook-test/ por /webhook/`,
       },
     ],
-    practiceTitle: "Primer flujo funcional con Webhook en n8n",
+        practiceTitle: "Reto: tu primer flujo funcional en n8n",
     practiceDescription:
-      "Construye un flujo en n8n que reciba un JSON por Webhook, valide los campos con un nodo IF, transforme el contenido y responda con un mensaje estructurado o lo envíe a una API/base de datos.",
+      "Arma en n8n un flujo que reciba una tarea por webhook (POST /webhook/reto-tareas con los campos titulo y prioridad), la valide y la cree en una API. El IF debe exigir un título de al menos 3 caracteres y una prioridad válida (alta, media o baja). Si los datos son válidos, usa Edit Fields para ordenar los campos y agregar creadoEn con la fecha actual, crea la tarea con un HTTP Request a https://jsonplaceholder.typicode.com/todos y responde 201 con un JSON que incluya la tarea creada. Si no son válidos, responde 400 con un mensaje de error, sin llamar a la API. Activa el flujo y pruébalo con curl contra la URL de producción, con un caso válido y uno inválido.",
     practiceChecklist: [
-      "Configuré un nodo Webhook POST y probé el envío de un JSON de prueba.",
-      "Añadí lógica condicional con un nodo IF y transformación con Set o Code.",
-      "Verifiqué la ejecución completa sin errores en el canvas de n8n.",
+      "Configura el nodo Webhook con método POST, el path reto-tareas y la opción Respond to Webhook.",
+      "Valida con un IF que el título tenga al menos 3 caracteres y que la prioridad sea alta, media o baja.",
+      "Usa Edit Fields para dejar titulo, prioridad y creadoEn (con $now) antes de llamar a la API.",
+      "Crea la tarea con un HTTP Request (POST con body JSON) leyendo los datos con expresiones como {{ $json.body.titulo }}.",
+      "Responda 201 con la tarea creada en la rama válida y 400 con un mensaje de error en la rama inválida.",
+      "Activa el flujo y prueba con curl la URL /webhook/ (producción) con un caso válido y uno inválido.",
+      "Revisa la pestaña Executions y comprueba que las dos ejecuciones aparecen con el resultado esperado.",
     ],
     evidencePlaceholder: "Enlace a archivo JSON exportado del flujo n8n o captura de ejecución",
     quiz: [
-      {
+            {
         id: "n8n-q1",
-        question: "¿Cuál es la diferencia entre Test URL y Production URL en un nodo Webhook de n8n?",
+        question: "¿Qué es n8n?",
         options: [
-          "La Test URL escucha una sola ejecución en modo edición; la Production URL opera continuamente cuando el flujo está activado.",
-          "La Production URL no acepta peticiones POST.",
-          "La Test URL borra las credenciales guardadas.",
+          "Un framework de JavaScript para programar servidores HTTP.",
+          "Una herramienta low-code para automatizar tareas conectando nodos en un flujo visual.",
+          "Una base de datos para guardar los datos de las automatizaciones.",
         ],
-        correctIndex: 0,
-        explanation: "Durante desarrollo pruebas con Test URL y al publicar el flujo activado consumes la Production URL.",
+        correctIndex: 1,
+        explanation: "n8n permite armar automatizaciones arrastrando y conectando nodos en un lienzo. Cuando hace falta, también admite código JavaScript en un nodo Code.",
       },
       {
         id: "n8n-q2",
-        question: "¿Cómo accedes al campo 'email' del JSON entrante dentro de una expresión de n8n?",
-        options: ["{{ $json.email }}", "SELECT email FROM n8n", "css(email)"],
+        question: "¿Qué estructura tiene todo flujo de automatización?",
+        options: [
+          "Un trigger que lo inicia, nodos intermedios que procesan los datos y una acción final.",
+          "Un servidor propio, una base de datos y un frontend.",
+          "Solo un bloque de código JavaScript que hace todo.",
+        ],
         correctIndex: 0,
-        explanation: "n8n utiliza expresiones entre dobles llaves con $json para referenciar propiedades del ítem actual.",
+        explanation: "Un evento dispara el flujo (trigger), los nodos intermedios transforman o deciden, y la acción final guarda, envía o responde.",
       },
       {
         id: "n8n-q3",
-        question: "¿Qué nodo de n8n permite conectarse a cualquier API REST aunque no tenga una integración nativa?",
-        options: ["HTTP Request", "Sticky Note", "No Operation"],
+        question: "Tu aplicación necesita una regla de negocio compleja y crítica, como calcular permisos y cobros. ¿Dónde conviene implementarla?",
+        options: [
+          "En un flujo de n8n con muchos nodos IF encadenados.",
+          "En un nodo Code gigante dentro de un flujo de n8n.",
+          "En tu propio backend, y usar n8n para las tareas que conectan servicios, como avisos o sincronizaciones.",
+        ],
+        correctIndex: 2,
+        explanation: "n8n brilla en tareas repetitivas que conectan servicios. La lógica compleja y crítica de una aplicación sigue siendo mejor programarla y probarla en tu propio backend.",
+      },
+      {
+        id: "n8n-q4",
+        question: "Quieres probar n8n sin instalar ni ejecutar nada en tu computadora. ¿Qué opción eliges?",
+        options: [
+          "Docker, porque no hace falta instalar nada más.",
+          "npx n8n, porque no deja nada instalado.",
+          "n8n Cloud, creando una cuenta en la web.",
+        ],
+        correctIndex: 2,
+        explanation: "n8n Cloud es la versión hospedada. Docker y npx corren en tu máquina: npx, además, requiere una versión de Node compatible.",
+      },
+      {
+        id: "n8n-q5",
+        question: "Levantaste n8n con Docker, creaste varios flujos y detuviste el contenedor. Al volver a iniciarlo, tus flujos desaparecieron. ¿Qué te faltó?",
+        options: [
+          "Montar un volumen (por ejemplo -v n8n_data:/home/node/.n8n) para conservar los datos.",
+          "Cambiar el puerto 5678 por otro.",
+          "Activar el interruptor Active en cada flujo.",
+        ],
         correctIndex: 0,
-        explanation: "El nodo HTTP Request permite consumir cualquier endpoint REST con encabezados, métodos y autenticación.",
+        explanation: "Sin un volumen, los datos viven dentro del contenedor y se pierden al eliminarlo. El volumen conserva flujos y credenciales entre reinicios.",
+      },
+      {
+        id: "n8n-q6",
+        question: "Quieres que un flujo se ejecute automáticamente todos los días a las 9:00. ¿Qué nodo trigger usas?",
+        options: [
+          "Webhook.",
+          "Schedule Trigger.",
+          "IF.",
+        ],
+        correctIndex: 1,
+        explanation: "Schedule Trigger inicia el flujo en los horarios que definas. Webhook espera una request externa e IF no es un trigger, sino un nodo de lógica.",
+      },
+      {
+        id: "n8n-q7",
+        question: "Clasificas tareas como urgente, normal o baja y quieres un camino distinto para cada una. ¿Qué nodo corresponde?",
+        options: [
+          "IF, porque permite crear todas las ramas que necesites.",
+          "Merge, porque separa los datos en varias salidas.",
+          "Switch, porque permite más de dos caminos.",
+        ],
+        correctIndex: 2,
+        explanation: "IF divide el flujo en dos caminos (true y false). Switch lo hace con varios. Merge hace lo contrario: junta ramas en una sola.",
+      },
+      {
+        id: "n8n-q8",
+        question: "¿Cuándo conviene usar el nodo Code?",
+        options: [
+          "Cuando los nodos nativos no alcanzan para una transformación y necesitas escribir JavaScript.",
+          "Siempre, como primera opción, porque es más rápido que los demás.",
+          "Para guardar contraseñas y tokens de forma segura.",
+        ],
+        correctIndex: 0,
+        explanation: "Conviene usar primero los nodos nativos, que son más fáciles de leer para todo el equipo. El Code es para lo que no se pueda resolver de otra forma. Los secretos van en credenciales.",
+      },
+      {
+        id: "n8n-q9",
+        question: "¿Cómo viajan los datos de un nodo al siguiente en n8n?",
+        options: [
+          "Como una lista de items, donde cada item contiene un objeto json con los campos.",
+          "Como un único texto plano.",
+          "Como archivos CSV temporales.",
+        ],
+        correctIndex: 0,
+        explanation: "Todo se representa como una lista de items. Por defecto, cada nodo se ejecuta una vez por cada item que recibe.",
+      },
+      {
+        id: "n8n-q10",
+        question: "Un nodo Webhook recibe un POST con el body {\"titulo\": \"Preparar la clase\"}. ¿Qué expresión lees en el nodo siguiente para obtener el título?",
+        options: [
+          "{{ $json.titulo }}",
+          "{{ $json.query.titulo }}",
+          "{{ $json.body.titulo }}",
+        ],
+        correctIndex: 2,
+        explanation: "El nodo Webhook entrega los datos en cuatro grupos: body, headers, query y params. El JSON enviado está dentro de body.",
+      },
+      {
+        id: "n8n-q11",
+        question: "Estás en un nodo lejano del flujo y necesitas el email que llegó en el nodo Webhook. ¿Qué expresión usas?",
+        options: [
+          "{{ $json.Webhook.email }}",
+          "{{ $('Webhook').item.json.body.email }}",
+          "{{ $now.email }}",
+        ],
+        correctIndex: 1,
+        explanation: "$('Nombre del nodo') permite leer los datos de cualquier nodo anterior, no solo del inmediato. Por eso conviene ponerles nombres claros.",
+      },
+      {
+        id: "n8n-q12",
+        question: "Tu HTTP Request llama a una API que exige un token Bearer. ¿Cómo lo configuras de forma segura?",
+        options: [
+          "Escribiendo el token directamente en el campo del header, dentro del flujo.",
+          "Guardándolo en una credencial (por ejemplo Header Auth) y seleccionándola en el nodo.",
+          "Incluyéndolo en el nombre del nodo para no olvidarlo.",
+        ],
+        correctIndex: 1,
+        explanation: "Las credenciales se guardan cifradas y se reutilizan entre flujos. Un token escrito en el flujo queda visible, incluso al exportarlo.",
+      },
+      {
+        id: "n8n-q13",
+        question: "n8n corre en Docker y tu API de Express corre en tu computadora, en el puerto 4000. Tu HTTP Request a http://localhost:4000 falla. ¿Qué haces?",
+        options: [
+          "Usar http://host.docker.internal:4000 en lugar de localhost.",
+          "Cambiar el método de la request de GET a POST.",
+          "Desactivar el flujo y volver a activarlo.",
+        ],
+        correctIndex: 0,
+        explanation: "Dentro del contenedor, localhost apunta al propio contenedor y no a tu computadora. host.docker.internal permite llegar a tu máquina (en Linux hay que agregar un parámetro extra al docker run).",
+      },
+      {
+        id: "n8n-q14",
+        question: "¿Para qué sirve el nodo HTTP Request?",
+        options: [
+          "Solo para llamar a APIs hechas con Express.",
+          "Para recibir requests de otros sistemas e iniciar el flujo.",
+          "Para llamar a cualquier API REST que no tenga un nodo específico, indicando método, URL, headers y body.",
+        ],
+        correctIndex: 2,
+        explanation: "Es el nodo comodín para conectarte con cualquier API. Recibir requests externas es tarea del nodo Webhook.",
+      },
+      {
+        id: "n8n-q15",
+        question: "Estás en el editor con el nodo Webhook en modo Listen for test event, pero tu curl a /webhook/nueva-tarea no dispara nada. ¿Cuál es la causa?",
+        options: [
+          "El verbo del curl debe ser DELETE para el modo de prueba.",
+          "Hay que reiniciar n8n para que escuche.",
+          "En modo de prueba la URL es /webhook-test/...; la URL /webhook/... solo funciona con el flujo activo.",
+        ],
+        correctIndex: 2,
+        explanation: "Cada webhook tiene dos URLs distintas. La de prueba funciona mientras el nodo escucha y la de producción solo cuando el flujo está activo.",
+      },
+      {
+        id: "n8n-q16",
+        question: "Creaste un webhook y tu aplicación le envía un POST con JSON, pero el webhook no responde. Todo lo demás parece correcto. ¿Qué revisas primero?",
+        options: [
+          "El color y la posición del nodo en el lienzo.",
+          "El método HTTP configurado en el nodo, que por defecto es GET.",
+          "Que el nombre del flujo coincida con el path.",
+        ],
+        correctIndex: 1,
+        explanation: "El nodo Webhook viene configurado con GET por defecto. Para recibir un POST con JSON hay que cambiar el método.",
+      },
+      {
+        id: "n8n-q17",
+        question: "Quieres que tu webhook devuelva un JSON propio con código 201. ¿Cómo lo configuras?",
+        options: [
+          "En el nodo Webhook eliges Respond: Using 'Respond to Webhook' Node y agregas ese nodo con Response Code 201.",
+          "Con la opción Respond: Immediately, que permite elegir el código de estado.",
+          "No es posible: n8n siempre responde 200.",
+        ],
+        correctIndex: 0,
+        explanation: "El nodo Respond to Webhook permite elegir el cuerpo y el código de estado, igual que res.status(201).json() en Express.",
+      },
+      {
+        id: "n8n-q18",
+        question: "Tu webhook es público y no quieres que cualquiera con la URL pueda llamarlo. ¿Qué haces?",
+        options: [
+          "Confiar en que nadie va a descubrir la URL.",
+          "Cambiar el método a GET, que es más seguro.",
+          "Configurar la opción Authentication del nodo (Basic Auth, header propio o JWT).",
+        ],
+        correctIndex: 2,
+        explanation: "Un webhook sin autenticación puede ser llamado por cualquiera que conozca la URL. El nodo ofrece varios tipos de autenticación para exigir credenciales.",
+      },
+      {
+        id: "n8n-q19",
+        question: "En el primer flujo (Webhook -> IF -> HTTP Request -> Respond), alguien envía el título \"ab\". ¿Qué debe ocurrir?",
+        options: [
+          "El flujo llama igual a la API y devuelve 201.",
+          "El flujo sigue por la rama false del IF y responde 400 sin llamar a la API.",
+          "El flujo falla con un error 500 en el Webhook.",
+        ],
+        correctIndex: 1,
+        explanation: "El IF exige un título con al menos 3 caracteres. Si no se cumple, la rama false responde con un 400 antes de llegar al HTTP Request.",
+      },
+      {
+        id: "n8n-q20",
+        question: "Después del HTTP Request que crea la tarea necesitas el email que venía en el webhook. ¿Cómo lo obtienes?",
+        options: [
+          "Con {{ $('Webhook').item.json.body.email }}, porque la respuesta de la API reemplazó los datos anteriores.",
+          "Con {{ $json.body.email }}, porque los datos del webhook se conservan siempre.",
+          "Volviendo a llamar al webhook desde el nodo.",
+        ],
+        correctIndex: 0,
+        explanation: "La salida del HTTP Request es la respuesta de la API, así que $json ya no tiene el body original. Para recuperar datos anteriores se usa $('Nombre del nodo').",
       },
     ],
     resources: [
