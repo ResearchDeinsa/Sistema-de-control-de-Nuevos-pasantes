@@ -35,23 +35,14 @@ export default function RegisterPage() {
 
       if (fbRes.success) {
         await signOutAdminSession();
-        // Registrar en el estado central y servidor en vivo como pendiente_departamento
-        AdminStateService.registerNewPasante(name, email);
         if (typeof window !== "undefined") {
           window.localStorage.setItem(
             "deinsa_lap_current_user_email",
             email.toLowerCase()
           );
         }
-        await fetch("/api/live-state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "register_pasante",
-            name,
-            email: email.toLowerCase(),
-          }),
-        }).catch(() => {});
+        // Registrar en el estado central y servidor en vivo como pendiente_departamento esperando confirmación
+        await AdminStateService.registerNewPasanteAndSync(name, email);
 
         setMessage(
           "¡Registro completado! Tu perfil quedó en espera hasta que tu supervisor te asigne un departamento."

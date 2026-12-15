@@ -67,6 +67,7 @@ export function LiderShell({
   const [deptCount, setDeptCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [certifiedCount, setCertifiedCount] = useState(0);
+  const [isEphemeralServer, setIsEphemeralServer] = useState(false);
 
   useEffect(() => {
     const sync = () => {
@@ -119,6 +120,9 @@ export function LiderShell({
       if (AdminStateService.hasSyncedFromServer()) {
         setStateLoaded(true);
       }
+      setIsEphemeralServer(
+        AdminStateService.getStorageBackend() === "vercel-ephemeral"
+      );
     };
 
     sync();
@@ -439,6 +443,22 @@ export function LiderShell({
 
         <main className="flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm overflow-hidden">
           <div className="w-full px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+            {isEphemeralServer && (
+              <div className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-2xs">
+                <MaterialIcon name="warning" size={18} className="mt-0.5 shrink-0 text-amber-600" />
+                <div className="space-y-1">
+                  <p className="font-extrabold">
+                    Atención: Vercel está corriendo sin base de datos compartida (modo temporal en memoria)
+                  </p>
+                  <p className="leading-relaxed text-amber-900">
+                    Para que varios navegadores no pierdan mensajes, progreso ni asignaciones al recargar, configura{" "}
+                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
+                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">SUPABASE_SERVICE_ROLE_KEY</code> en Vercel y ejecuta{" "}
+                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">supabase/app_live_state.sql</code> en tu Supabase.
+                  </p>
+                </div>
+              </div>
+            )}
             {isLeaderLocked ? (
               <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
