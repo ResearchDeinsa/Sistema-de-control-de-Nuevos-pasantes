@@ -566,6 +566,12 @@ export async function resetLiveStateAsync(): Promise<LiveAppState> {
 }
 
 export type LiveStateAction =
+  | {
+    type: "respond_agenda_meeting";
+    eventId: string;
+    participantEmail: string;
+    response: "accepted" | "declined" | "maybe";
+    }
   | { type: "register_pasante"; id?: string; name: string; email: string }
   | {
       type: "ping_presence";
@@ -894,6 +900,28 @@ function applyLiveActionOnState(
   action: LiveStateAction
 ): LiveAppState {
   switch (action.type) {
+    case "respond_agenda_meeting": {
+      const event = state.agenda.find((item) => item.id === action.eventId);
+
+      if (!event?.participants) {
+        return state;
+      }
+
+      const participants = event.participants;
+      event.participants = participants.map((participant) =>
+        participant.email.toLowerCase() ===
+        action.participantEmail.toLowerCase()
+          ? {
+              ...participant,
+              response: action.response,
+              respondedAt: Date.now(),
+            }
+          : participant
+      );
+
+      persistState(state);
+      return state;
+    }
     case "register_pasante": {
       const cleanEmail = action.email.trim().toLowerCase();
       if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") {
