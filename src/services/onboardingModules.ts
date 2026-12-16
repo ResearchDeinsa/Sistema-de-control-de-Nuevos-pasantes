@@ -3517,109 +3517,577 @@ curl -i -X POST http://localhost:5678/webhook-test/nueva-tarea \\
     category: "Inteligencia Artificial",
     icon: "auto_awesome",
     accentColor: "#D97706",
-    estimatedTime: "55 min",
+    estimatedTime: "75 min",
     whatInternLearns: "Prompting, integración de IA en proyectos, buenas prácticas",
     suggestedFormat: "Tutorial + ejercicio de integración",
     overview:
-      "Integra modelos generativos de Google Gemini de manera responsable y efectiva en productos reales. Aprenderás ingeniería de prompts estructurada, llamadas seguras desde el servidor (Route Handlers) y buenas prácticas de seguridad, latencia y evaluación.",
+      "Aprende a usar Gemini desde Google AI Studio para escribir prompts efectivos, prototipar ideas e integrar IA en tus proyectos de forma segura. Dominarás el ciclo completo: diseñar un prompt, probarlo en AI Studio, convertirlo en código con la API de Gemini desde un Route Handler de Next.js y aplicar buenas prácticas de seguridad, validación y privacidad de datos.",
     objectives: [
-      "Diseñar prompts claros con rol, contexto, restricciones y formato de salida esperado.",
-      "Prototipar y ajustar parámetros (temperatura, instrucciones de sistema) en Google AI Studio.",
-      "Integrar la API de Gemini exclusivamente desde el backend para proteger la API Key.",
-      "Aplicar buenas prácticas: validación de salida, manejo de límites y privacidad de datos.",
+      "Explicar qué es un modelo de IA generativa y cuáles son sus capacidades y límites.",
+      "Diseñar prompts claros con rol, contexto, restricciones, formato de salida y ejemplos.",
+      "Probar y ajustar prompts en Google AI Studio (instrucciones de sistema, temperatura, salida en JSON).",
+      "Integrar la API de Gemini desde el servidor, protegiendo la API key y validando la respuesta.",
+      "Aplicar buenas prácticas: verificación de resultados, privacidad de datos y manejo de errores.",
     ],
     lessons: [
       {
         id: "ai-l1",
-        title: "Ingeniería de Prompting estructurada en Gemini Studio",
-        duration: "20 min",
+        title: "¿Qué es la IA generativa y qué es Gemini?",
+        duration: "6 min",
         summary:
-          "Un buen prompt reduce ambigüedad y mejora la consistencia del modelo. Separa las instrucciones del sistema (System Instructions) de los datos variables del usuario.",
+          "La IA generativa es un tipo de inteligencia artificial que produce contenido nuevo (texto, código, imágenes, audio) a partir de una instrucción que tú escribes, llamada prompt. Gemini es la familia de modelos de Google, y varios de sus modelos son multimodales: pueden trabajar con texto, imágenes, audio, video y documentos. Un modelo no sabe cosas como una persona: predice la respuesta más probable según los patrones que aprendió. Por eso puede ser muy útil y, a la vez, equivocarse con total seguridad.",
         keyPoints: [
-          "Define cuatro pilares: Rol, Tarea concreta, Contexto/Restricciones y Formato de salida.",
-          "Usa temperatura baja (0.1 - 0.3) para tareas deterministas como clasificación o revisión técnica.",
-          "Proporciona 1 o 2 ejemplos (few-shot) cuando necesites un formato JSON estricto.",
+          "Sirve para ACELERAR tareas repetitivas: resumir, redactar, clasificar, traducir, explicar errores o código.",
+          "Actúa como ASISTENTE, no como fuente de verdad. Siempre hay que revisar lo que produce.",
+          "Puede equivocarse o inventar datos (alucinaciones) y no conoce el contexto interno de tu empresa a menos que se lo des.",
+          "TIP: en tu pasantía úsala para aprender más rápido (pídele que te explique un error o un concepto), no para entregar su respuesta sin entenderla.",
         ],
       },
       {
         id: "ai-l2",
-        title: "Integración segura en Next.js (Route Handlers) y buenas prácticas",
-        duration: "35 min",
+        title: "Conociendo Google AI Studio",
+        duration: "8 min",
         summary:
-          "Nunca expongas tu clave de Gemini en el navegador con prefijo NEXT_PUBLIC_. Crea un Route Handler en src/app/api/gemini/route.ts que valide la solicitud del usuario antes de llamar al modelo.",
+          "Google AI Studio es la herramienta web de Google para experimentar con Gemini sin escribir código y para obtener tu API key. Se entra con una cuenta de Google en aistudio.google.com. Antes de pasar a código, el flujo habitual es prototipar el prompt ahí, ajustarlo con varios ejemplos y recién entonces llevarlo a tu proyecto.",
         keyPoints: [
-          "Almacena GEMINI_API_KEY únicamente en variables de entorno de servidor.",
-          "Sanitiza entradas, limita longitud máxima y nunca envíes secretos o datos sensibles innecesarios.",
-          "Trata la respuesta de la IA como sugerencia verificable: valida el JSON antes de renderizarlo.",
+          "Prompt / Chat: espacio para conversar con el modelo y probar prompts, con un panel lateral para elegir el modelo y ajustar parámetros.",
+          "System instructions: campo para escribir las reglas permanentes del modelo (rol, tono, restricciones). Se mantienen durante toda la sesión.",
+          "Temperatura: controla qué tan predecible o creativa es la respuesta.",
+          "Salida estructurada: permite pedir que la respuesta salga como JSON para que tu código la pueda leer.",
+          "Get code: genera un punto de partida en código con la configuración que probaste.",
+          "Get API key: crea la clave que te permite usar Gemini desde tu proyecto. Trátala como una contraseña.",
+          "Build: modo para crear prototipos de aplicaciones a partir de una descripción en lenguaje natural. Es ideal para validar ideas rápido, pero para tus entregables en el equipo seguirás el flujo de código que vemos en este módulo.",
+          "IMPORTANTE: los nombres de los modelos, los límites del nivel gratuito y las opciones del menú cambian con frecuencia. Confirma siempre en el selector de modelos de AI Studio y en la documentación oficial (ai.google.dev) cuál es el modelo vigente.",
+          "Confirma con tu mentor qué cuenta debes usar (personal o de la empresa) y qué datos puedes ingresar, porque las políticas de privacidad cambian según el tipo de cuenta y plan.",
         ],
-        codeTitle: "Patrón seguro de integración en Route Handler",
+      },
+      {
+        id: "ai-l3",
+        title: "Términos importantes de IA",
+        duration: "8 min",
+        summary:
+          "A continuación, vamos a repasar la terminología que vas a escuchar todo el tiempo cuando trabajes con modelos de IA.",
+        keyPoints: [
+          "Prompt: la instrucción o pregunta que le das al modelo.",
+          "Token: unidad en que el modelo divide el texto (una palabra o parte de ella). Se usa para medir el tamaño de la entrada y la salida, y suele determinar el costo y los límites.",
+          "Ventana de contexto: cantidad máxima de texto (en tokens) que el modelo puede considerar a la vez.",
+          "System instructions: reglas permanentes que definen el rol, el tono y las restricciones del modelo.",
+          "Few-shot: incluir uno o varios ejemplos de entrada y salida dentro del prompt para mostrar el resultado esperado.",
+          "Temperatura: parámetro de variabilidad. Valores bajos dan respuestas más predecibles; valores altos, más creativas.",
+          "Alucinación: respuesta inventada pero que suena convincente.",
+          "Salida estructurada: pedir que la respuesta siga un formato fijo, por ejemplo JSON, para que un programa pueda procesarla.",
+          "Function calling: permite que el modelo solicite ejecutar funciones de tu código (consultar una base de datos, llamar a una API) y use el resultado.",
+          "API key: clave secreta que identifica a tu proyecto ante la API. Nunca se comparte ni se sube a Git.",
+          "SDK: librería oficial que simplifica llamar a la API desde un lenguaje, por ejemplo @google/genai para JavaScript y TypeScript.",
+        ],
+      },
+      {
+        id: "ai-l4",
+        title: "Anatomía de un buen prompt",
+        duration: "8 min",
+        summary:
+          "Un prompt efectivo le da al modelo toda la información que necesita para no tener que adivinar. Una estructura sencilla y confiable tiene cuatro pilares: rol, tarea, contexto con restricciones y formato de salida. Mientras más específico seas, más consistente será el resultado.",
+        keyPoints: [
+          "Rol: quién debe ser el modelo (por ejemplo, un mentor técnico para pasantes sin experiencia).",
+          "Tarea: qué debe hacer, en una instrucción concreta. Si es compleja, divídela en pasos.",
+          "Contexto y restricciones: los datos sobre los que trabaja, y qué sí y qué no (longitud, tono, qué evitar).",
+          "Formato de salida: lista, tabla, JSON, número de párrafos. No dejes que el modelo adivine la estructura.",
+          "Evita instrucciones contradictorias o redundantes: revisa que ninguna parte del prompt contradiga a otra.",
+          "Itera: cambia una sola cosa a la vez y compara resultados. Un buen prompt casi nunca sale a la primera.",
+        ],
+        codeTitle: "De un prompt débil a un prompt estructurado",
+        codeLanguage: "text",
+        codeSnippet: `PROMPT DÉBIL
+Explícame qué es una rama en Git.
+
+PROMPT MEJORADO
+Rol: Eres un mentor técnico que explica a pasantes sin experiencia.
+Tarea: Explica qué es una rama (branch) en Git.
+Contexto: La persona ya sabe qué es un commit, pero nunca ha trabajado en equipo.
+Restricciones: Máximo 120 palabras. Sin jerga innecesaria. Usa una analogía cotidiana.
+Formato de salida: Un párrafo y, debajo, un bloque con un comando de ejemplo.
+
+POR QUÉ FUNCIONA MEJOR
+- El rol fija el tono y el nivel de la explicación.
+- El contexto evita que explique lo que ya sabe.
+- Las restricciones controlan la longitud y el estilo.
+- El formato de salida hace la respuesta predecible.`,
+      },
+      {
+        id: "ai-l5",
+        title: "Técnicas de prompting que debes dominar",
+        duration: "8 min",
+        summary:
+          "Además de la estructura básica, existen técnicas que mejoran mucho los resultados. Las más útiles para empezar son las instrucciones de sistema, los ejemplos (few-shot), dividir tareas complejas y ajustar la temperatura según el tipo de tarea.",
+        keyPoints: [
+          "System instructions para lo fijo, mensaje del usuario para lo variable: así separas las reglas del dato que cambia en cada llamada.",
+          "Few-shot: uno o dos ejemplos de entrada y salida suelen mejorar el formato más que agregar más texto de instrucciones. Procura que los ejemplos sean coherentes con las instrucciones.",
+          "Divide las tareas complejas en pasos: primero resume, luego clasifica, luego redacta. Cada paso es más fácil de probar y corregir.",
+          "Temperatura baja (cerca de 0.1 a 0.3) para tareas deterministas como clasificar, extraer datos o revisar código. Más alta para lluvia de ideas o textos creativos.",
+          "Pide razonamiento solo cuando haga falta (problemas de lógica o cálculo). Para tareas simples no es necesario.",
+          "Pide que no invente: añadir «si no tienes la información, indícalo» reduce las alucinaciones.",
+          "Si tu programa va a leer la respuesta, usa la salida estructurada de la API (JSON) en lugar de confiar solo en que el modelo «escriba JSON».",
+          "Guarda tus mejores prompts en el repositorio, versionados con Git, igual que el código.",
+        ],
+        codeTitle: "System instructions y un ejemplo few-shot",
+        codeLanguage: "text",
+        codeSnippet: `# SYSTEM INSTRUCTIONS (reglas fijas)
+Eres un revisor técnico que ayuda a pasantes.
+Recibirás la descripción de un entregable y debes devolver un JSON con las claves
+resumen (texto), fortalezas (lista) y mejoras (lista).
+No inventes información que no esté en el texto. Si falta información, indícalo en mejoras.
+Tono respetuoso y constructivo.
+
+# EJEMPLO (few-shot) incluido en el prompt
+Entrada:
+"Creé un repositorio con README y abrí un Pull Request, pero no escribí descripción."
+
+Salida esperada:
+{
+  "resumen": "El pasante creó el repositorio y abrió un PR.",
+  "fortalezas": ["Repositorio con README", "Uso de Pull Request"],
+  "mejoras": ["Agregar una descripción al PR explicando qué cambió y por qué"]
+}
+
+# ENTRADA REAL (cambia en cada llamada)
+"Construí una API con Express con las rutas GET y POST de tareas..."`,
+      },
+      {
+        id: "ai-l6",
+        title: "Llamar a Gemini desde código con el SDK",
+        duration: "10 min",
+        summary:
+          "Cuando tu prompt ya funciona en AI Studio, el siguiente paso es llamarlo desde tu proyecto. Google ofrece un SDK oficial para JavaScript y TypeScript, @google/genai, que simplifica la llamada. Necesitas tres cosas: la API key, el identificador del modelo y tu prompt con su configuración. Esta lección usa la forma clásica de llamada (generateContent), que sigue soportada. Para proyectos nuevos Google también promueve su Interactions API, así que consulta en la documentación oficial cuál es la recomendada al momento de empezar.",
+        keyPoints: [
+          "Instala el SDK con npm install @google/genai y guarda la clave en una variable de entorno (GEMINI_API_KEY). Nunca la escribas en el código.",
+          "Guarda también el modelo en una variable (GEMINI_MODEL). Los modelos cambian con frecuencia y así actualizarlo no requiere tocar el código. Copia el identificador vigente desde AI Studio.",
+          "El método ai.models.generateContent recibe el modelo, el contenido (contents) y una configuración (config).",
+          "En config defines las instrucciones de sistema (systemInstruction), la temperatura y el límite de tokens de salida (maxOutputTokens).",
+          "Para obtener JSON, agrega responseMimeType: 'application/json' en la configuración. Aun así, valida el resultado: el formato mejora, pero no garantiza que el contenido sea correcto.",
+          "El texto de la respuesta está en response.text. Puede venir vacío o bloqueado, así que maneja ese caso.",
+          "La llamada es asíncrona (await) y puede fallar por red, límite de uso o contenido bloqueado. Envuélvela en try/catch.",
+          "El botón Get code de AI Studio genera un punto de partida con la configuración que probaste. Revísalo y adáptalo a tu proyecto.",
+        ],
+        codeTitle: "Primera llamada a Gemini con @google/genai",
         codeLanguage: "ts",
-        codeSnippet: `// src/app/api/gemini/route.ts (ejemplo de referencia)
+        codeSnippet: `// ===== En la terminal =====
+// npm install @google/genai
+
+// ===== .env.local (NO se sube a Git) =====
+// GEMINI_API_KEY=tu_clave_aqui
+// GEMINI_MODEL=ID-DEL-MODELO   (cópialo del selector de modelos de AI Studio)
+
+// ===== src/lib/gemini.ts =====
+import { GoogleGenAI } from "@google/genai";
+
+const apiKey = process.env.GEMINI_API_KEY;
+const modelo = process.env.GEMINI_MODEL;
+
+if (!apiKey || !modelo) {
+  throw new Error("Faltan GEMINI_API_KEY o GEMINI_MODEL en las variables de entorno");
+}
+
+const MODELO: string = modelo; // ya validado: ahora TypeScript sabe que es un string
+const ai = new GoogleGenAI({ apiKey });
+
+export async function generarTexto(entrada: string, instrucciones: string): Promise<string> {
+  const response = await ai.models.generateContent({
+    model: MODELO,
+    contents: entrada,
+    config: {
+      systemInstruction: instrucciones,
+      temperature: 0.3,       // baja: respuestas más predecibles
+      maxOutputTokens: 500,   // limita la longitud (y el costo)
+    },
+  });
+
+  return response.text ?? "";
+}
+
+// ===== Uso =====
+// const texto = await generarTexto(
+//   "Explica qué es un Pull Request en 3 líneas.",
+//   "Eres un mentor técnico para pasantes sin experiencia."
+// );`,
+      },
+      {
+        id: "ai-l7",
+        title: "Integración en Next.js: un Route Handler seguro",
+        duration: "15 min",
+        summary:
+          "Ahora conectamos todo con el stack del equipo. Cualquier cosa que viva en el navegador es visible para quien lo abra, así que la llamada a Gemini siempre debe hacerse desde el servidor. En Next.js lo resolvemos con un Route Handler: un endpoint (por ejemplo /api/feedback-ai) que recibe la petición del frontend, valida la entrada con Zod, llama a Gemini con la clave guardada en el servidor, valida la respuesta del modelo y devuelve un resultado limpio. Es el mismo patrón de validación en el borde que viste en Express.",
+        keyPoints: [
+          "Nunca uses el prefijo NEXT_PUBLIC_ con la API key: ese prefijo expone la variable al navegador.",
+          "El Route Handler vive en src/app/api/feedback-ai/route.ts y exporta una función POST que recibe un Request.",
+          "Valida la entrada antes de llamar al modelo: tipo, longitud mínima y máxima. Así evitas gastar cuota con peticiones inválidas o enormes.",
+          "Trata la respuesta de la IA como dato no confiable: conviértela con JSON.parse dentro de un try/catch y valídala con un esquema Zod antes de enviarla al frontend.",
+          "Si falla Gemini, registra el error en el servidor con console.error y responde un mensaje genérico con un código adecuado (502). No expongas el error interno ni el stack.",
+          "En el proyecto real, verifica la sesión del usuario (por ejemplo con Supabase Auth) antes de llamar al modelo, para que nadie ajeno gaste tu cuota. Considera también un límite de peticiones por usuario.",
+          "El frontend solo llama a tu endpoint con fetch('/api/feedback-ai', ...). Nunca sabe nada de Gemini ni de la clave.",
+          "Si guardas el resultado en la tabla feedback_ai, hazlo desde el servidor y con las políticas RLS que viste en el módulo de Supabase.",
+        ],
+        codeTitle: "Route Handler con validación de entrada y salida",
+        codeLanguage: "ts",
+        codeSnippet: `// src/app/api/feedback-ai/route.ts
 import { NextResponse } from "next/server";
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+
+const entradaSchema = z.object({
+  entregable: z.string().min(20, "Describe tu entregable con más detalle").max(4000),
+});
+
+const salidaSchema = z.object({
+  resumen: z.string(),
+  fortalezas: z.array(z.string()),
+  mejoras: z.array(z.string()),
+});
+
+const INSTRUCCIONES =
+  "Eres un revisor técnico que ayuda a pasantes. " +
+  "Devuelve solo un JSON con las claves resumen (texto), fortalezas (lista) y mejoras (lista). " +
+  "No inventes información que no esté en el texto. Tono respetuoso y constructivo.";
 
 export async function POST(request: Request) {
-  const { prompt } = await request.json();
-  if (!prompt || typeof prompt !== "string") {
-    return NextResponse.json({ error: "Prompt inválido" }, { status: 400 });
-  }
-
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: "API Key no configurada" }, { status: 500 });
+  const model = process.env.GEMINI_MODEL;
+
+  if (!apiKey || !model) {
+    return NextResponse.json({ error: "Servicio de IA no configurado" }, { status: 500 });
   }
 
-  // Llamada segura desde servidor hacia la API de Gemini
-  return NextResponse.json({ ok: true });
-}`,
+  // 1. Validar la entrada (en producción, verifica antes la sesión del usuario)
+  const cuerpo = await request.json().catch(() => null);
+  const entrada = entradaSchema.safeParse(cuerpo);
+
+  if (!entrada.success) {
+    return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+  }
+
+  try {
+    // 2. Llamar a Gemini desde el servidor
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model,
+      contents: entrada.data.entregable,
+      config: {
+        systemInstruction: INSTRUCCIONES,
+        temperature: 0.3,
+        maxOutputTokens: 800,
+        responseMimeType: "application/json",
+      },
+    });
+
+    // 3. Validar la salida: la IA es una sugerencia, no una garantía
+    const crudo: unknown = JSON.parse(response.text ?? "");
+    const salida = salidaSchema.safeParse(crudo);
+
+    if (!salida.success) {
+      return NextResponse.json({ error: "Respuesta de IA no válida" }, { status: 502 });
+    }
+
+    return NextResponse.json(salida.data);
+  } catch (error) {
+    console.error("Error al llamar a Gemini:", error); // detalle solo en el servidor
+    return NextResponse.json({ error: "No se pudo generar el feedback" }, { status: 502 });
+  }
+}
+
+// ===== Desde el frontend (Client Component) =====
+// const res = await fetch("/api/feedback-ai", {
+//   method: "POST",
+//   headers: { "Content-Type": "application/json" },
+//   body: JSON.stringify({ entregable: texto }),
+// });
+// const datos = await res.json();`,
+      },
+      {
+        id: "ai-l8",
+        title: "Buenas prácticas y uso responsable de la IA",
+        duration: "10 min",
+        summary:
+          "Integrar IA no es solo que funcione: también tiene que ser segura, confiable y responsable. Estas prácticas te ayudan a proteger la clave, los datos de las personas y la calidad de lo que entregas. Aplican igual si pruebas un prompt en AI Studio que si lo tienes en producción.",
+        keyPoints: [
+          "Protege tu API key: variable de entorno, archivo .env en el .gitignore y nunca en el código ni en el frontend. Si se filtra, revócala y crea otra de inmediato.",
+          "No compartas datos sensibles en un prompt: contraseñas, tokens, datos personales de clientes o leads, información confidencial de la empresa. Envía solo lo mínimo necesario.",
+          "Revisa las políticas de datos de tu cuenta y plan antes de ingresar información de la empresa, porque cambian según el tipo de cuenta.",
+          "Verifica siempre: contrasta datos, ejecuta y prueba el código generado, y revisa las fuentes. La responsabilidad del resultado es tuya.",
+          "Si no puedes explicar el código que generó la IA, no lo subas.",
+          "Controla costos y límites: limita la longitud de la entrada y de la salida y respeta los límites de uso de tu plan.",
+          "Maneja los errores: fallos de red, límite excedido, respuestas vacías o bloqueadas. La app no debe romperse si la IA falla.",
+          "Evalúa con un conjunto de pruebas: guarda de 5 a 10 casos de ejemplo y vuelve a probarlos cada vez que cambies el prompt o el modelo.",
+          "Cuida el sesgo: los modelos pueden reflejar sesgos. Revisa con especial cuidado los textos que afecten a personas, como el feedback sobre un pasante.",
+          "Sé transparente: indica en tu equipo cuándo y cómo usaste IA, y deja que un humano apruebe lo que se muestra como evaluación oficial.",
+        ],
+        codeTitle: "Checklist de seguridad antes de hacer commit",
+        codeLanguage: "text",
+        codeSnippet: `===== .gitignore =====
+node_modules/
+.env
+.env.local
+
+===== .env.example (SÍ se sube a Git, sin secretos reales) =====
+GEMINI_API_KEY=pega_aqui_tu_clave_de_AI_Studio
+# Ejemplo de modelo: gemini-3.7-flash (confirma el vigente en AI Studio)
+GEMINI_MODEL=pega_aqui_el_ID_del_modelo
+
+===== Revisión antes de subir tu código =====
+[ ] La API key no aparece en ningún archivo del proyecto
+[ ] Ninguna variable de Gemini usa el prefijo NEXT_PUBLIC_
+[ ] El archivo .env.local está en el .gitignore
+[ ] La llamada a Gemini se hace solo desde el servidor
+[ ] La entrada se valida (tipo y longitud máxima) antes de llamar al modelo
+[ ] La respuesta de la IA se valida antes de mostrarla o guardarla
+[ ] Los errores se registran en el servidor y el usuario recibe un mensaje genérico
+[ ] No se envían datos sensibles ni innecesarios en el prompt
+[ ] Probé el prompt con al menos 5 casos distintos, incluido uno difícil
+
+===== Si subiste una clave por error =====
+1. Revócala de inmediato en Google AI Studio y crea una nueva
+2. Actualiza tu .env.local con la clave nueva
+3. Avisa a tu mentor
+(Borrar el commit no alcanza: la clave queda en el historial de Git)`,
       },
     ],
-    practiceTitle: "Ejercicio de integración con Gemini Studio",
+    practiceTitle: "Reto: asistente de feedback con Gemini",
     practiceDescription:
-      "Prototipa un prompt con System Instructions en Google AI Studio para generar retroalimentación técnica estructurada y documenta cómo integrarlo de forma segura desde un endpoint de servidor.",
+      "Construye un endpoint en Next.js que reciba la descripción de un entregable (por ejemplo, el de otro módulo) y devuelva retroalimentación estructurada generada con Gemini. Prototipa primero el prompt en Google AI Studio con instrucciones de sistema y pruébalo con al menos 5 entradas distintas. Luego impleméntalo en un Route Handler (POST /api/feedback-ai) que valide la entrada y la salida con Zod, mantenga la API key solo en el servidor y maneje los errores. Agrega una pequeña interfaz con un formulario controlado que muestre el resumen, las fortalezas y las mejoras, con estados de carga y error. Finalmente, documenta tu prompt y las limitaciones que encontraste en el README.",
     practiceChecklist: [
-      "Diseñé un prompt con rol, contexto, restricciones y salida estructurada en Gemini Studio.",
-      "Verifiqué que la API Key se mantenga exclusivamente en el servidor y fuera de Git.",
-      "Documenté casos borde y buenas prácticas de validación de respuestas de IA.",
+      "Prototipe el prompt en Google AI Studio con instrucciones de sistema, formato de salida en JSON y al menos 5 entradas de prueba distintas.",
+      "Cree la API key, guárdela en .env.local junto con GEMINI_MODEL, y compruebe que el .env.local esté en el .gitignore y que no use el prefijo NEXT_PUBLIC_.",
+      "Implemente el Route Handler POST /api/feedback-ai que llame a Gemini solo desde el servidor con el SDK @google/genai.",
+      "Valide la entrada con Zod (tipo y longitud) y responda 400 si es inválida.",
+      "Valide la respuesta del modelo con un esquema Zod y responda 502 con un mensaje genérico si falla, registrando el detalle solo en el servidor.",
+      "Cree un formulario controlado que llame al endpoint y muestre resumen, fortalezas y mejoras, con estados de carga y de error.",
+      "Documente en el README el prompt final, cómo ejecutar el proyecto y al menos dos limitaciones o casos borde encontrados.",
     ],
-    evidencePlaceholder: "Enlace a tu ejercicio de integración o resumen del prompt validado en Gemini Studio",
+    evidencePlaceholder: "Enlace al repositorio con tu endpoint y el README con el prompt documentado",
     quiz: [
       {
         id: "ai-q1",
-        question: "¿Dónde debe almacenarse y utilizarse la GEMINI_API_KEY en un proyecto Next.js?",
+        question: "¿Qué es un prompt?",
         options: [
-          "En código cliente con NEXT_PUBLIC_GEMINI_API_KEY.",
-          "Exclusivamente en variables de entorno del servidor (Route Handlers / Server Actions) y nunca en Git.",
-          "Escrita directamente en un botón del componente Login.",
+          "Una clave secreta de la API.",
+          "La instrucción o entrada que se le da al modelo para que genere una respuesta.",
+          "Un tipo de modelo de Google.",
         ],
         correctIndex: 1,
-        explanation: "Mantener la API key solo en el servidor evita que terceros extraigan y abusen de tu cuota.",
+        explanation: "El prompt es lo que le pides al modelo. La calidad de la respuesta depende en gran parte de qué tan claro y completo sea.",
       },
       {
         id: "ai-q2",
-        question: "¿Qué práctica mejora más la consistencia de respuestas técnicas en Gemini Studio?",
+        question: "¿Para qué sirve principalmente Google AI Studio?",
         options: [
-          "Escribir prompts de una sola palabra sin contexto.",
-          "Usar System Instructions claras, ejemplos de formato esperado y temperatura baja.",
-          "Subir la temperatura al máximo para obtener respuestas aleatorias.",
+          "Para experimentar con Gemini, ajustar prompts y obtener una API key.",
+          "Para alojar bases de datos relacionales.",
+          "Para reemplazar el control de versiones con Git.",
         ],
-        correctIndex: 1,
-        explanation: "Instrucciones estructuradas y baja temperatura producen salidas predecibles y útiles.",
+        correctIndex: 0,
+        explanation: "AI Studio es el espacio web para probar prompts y parámetros sin escribir código, y desde donde se genera la API key.",
       },
       {
         id: "ai-q3",
-        question: "¿Qué precaución debes tener con los datos antes de enviarlos a un modelo de IA?",
+        question: "¿Qué es una alucinación en un modelo de IA?",
         options: [
-          "No incluir contraseñas, tokens privados ni información confidencial innecesaria y validar siempre la salida.",
-          "Enviar toda la base de datos de producción en cada prompt.",
-          "Confiar en la respuesta sin revisarla ni validar tipos.",
+          "Un error de conexión a internet.",
+          "Una respuesta inventada que suena convincente.",
+          "Una respuesta demasiado corta.",
+        ],
+        correctIndex: 1,
+        explanation: "Los modelos predicen texto probable, no verifican hechos, por eso pueden inventar datos con total seguridad. De ahí la importancia de verificar.",
+      },
+      {
+        id: "ai-q4",
+        question: "¿Qué función cumplen las system instructions?",
+        options: [
+          "Borran el historial de la conversación.",
+          "Definen reglas persistentes como el rol, el tono y las restricciones del modelo.",
+          "Aumentan la velocidad de la conexión.",
+        ],
+        correctIndex: 1,
+        explanation: "Las instrucciones de sistema separan las reglas fijas del dato variable de cada llamada y se mantienen durante toda la sesión.",
+      },
+      {
+        id: "ai-q5",
+        question: "Vas a usar el modelo para clasificar tickets en categorías. ¿Qué temperatura conviene?",
+        options: [
+          "Baja, porque se busca una respuesta predecible y consistente.",
+          "Alta, para que cada clasificación sea más creativa.",
+          "Da igual: la temperatura no afecta las respuestas.",
         ],
         correctIndex: 0,
-        explanation: "Proteger la privacidad de datos y validar las respuestas son pilares de buenas prácticas con IA.",
+        explanation: "En tareas deterministas como clasificar o extraer datos conviene una temperatura baja. La alta se reserva para tareas creativas.",
+      },
+      {
+        id: "ai-q6",
+        question: "¿Qué es un token?",
+        options: [
+          "Una contraseña de usuario.",
+          "Un comando de Git.",
+          "Una unidad de texto que procesa el modelo y que suele determinar el costo y los límites.",
+        ],
+        correctIndex: 2,
+        explanation: "El modelo divide el texto en tokens. Se usan para medir la entrada y la salida, y por eso conviene limitar su longitud.",
+      },
+      {
+        id: "ai-q7",
+        question: "¿Qué es un prompt few-shot?",
+        options: [
+          "Uno que incluye ejemplos de entrada y salida para mostrar el resultado esperado.",
+          "Uno de menos de cinco palabras.",
+          "Uno que se envía varias veces seguidas.",
+        ],
+        correctIndex: 0,
+        explanation: "Dar uno o dos ejemplos suele mejorar la consistencia del formato más que agregar más texto de instrucciones.",
+      },
+      {
+        id: "ai-q8",
+        question: "¿Cuál de estos prompts es mejor?",
+        options: [
+          "Hazme un texto de marketing.",
+          "Eres redactor de marketing. Escribe 3 asuntos de correo, de máximo 50 caracteres, para lanzar una app de finanzas. Devuélvelos en una lista.",
+          "Escribe correos.",
+        ],
+        correctIndex: 1,
+        explanation: "El segundo define rol, tarea, restricciones y formato de salida, así que el modelo no tiene que adivinar nada.",
+      },
+      {
+        id: "ai-q9",
+        question: "¿Por qué conviene pedir un formato de salida explícito?",
+        options: [
+          "Para que el modelo no tenga que adivinar la estructura y tu código pueda procesar la respuesta.",
+          "Para que la respuesta sea más lenta.",
+          "Porque el modelo no entiende texto libre.",
+        ],
+        correctIndex: 0,
+        explanation: "Un formato definido hace la respuesta predecible, lo que es clave cuando otro programa va a leerla.",
+      },
+      {
+        id: "ai-q10",
+        question: "Necesitas resumir un texto, clasificarlo y redactar una respuesta. ¿Qué estrategia ayuda más?",
+        options: [
+          "Escribir todo el prompt en mayúsculas.",
+          "Hacerlo en un solo mensaje vago.",
+          "Dividir la tarea en pasos o prompts encadenados que puedas probar por separado.",
+        ],
+        correctIndex: 2,
+        explanation: "Las tareas complejas se resuelven mejor en pasos pequeños, que además son más fáciles de probar y corregir.",
+      },
+      {
+        id: "ai-q11",
+        question: "¿Dónde debe guardarse y usarse la GEMINI_API_KEY en un proyecto Next.js?",
+        options: [
+          "En una variable con el prefijo NEXT_PUBLIC_ para que el frontend pueda usarla.",
+          "Escrita directamente en un componente del frontend.",
+          "En una variable de entorno de servidor, usada solo en Route Handlers o Server Actions, y nunca en Git.",
+        ],
+        correctIndex: 2,
+        explanation: "El prefijo NEXT_PUBLIC_ expone la variable al navegador. La clave debe vivir únicamente en el servidor.",
+      },
+      {
+        id: "ai-q12",
+        question: "Subiste tu API key por accidente a un repositorio público. ¿Qué haces primero?",
+        options: [
+          "Borrar el commit y no hacer nada más.",
+          "Revocar la clave y generar una nueva.",
+          "Esperar a ver si alguien la usa.",
+        ],
+        correctIndex: 1,
+        explanation: "Aunque borres el commit, la clave queda en el historial y puede haber sido copiada. Hay que revocarla y crear otra de inmediato.",
+      },
+      {
+        id: "ai-q13",
+        question: "¿Por qué la llamada a Gemini debe hacerse desde el backend y no desde el navegador?",
+        options: [
+          "Porque el navegador no soporta fetch.",
+          "Porque todo lo que corre en el navegador es visible, así que expondrías la clave y tu cuota.",
+          "Para que la respuesta del modelo llegue más rápido.",
+        ],
+        correctIndex: 1,
+        explanation: "Cualquier persona puede inspeccionar el código y las peticiones del navegador. Si la clave está ahí, puede ser copiada y usada.",
+      },
+      {
+        id: "ai-q14",
+        question: "¿Cuál de estos datos NO debes enviar en un prompt?",
+        options: [
+          "Una pregunta general sobre un concepto.",
+          "Un fragmento de código público de ejemplo.",
+          "Contraseñas, tokens o datos personales de clientes.",
+        ],
+        correctIndex: 2,
+        explanation: "Envía solo lo mínimo necesario. Los datos sensibles y la información confidencial no deben salir de tus sistemas sin autorización.",
+      },
+      {
+        id: "ai-q15",
+        question: "Tu endpoint recibe un JSON generado por el modelo. ¿Qué haces con él antes de usarlo?",
+        options: [
+          "Mostrarlo directamente: el modelo siempre respeta el formato.",
+          "Parsearlo y validarlo con un esquema (por ejemplo Zod), manejando el caso en que sea inválido.",
+          "Ignorar los errores y mostrar lo que haya.",
+        ],
+        correctIndex: 1,
+        explanation: "La IA es una sugerencia, no una garantía. Aunque se pida JSON, el contenido puede venir incompleto o con otra forma, así que se valida igual que cualquier entrada externa.",
+      },
+      {
+        id: "ai-q16",
+        question: "¿Qué configuras en la llamada a la API para pedir que la respuesta salga como JSON?",
+        options: [
+          "responseMimeType con el valor application/json en la configuración.",
+          "Cambiar el método de la petición a PATCH.",
+          "Subir la temperatura al máximo.",
+        ],
+        correctIndex: 0,
+        explanation: "La salida estructurada mejora el formato, pero sigue siendo necesario validar el contenido de la respuesta.",
+      },
+      {
+        id: "ai-q17",
+        question: "La llamada a Gemini falla o se excede el límite de uso. ¿Cómo debe responder tu endpoint?",
+        options: [
+          "Enviando al usuario el error completo con el stack.",
+          "Registrando el detalle en el servidor y devolviendo un mensaje genérico con un código de error adecuado.",
+          "Dejando la petición colgada sin responder.",
+        ],
+        correctIndex: 1,
+        explanation: "El detalle interno solo sirve al equipo. Al usuario se le da un mensaje genérico para no filtrar información y para que la app no se rompa.",
+      },
+      {
+        id: "ai-q18",
+        question: "Cambiaste el prompt y quieres saber si mejoró. ¿Qué haces?",
+        options: [
+          "Probarlo con un conjunto fijo de casos de ejemplo y comparar los resultados.",
+          "Confiar en tu intuición con una sola prueba.",
+          "Borrar los casos anteriores para no confundirte.",
+        ],
+        correctIndex: 0,
+        explanation: "Un conjunto fijo de casos permite comparar de forma objetiva antes y después de cada cambio, y detectar si algo que funcionaba dejó de funcionar.",
+      },
+      {
+        id: "ai-q19",
+        question: "La IA generó código para tu tarea. ¿Qué haces antes de entregarlo?",
+        options: [
+          "Subirlo directamente: la IA no se equivoca.",
+          "Borrar los comentarios para que parezca tuyo.",
+          "Entenderlo, ejecutarlo y probarlo.",
+        ],
+        correctIndex: 2,
+        explanation: "La responsabilidad del resultado es tuya. Si no puedes explicar el código, no debes subirlo.",
+      },
+      {
+        id: "ai-q20",
+        question: "¿Cuál es la mejor actitud al usar IA en tu pasantía?",
+        options: [
+          "Ocultar que la usaste.",
+          "Usarla como asistente, verificar sus resultados y ser transparente sobre su uso.",
+          "Aceptar siempre la primera respuesta.",
+        ],
+        correctIndex: 1,
+        explanation: "La IA acelera tu trabajo, pero no reemplaza tu criterio. Verifica, entiende lo que entregas y comunica con transparencia cuándo la usaste.",
       },
     ],
     resources: [
       { label: "Google AI Studio", url: "https://aistudio.google.com/", type: "Referencia" },
-      { label: "Documentación de Gemini API", url: "https://ai.google.dev/gemini-api/docs", type: "Documentación" },
+      { label: "Documentación oficial de la API de Gemini", url: "https://ai.google.dev/gemini-api/docs", type: "Documentación" },
+      { label: "Guía de inicio rápido de la API de Gemini", url: "https://ai.google.dev/gemini-api/docs/quickstart", type: "Guía" },
     ],
   },
 ];
