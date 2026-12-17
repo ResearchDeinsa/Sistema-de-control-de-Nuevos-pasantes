@@ -13,6 +13,8 @@ export interface ModuleBadgeData {
   videoDuration: string;
   instructor: string;
   criteria: string;
+  shortVideoId?: string;
+  shortVideoTitle?: string;
 }
 
 export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
@@ -31,6 +33,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "28 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "gybr6VpYQlw",
+    shortVideoTitle: "Introducción a Git y GitHub"
   },
   "mod-2-react-nextjs": {
     moduleId: "mod-2-react-nextjs",
@@ -47,6 +51,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "35 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "0ly1vF0P6LY",
+    shortVideoTitle: "¿Qué es Next.js? Descubre el framework que está revolucionando el desarrollo web"
   },
   "mod-3-nodejs-express": {
     moduleId: "mod-3-nodejs-express",
@@ -63,6 +69,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "30 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "HKK2-U-g4QU",
+    shortVideoTitle: "¿Qué es Node.js y para qué sirve?"
   },
   "mod-4-supabase-firebase": {
     moduleId: "mod-4-supabase-firebase",
@@ -79,6 +87,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "32 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "cCioqjOgeJI",
+    shortVideoTitle: "¿Qué es Supabase? Explicación en 60 segundos"
   },
   "mod-5-notion": {
     moduleId: "mod-5-notion",
@@ -89,12 +99,14 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     accentColor: "#475569",
     glowColor: "rgba(71, 85, 105, 0.35)",
     description: "Estructuración ágil de proyectos, bases de datos vinculadas, documentación técnica clara y plantillas reutilizables.",
-    youtubeId: "0oxv5Z0i2Xk",
-    youtubeUrl: "https://www.youtube.com/embed/0oxv5Z0i2Xk",
-    videoTitle: "Masterclass: Organización de Proyectos y Documentación Técnica en Notion",
-    videoDuration: "20 min",
+    youtubeId: "VjQcV1WhRo8",
+    youtubeUrl: "https://www.youtube.com/embed/VjQcV1WhRo8",
+    videoTitle: "Cómo Empezar En Notion (Sin Volverte Loco) - Primeros Pasos Para Principiantes - Tutorial 2026",
+    videoDuration: "28 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "61yxEOrDHAQ",
+    shortVideoTitle: "Como organizar tus tareas usando Notion (para principiantes)"
   },
   "mod-6-make": {
     moduleId: "mod-6-make",
@@ -105,12 +117,14 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     accentColor: "#7C3AED",
     glowColor: "rgba(124, 58, 237, 0.35)",
     description: "Diseño de escenarios integrados sin código, webhooks instantáneos, enrutamiento condicional y optimización de operaciones.",
-    youtubeId: "pEwWv2P4D4E",
-    youtubeUrl: "https://www.youtube.com/embed/pEwWv2P4D4E",
-    videoTitle: "Masterclass: Integraciones y Automatizaciones Avanzadas con Make",
-    videoDuration: "25 min",
+    youtubeId: "SF4_gbjsWTI",
+    youtubeUrl: "https://www.youtube.com/embed/SF4_gbjsWTI",
+    videoTitle: "Tutorial de Make.com para Principiantes (2026) – Guía Completa",
+    videoDuration: "19 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "gybr6VpYQlw",
+    shortVideoTitle: "Introducción a Git y GitHub"
   },
   "mod-7-n8n": {
     moduleId: "mod-7-n8n",
@@ -122,11 +136,13 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     glowColor: "rgba(234, 88, 12, 0.35)",
     description: "Construcción de flujos auto-hospedados, transformaciones complejas con nodos Code/Set, llamadas HTTP y microservicios.",
     youtubeId: "1v0p3F8w2cM",
-    youtubeUrl: "https://www.youtube.com/embed/1v0p3F8w2cM",
-    videoTitle: "Masterclass: Automatización de Flujos y Webhooks con n8n",
+    youtubeUrl: "https://www.youtube.com/embed/RGNCtAj0298",
+    videoTitle: "¿Qué es n8n y para qué sirve?",
     videoDuration: "30 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "k3YUGsfPRPg",
+    shortVideoTitle: "Qué es N8n y cómo crear tu primer agente"
   },
   "mod-8-ia-gemini": {
     moduleId: "mod-8-ia-gemini",
@@ -137,12 +153,14 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     accentColor: "#D97706",
     glowColor: "rgba(217, 119, 6, 0.35)",
     description: "Ingeniería de prompts estructurada, System Instructions, llamadas backend seguras con Gemini API y evaluación responsable.",
-    youtubeId: "0L_bC5QO8rI",
-    youtubeUrl: "https://www.youtube.com/embed/0L_bC5QO8rI",
-    videoTitle: "Masterclass: Google Gemini Studio & AI API para Desarrolladores",
-    videoDuration: "35 min",
+    youtubeId: "7cQzTj2Waig",
+    youtubeUrl: "https://www.youtube.com/embed/7cQzTj2Waig",
+    videoTitle: "Google AI Studio en 16 Minutos: De Cero a Pro",
+    videoDuration: "17 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "rb9ns5Xs-bE",
+    shortVideoTitle: "Que es Prompt y como crear un buen Prompt"
   },
 };
 

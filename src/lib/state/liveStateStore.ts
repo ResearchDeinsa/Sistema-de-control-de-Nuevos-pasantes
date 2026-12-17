@@ -10,6 +10,8 @@ import {
   AttendanceRecord,
   AttendanceShift,
   ChatMessage,
+  ControlWheelEntry,
+  ControlWheelNote,
   EditableModule,
   INITIAL_ABSENCES,
   INITIAL_AGENDA,
@@ -20,27 +22,45 @@ import {
   INITIAL_DEPARTMENTS,
   INITIAL_FEEDBACKS,
   INITIAL_LEADERS,
+  INITIAL_LICITACIONES,
   INITIAL_MODULES,
   INITIAL_PASANTES,
+  INITIAL_POLICY_DOCUMENTS,
   INITIAL_SPECIAL_SCHEDULES,
   INITIAL_SUGGESTIONS,
   INITIAL_SUPER_ADMINS,
   INITIAL_TASKS,
+  INITIAL_TRELLO_CARDS,
+  INITIAL_TRELLO_PROJECTS,
+  INITIAL_WEBMAIL_SYNC_STATUS,
+  INITIAL_ZOOM_SYNC_STATUS,
   ALL_DEPARTMENTS_SECTOR,
   isAllDepartmentsSector,
   isFixedIngenierosEmail,
   isGlobalSupervisorEmail,
   LeaderUser,
+  LicitacionItem,
+  LicitacionStatus,
+  LicitacionSubfase,
   LiveAppState,
   mergePasanteProgress,
   ModuleOverrideData,
+  normalizeFixedDepartment,
   PasanteActivityLog,
   PasanteOnboardingProgress,
   PasanteSessionLog,
   PasanteTask,
   PasanteUser,
+  PlatformFeedbackItem,
+  PlatformFeedbackStatus,
+  PolicyDocumentItem,
   SpecialScheduleGrant,
   SuggestionMailboxItem,
+  TrelloCard,
+  TrelloProject,
+  WebmailSyncStatus,
+  ZoomParticipantSegment,
+  ZoomSyncStatus,
 } from "@/src/services/adminTypes";
 import { getCostaRicaNow } from "@/src/lib/time/costaRicaTime";
 
@@ -66,6 +86,8 @@ declare global {
   var __deinsaMutationQueue: Promise<unknown> | undefined;
   var __deinsaStorageError: string | undefined;
   var __deinsaSupabaseVerified: boolean | undefined;
+  var __deinsaTableMissingAt: number | undefined;
+  var __deinsaBucketReady: boolean | undefined;
 }
 
 export type StorageBackendMode = "supabase" | "local-file" | "vercel-ephemeral";
@@ -114,7 +136,7 @@ function createSecretLeaderPasante(): PasanteUser {
     email: "ingenieros2026@gmail.com",
     role: "pasante",
     status: "activo",
-    department: "Ingeniería - R&D",
+    department: "Research and Developer",
     project: "Plataforma Onboarding",
     rejectedDepartments: [],
     modulesCompleted: 8,
@@ -153,8 +175,12 @@ function ensureSecretLeaderPasante(state: LiveAppState): boolean {
     existing.status = "activo";
     changed = true;
   }
-  if (!existing.department || existing.department === "Sin asignar") {
-    existing.department = "Ingeniería - R&D";
+  const normalizedDept = normalizeFixedDepartment(existing.department);
+  if (!normalizedDept || normalizedDept === "Sin asignar") {
+    existing.department = "Research and Developer";
+    changed = true;
+  } else if (normalizedDept !== existing.department) {
+    existing.department = normalizedDept;
     changed = true;
   }
   if (!existing.project || existing.project === "Sin asignar") {
@@ -231,6 +257,99 @@ function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
     state.specialSchedules = [];
     changed = true;
   }
+  if (!Array.isArray(state.licitaciones)) {
+    state.licitaciones = [];
+    changed = true;
+  }
+  if (!Array.isArray(state.policyDocuments) || state.policyDocuments.length === 0) {
+    state.policyDocuments = structuredClone(INITIAL_POLICY_DOCUMENTS);
+    changed = true;
+  }
+  if (!state.webmailSyncStatus) {
+    state.webmailSyncStatus = structuredClone(INITIAL_WEBMAIL_SYNC_STATUS);
+    changed = true;
+  }
+  if (!state.zoomSyncStatus) {
+    state.zoomSyncStatus = structuredClone(INITIAL_ZOOM_SYNC_STATUS);
+    changed = true;
+  }
+  if (!Array.isArray(state.zoomSegments)) {
+    state.zoomSegments = [];
+    changed = true;
+  }
+  if (!state.zoomPersonAliases) {
+    state.zoomPersonAliases = {};
+    changed = true;
+  }
+  if (!Array.isArray(state.controlWheelHistory)) {
+    state.controlWheelHistory = [];
+    changed = true;
+  }
+  if (!Array.isArray(state.platformFeedbacks)) {
+    state.platformFeedbacks = [];
+    changed = true;
+  }
+  if (!Array.isArray(state.trelloProjects) || state.trelloProjects.length === 0) {
+    state.trelloProjects = structuredClone(INITIAL_TRELLO_PROJECTS);
+    changed = true;
+  }
+  if (!Array.isArray(state.trelloCards)) {
+    state.trelloCards = structuredClone(INITIAL_TRELLO_CARDS);
+    changed = true;
+  }
+  if (typeof state.controlWheelCycle !== "number" || state.controlWheelCycle < 1) {
+    state.controlWheelCycle = 1;
+    changed = true;
+  }
+
+  // Mantener únicamente los 4 departamentos fijos configurados
+  const targetDepts = [...INITIAL_DEPARTMENTS];
+  const deptsMismatch =
+    !Array.isArray(state.departments) ||
+    state.departments.length !== targetDepts.length ||
+    targetDepts.some((d, i) => state.departments[i] !== d);
+  if (deptsMismatch) {
+    state.departments = targetDepts;
+    changed = true;
+  }
+
+  for (const p of state.pasantes) {
+    const norm = normalizeFixedDepartment(p.department);
+    if (norm && norm !== p.department) {
+      p.department = norm;
+      changed = true;
+    }
+    if (Array.isArray(p.rejectedDepartments) && p.rejectedDepartments.length > 0) {
+      const nextRej = Array.from(
+        new Set(p.rejectedDepartments.map((d) => normalizeFixedDepartment(d)).filter(Boolean))
+      );
+      if (JSON.stringify(nextRej) !== JSON.stringify(p.rejectedDepartments)) {
+        p.rejectedDepartments = nextRej;
+        changed = true;
+      }
+    }
+  }
+  for (const l of state.leaders) {
+    const norm = normalizeFixedDepartment(l.sector);
+    if (norm && norm !== l.sector) {
+      l.sector = norm;
+      changed = true;
+    }
+  }
+
+  // Evitar duplicación: quien sea Líder no debe figurar en lista de Pasantes
+  const leaderEmails = new Set(
+    state.leaders.map((l) => l.email.trim().toLowerCase())
+  );
+  const filteredPasantes = state.pasantes.filter(
+    (p) =>
+      isFixedIngenierosEmail(p.email) ||
+      !leaderEmails.has(p.email.trim().toLowerCase())
+  );
+  if (filteredPasantes.length !== state.pasantes.length) {
+    state.pasantes = filteredPasantes;
+    changed = true;
+  }
 
   const todayCR = getCostaRicaNow().dateStr;
   for (const shift of ["morning", "afternoon"] as AttendanceShift[]) {
@@ -271,6 +390,18 @@ function createInitialState(): LiveAppState {
     absences: structuredClone(INITIAL_ABSENCES),
     suggestions: structuredClone(INITIAL_SUGGESTIONS),
     specialSchedules: structuredClone(INITIAL_SPECIAL_SCHEDULES),
+    licitaciones: structuredClone(INITIAL_LICITACIONES),
+    webmailSyncStatus: structuredClone(INITIAL_WEBMAIL_SYNC_STATUS),
+    policyDocuments: structuredClone(INITIAL_POLICY_DOCUMENTS),
+    zoomSegments: [],
+    zoomSyncStatus: structuredClone(INITIAL_ZOOM_SYNC_STATUS),
+    zoomPersonAliases: {},
+    controlWheelHistory: [],
+    controlWheelCycle: 1,
+    controlWheelNotes: [],
+    platformFeedbacks: [],
+    trelloProjects: structuredClone(INITIAL_TRELLO_PROJECTS),
+    trelloCards: structuredClone(INITIAL_TRELLO_CARDS),
   };
   ensureSecretLeaderPasante(initial);
   ensureGlobalSupervisorLeader(initial);
@@ -328,10 +459,7 @@ function normalizeParsedState(parsed: Partial<LiveAppState>): LiveAppState {
   return {
     ...createInitialState(),
     ...parsed,
-    departments:
-      Array.isArray(parsed.departments) && parsed.departments.length > 0
-        ? parsed.departments
-        : [...INITIAL_DEPARTMENTS],
+    departments: [...INITIAL_DEPARTMENTS],
     moduleOverrides: parsed.moduleOverrides || {},
     attendanceConfig: {
       ...structuredClone(INITIAL_ATTENDANCE_CONFIG),
@@ -347,6 +475,42 @@ function normalizeParsedState(parsed: Partial<LiveAppState>): LiveAppState {
     suggestions: Array.isArray(parsed.suggestions) ? parsed.suggestions : [],
     specialSchedules: Array.isArray(parsed.specialSchedules)
       ? parsed.specialSchedules
+      : [],
+    licitaciones: Array.isArray(parsed.licitaciones)
+      ? parsed.licitaciones.filter((l) => l && Array.isArray(l.subfases))
+      : [],
+    webmailSyncStatus: parsed.webmailSyncStatus
+      ? {
+          ...structuredClone(INITIAL_WEBMAIL_SYNC_STATUS),
+          ...parsed.webmailSyncStatus,
+          seenEmailKeys: Array.isArray(parsed.webmailSyncStatus.seenEmailKeys)
+            ? parsed.webmailSyncStatus.seenEmailKeys
+            : [],
+        }
+      : structuredClone(INITIAL_WEBMAIL_SYNC_STATUS),
+    policyDocuments:
+      Array.isArray(parsed.policyDocuments) && parsed.policyDocuments.length > 0
+        ? parsed.policyDocuments
+        : structuredClone(INITIAL_POLICY_DOCUMENTS),
+    zoomSegments: Array.isArray(parsed.zoomSegments)
+      ? parsed.zoomSegments
+      : [],
+    zoomSyncStatus: parsed.zoomSyncStatus
+      ? {
+          ...structuredClone(INITIAL_ZOOM_SYNC_STATUS),
+          ...parsed.zoomSyncStatus,
+        }
+      : structuredClone(INITIAL_ZOOM_SYNC_STATUS),
+    zoomPersonAliases: parsed.zoomPersonAliases || {},
+    controlWheelHistory: Array.isArray(parsed.controlWheelHistory)
+      ? parsed.controlWheelHistory
+      : [],
+    controlWheelCycle:
+      typeof parsed.controlWheelCycle === "number" && parsed.controlWheelCycle >= 1
+        ? parsed.controlWheelCycle
+        : 1,
+    platformFeedbacks: Array.isArray(parsed.platformFeedbacks)
+      ? parsed.platformFeedbacks
       : [],
   };
 }
@@ -390,59 +554,211 @@ function persistState(state: LiveAppState): void {
   }
 }
 
-function getSupabaseRestConfig(): { url: string; key: string } | null {
-  const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
-  const key =
+function getSupabaseRestConfig(): {
+  url: string;
+  key: string;
+  hasSecret: boolean;
+} | null {
+  const url = (
+    process.env.NEXT_PUBLIC_SUPABASE_URL ||
+    process.env.SUPABASE_URL ||
+    ""
+  )
+    .trim()
+    .replace(/\/+$/, "");
+  const secret = (
+    process.env.SUPABASE_SECRET_KEY ||
     process.env.SUPABASE_SERVICE_ROLE_KEY ||
-    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY;
+    ""
+  ).trim();
+  const pub = (
+    process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY ||
+    process.env.SUPABASE_PUBLISHABLE_KEY ||
+    ""
+  ).trim();
+  const key = secret || pub;
   if (!url || !key) return null;
-  return { url: url.replace(/\/+$/, ""), key };
+  return { url, key, hasSecret: Boolean(secret) };
 }
 
-async function loadStateWithMetaFromSupabase(): Promise<{
+function supabaseHeaders(key: string): Record<string, string> {
+  if (key.startsWith("sb_")) {
+    return { apikey: key };
+  }
+  return {
+    apikey: key,
+    Authorization: `Bearer ${key}`,
+  };
+}
+
+const STORAGE_BUCKET = "deinsa-live-state";
+const STORAGE_OBJECT = "global.json";
+
+async function ensureStorageBucket(cfg: {
+  url: string;
+  key: string;
+}): Promise<boolean> {
+  if (globalThis.__deinsaBucketReady) return true;
+  try {
+    const res = await fetch(`${cfg.url}/storage/v1/bucket`, {
+      method: "POST",
+      headers: {
+        ...supabaseHeaders(cfg.key),
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({
+        id: STORAGE_BUCKET,
+        name: STORAGE_BUCKET,
+        public: false,
+      }),
+      cache: "no-store",
+    });
+    if (res.ok || res.status === 409) {
+      globalThis.__deinsaBucketReady = true;
+      return true;
+    }
+    const txt = await res.text().catch(() => "");
+    if (res.status === 400 && /already exists|duplicate/i.test(txt)) {
+      globalThis.__deinsaBucketReady = true;
+      return true;
+    }
+  } catch {
+    // ignore
+  }
+  return false;
+}
+
+async function loadFromStorageBucket(cfg: {
+  url: string;
+  key: string;
+}): Promise<{
+  mode: "storage";
   state: LiveAppState;
   updatedAt: string | null;
 } | null> {
-  const cfg = getSupabaseRestConfig();
-  if (!cfg) return null;
   try {
     const res = await fetch(
-      `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state,updated_at`,
+      `${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${STORAGE_OBJECT}`,
       {
-        headers: {
-          apikey: cfg.key,
-          Authorization: `Bearer ${cfg.key}`,
-        },
+        headers: supabaseHeaders(cfg.key),
         cache: "no-store",
       }
     );
     if (!res.ok) {
-      globalThis.__deinsaSupabaseVerified = false;
-      globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      globalThis.__deinsaStorageError = `storage_get_${res.status}`;
       return null;
     }
-    globalThis.__deinsaSupabaseVerified = true;
-    globalThis.__deinsaStorageError = undefined;
-    const rows = (await res.json()) as Array<{
-      state?: Partial<LiveAppState>;
-      updated_at?: string;
-    }>;
-    const raw = rows?.[0]?.state;
+    const raw = (await res.json()) as Partial<LiveAppState>;
     if (!raw || !Array.isArray(raw.pasantes)) return null;
     const normalized = normalizeParsedState(raw);
     ensureSecretLeaderPasante(normalized);
     ensureGlobalSupervisorLeader(normalized);
     ensureDailyAttendanceDefaults(normalized);
+    globalThis.__deinsaSupabaseVerified = true;
+    globalThis.__deinsaStorageError = undefined;
+    globalThis.__deinsaBucketReady = true;
     return {
+      mode: "storage",
       state: normalized,
-      updatedAt: rows?.[0]?.updated_at || null,
+      updatedAt: res.headers.get("etag") || null,
     };
+  } catch (err) {
+    globalThis.__deinsaStorageError =
+      err instanceof Error ? err.message : "storage_network_error";
+    return null;
+  }
+}
+
+async function saveToStorageBucket(
+  cfg: { url: string; key: string },
+  state: LiveAppState
+): Promise<"saved" | "skipped"> {
+  try {
+    await ensureStorageBucket(cfg);
+    const res = await fetch(
+      `${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${STORAGE_OBJECT}`,
+      {
+        method: "POST",
+        headers: {
+          ...supabaseHeaders(cfg.key),
+          "Content-Type": "application/json",
+          "x-upsert": "true",
+        },
+        body: JSON.stringify(state),
+        cache: "no-store",
+      }
+    );
+    if (res.ok) {
+      globalThis.__deinsaSupabaseVerified = true;
+      globalThis.__deinsaStorageError = undefined;
+      globalThis.__deinsaBucketReady = true;
+      return "saved";
+    }
+    globalThis.__deinsaSupabaseVerified = false;
+    globalThis.__deinsaStorageError = `storage_post_${res.status}`;
+    return "skipped";
   } catch (err) {
     globalThis.__deinsaSupabaseVerified = false;
     globalThis.__deinsaStorageError =
-      err instanceof Error ? err.message : "supabase_network_error";
-    return null;
+      err instanceof Error ? err.message : "storage_write_error";
+    return "skipped";
   }
+}
+
+async function loadStateWithMetaFromSupabase(): Promise<{
+  mode: "table" | "storage";
+  state: LiveAppState;
+  updatedAt: string | null;
+} | null> {
+  const cfg = getSupabaseRestConfig();
+  if (!cfg) return null;
+
+  const tableRecentlyMissing =
+    Boolean(globalThis.__deinsaTableMissingAt) &&
+    Date.now() - (globalThis.__deinsaTableMissingAt || 0) < 60000;
+
+  if (!tableRecentlyMissing) {
+    try {
+      const res = await fetch(
+        `${cfg.url}/rest/v1/app_live_state?id=eq.global&select=state,updated_at`,
+        {
+          headers: supabaseHeaders(cfg.key),
+          cache: "no-store",
+        }
+      );
+      if (res.ok) {
+        globalThis.__deinsaSupabaseVerified = true;
+        globalThis.__deinsaStorageError = undefined;
+        globalThis.__deinsaTableMissingAt = undefined;
+        const rows = (await res.json()) as Array<{
+          state?: Partial<LiveAppState>;
+          updated_at?: string;
+        }>;
+        const raw = rows?.[0]?.state;
+        if (!raw || !Array.isArray(raw.pasantes)) return null;
+        const normalized = normalizeParsedState(raw);
+        ensureSecretLeaderPasante(normalized);
+        ensureGlobalSupervisorLeader(normalized);
+        ensureDailyAttendanceDefaults(normalized);
+        return {
+          mode: "table",
+          state: normalized,
+          updatedAt: rows?.[0]?.updated_at || null,
+        };
+      }
+      if (res.status === 404) {
+        globalThis.__deinsaTableMissingAt = Date.now();
+      } else {
+        globalThis.__deinsaSupabaseVerified = false;
+        globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      }
+    } catch (err) {
+      globalThis.__deinsaStorageError =
+        err instanceof Error ? err.message : "supabase_network_error";
+    }
+  }
+
+  return loadFromStorageBucket(cfg);
 }
 
 async function loadStateFromSupabase(): Promise<LiveAppState | null> {
@@ -452,77 +768,102 @@ async function loadStateFromSupabase(): Promise<LiveAppState | null> {
   return loaded.state;
 }
 
+function toPostgresSafeJson(payload: unknown): string {
+  return JSON.stringify(payload, (_key, value) =>
+    typeof value === "string" ? value.replace(/\u0000/g, "") : value
+  );
+}
+
 async function saveStateToSupabase(
   state: LiveAppState,
-  expectedUpdatedAt?: string | null
+  expectedUpdatedAt?: string | null,
+  preferredMode?: "table" | "storage"
 ): Promise<"saved" | "conflict" | "skipped"> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return "skipped";
-  const nextUpdatedAt = new Date().toISOString();
-  try {
-    if (expectedUpdatedAt) {
-      const patchRes = await fetch(
-        `${cfg.url}/rest/v1/app_live_state?id=eq.global&updated_at=eq.${encodeURIComponent(
-          expectedUpdatedAt
-        )}`,
-        {
-          method: "PATCH",
-          headers: {
-            apikey: cfg.key,
-            Authorization: `Bearer ${cfg.key}`,
-            "Content-Type": "application/json",
-            Prefer: "return=representation",
-          },
-          body: JSON.stringify({ state, updated_at: nextUpdatedAt }),
-          cache: "no-store",
+
+  const tableRecentlyMissing =
+    preferredMode === "storage" ||
+    (Boolean(globalThis.__deinsaTableMissingAt) &&
+      Date.now() - (globalThis.__deinsaTableMissingAt || 0) < 60000);
+
+  if (!tableRecentlyMissing) {
+    const nextUpdatedAt = new Date().toISOString();
+    try {
+      if (expectedUpdatedAt && preferredMode === "table") {
+        const patchRes = await fetch(
+          `${cfg.url}/rest/v1/app_live_state?id=eq.global&updated_at=eq.${encodeURIComponent(
+            expectedUpdatedAt
+          )}`,
+          {
+            method: "PATCH",
+            headers: {
+              ...supabaseHeaders(cfg.key),
+              "Content-Type": "application/json",
+              Prefer: "return=representation",
+            },
+            body: toPostgresSafeJson({ state, updated_at: nextUpdatedAt }),
+            cache: "no-store",
+          }
+        );
+        if (patchRes.ok) {
+          const updatedRows = (await patchRes.json()) as unknown[];
+          if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+            globalThis.__deinsaSupabaseVerified = true;
+            globalThis.__deinsaStorageError = undefined;
+            return "saved";
+          }
+          return "conflict";
         }
-      );
-      if (patchRes.ok) {
-        const updatedRows = (await patchRes.json()) as unknown[];
-        if (Array.isArray(updatedRows) && updatedRows.length > 0) {
+        if (patchRes.status === 404) {
+          globalThis.__deinsaTableMissingAt = Date.now();
+        } else {
+          globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+        }
+      }
+
+      if (!globalThis.__deinsaTableMissingAt) {
+        const postRes = await fetch(
+          `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
+          {
+            method: "POST",
+            headers: {
+              ...supabaseHeaders(cfg.key),
+              "Content-Type": "application/json",
+              Prefer: "resolution=merge-duplicates,return=minimal",
+            },
+            body: toPostgresSafeJson([{ id: "global", state, updated_at: nextUpdatedAt }]),
+            cache: "no-store",
+          }
+        );
+        if (postRes.ok) {
           globalThis.__deinsaSupabaseVerified = true;
           globalThis.__deinsaStorageError = undefined;
           return "saved";
         }
-        return "conflict";
+        if (postRes.status === 404) {
+          globalThis.__deinsaTableMissingAt = Date.now();
+        } else {
+          globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
+        }
       }
-      globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+    } catch (err) {
+      globalThis.__deinsaStorageError =
+        err instanceof Error ? err.message : "supabase_write_error";
     }
-
-    const postRes = await fetch(
-      `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
-      {
-        method: "POST",
-        headers: {
-          apikey: cfg.key,
-          Authorization: `Bearer ${cfg.key}`,
-          "Content-Type": "application/json",
-          Prefer: "resolution=merge-duplicates,return=minimal",
-        },
-        body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
-        cache: "no-store",
-      }
-    );
-    if (postRes.ok) {
-      globalThis.__deinsaSupabaseVerified = true;
-      globalThis.__deinsaStorageError = undefined;
-      return "saved";
-    }
-    globalThis.__deinsaSupabaseVerified = false;
-    globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
-    return "skipped";
-  } catch (err) {
-    globalThis.__deinsaSupabaseVerified = false;
-    globalThis.__deinsaStorageError =
-      err instanceof Error ? err.message : "supabase_write_error";
-    return "skipped";
   }
+
+  return saveToStorageBucket(cfg, state);
 }
 
 export async function getLiveStateAsync(): Promise<LiveAppState> {
   const remote = await loadStateFromSupabase();
   if (remote) return remote;
-  return getLiveState();
+  const local = getLiveState();
+  if (getSupabaseRestConfig()) {
+    await saveStateToSupabase(local);
+  }
+  return local;
 }
 
 export async function applyLiveActionAsync(
@@ -541,7 +882,8 @@ export async function applyLiveActionAsync(
       const updated = applyLiveActionOnState(workingCopy, action);
       const saveResult = await saveStateToSupabase(
         updated,
-        remote?.updatedAt ?? null
+        remote?.updatedAt ?? null,
+        remote?.mode
       );
       if (saveResult !== "conflict") {
         globalThis.__deinsaLiveState = updated;
@@ -566,6 +908,12 @@ export async function resetLiveStateAsync(): Promise<LiveAppState> {
 }
 
 export type LiveStateAction =
+  | {
+    type: "respond_agenda_meeting";
+    eventId: string;
+    participantEmail: string;
+    response: "accepted" | "declined" | "maybe";
+    }
   | { type: "register_pasante"; id?: string; name: string; email: string }
   | {
       type: "ping_presence";
@@ -694,6 +1042,100 @@ export type LiveStateAction =
   | { type: "upsert_special_schedule"; grant: SpecialScheduleGrant }
   | { type: "toggle_special_schedule"; grantId: string }
   | { type: "delete_special_schedule"; grantId: string }
+  | { type: "upsert_licitacion"; item: LicitacionItem }
+  | { type: "import_licitaciones"; items: LicitacionItem[] }
+  | {
+      type: "approve_licitacion_alert";
+      licitacionId: string;
+      approvedByName: string;
+      approvedByEmail: string;
+    }
+  | {
+      type: "claim_licitacion_subfase";
+      licitacionId: string;
+      subfaseId: string;
+      userEmail: string;
+      userName: string;
+    }
+  | {
+      type: "assign_licitacion_subfase";
+      licitacionId: string;
+      subfaseId: string;
+      targetEmail: string;
+      targetName: string;
+      assignedByName: string;
+    }
+  | {
+      type: "toggle_licitacion_subfase";
+      licitacionId: string;
+      subfaseId: string;
+      userName: string;
+    }
+  | {
+      type: "add_licitacion_subfase";
+      licitacionId: string;
+      subfase: LicitacionSubfase;
+    }
+  | { type: "delete_licitacion"; licitacionId: string }
+  | {
+      type: "update_webmail_sync_status";
+      status: Partial<WebmailSyncStatus>;
+    }
+  | { type: "upsert_policy_document"; doc: PolicyDocumentItem }
+  | { type: "delete_policy_document"; docId: string }
+  | {
+      type: "upsert_zoom_segments";
+      segments: ZoomParticipantSegment[];
+      replaceSource?: "zoom_api" | "zoom_csv";
+    }
+  | {
+      type: "update_zoom_sync_status";
+      status: Partial<ZoomSyncStatus>;
+    }
+  | {
+      type: "set_zoom_person_alias";
+      normalizedZoomName: string;
+      pasanteEmail: string;
+    }
+  | {
+      type: "add_control_wheel_entry";
+      entry: ControlWheelEntry;
+      nextCycle?: number;
+    }
+  | {
+      type: "excuse_control_wheel_entry";
+      entryId: string;
+      reason: string;
+      excusedByName: string;
+    }
+  | { type: "reset_control_wheel_cycle" }
+  | { type: "add_control_wheel_note"; note: ControlWheelNote }
+  | { type: "delete_control_wheel_note"; noteId: string }
+  | { type: "submit_platform_feedback"; item: PlatformFeedbackItem }
+  | {
+      type: "approve_platform_feedback_alert";
+      feedbackId: string;
+      approvedByName: string;
+    }
+  | {
+      type: "update_platform_feedback_status";
+      feedbackId: string;
+      status: PlatformFeedbackStatus;
+      reviewedByName: string;
+    }
+  | { type: "delete_platform_feedback"; feedbackId: string }
+  | {
+      type: "sync_trello_board";
+      projects: TrelloProject[];
+      cards: TrelloCard[];
+    }
+  | {
+      type: "confirm_pasante_onboarding_week";
+      pasanteId: string;
+      confirmed: boolean;
+      leaderName?: string;
+    }
+  | { type: "clean_test_accounts_preserve_fixed" }
   | {
       type: "sync_client_snapshot";
       snapshot: Partial<
@@ -706,6 +1148,8 @@ export type LiveStateAction =
           | "suggestions"
           | "agenda"
           | "specialSchedules"
+          | "licitaciones"
+          | "policyDocuments"
         >
       >;
     };
@@ -799,7 +1243,7 @@ function touchPasanteSession(
     });
   }
 
-  target.sessionHistory = sessions.slice(0, 40);
+  target.sessionHistory = sessions.slice(0, 120);
   target.lastConnection = "En línea";
   target.connectedToday = true;
   target.lastSeenAt = now;
@@ -840,7 +1284,7 @@ function closePasanteSession(
     lastRoute = active.lastRoute || lastRoute;
   }
 
-  target.sessionHistory = sessions.slice(0, 40);
+  target.sessionHistory = sessions.slice(0, 120);
   target.lastConnection = "Desconectado";
   target.lastSeenAt = now;
   target.lastActivity = "Salió de la plataforma";
@@ -894,6 +1338,28 @@ function applyLiveActionOnState(
   action: LiveStateAction
 ): LiveAppState {
   switch (action.type) {
+    case "respond_agenda_meeting": {
+      const event = state.agenda.find((item) => item.id === action.eventId);
+
+      if (!event?.participants) {
+        return state;
+      }
+
+      const participants = event.participants;
+      event.participants = participants.map((participant) =>
+        participant.email.toLowerCase() ===
+        action.participantEmail.toLowerCase()
+          ? {
+              ...participant,
+              response: action.response,
+              respondedAt: Date.now(),
+            }
+          : participant
+      );
+
+      persistState(state);
+      return state;
+    }
     case "register_pasante": {
       const cleanEmail = action.email.trim().toLowerCase();
       if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") {
@@ -1051,34 +1517,31 @@ function applyLiveActionOnState(
 
       // Evitar que dos líderes de distintos departamentos se sobreescriban al mismo tiempo
       const curr = state.pasantes[idx];
+      const normalizedDept =
+        action.department === "Sin asignar"
+          ? "Sin asignar"
+          : normalizeFixedDepartment(action.department);
       if (
         !action.forceReassign &&
         curr.status === "activo" &&
         curr.department &&
         curr.department !== "Sin asignar" &&
-        curr.department !== action.department
+        curr.department !== normalizedDept
       ) {
         return state;
       }
 
-      if (
-        action.department !== "Sin asignar" &&
-        !state.departments.includes(action.department)
-      ) {
-        state.departments.push(action.department);
-      }
-
-      const isUnassigned = action.department === "Sin asignar";
+      const isUnassigned = normalizedDept === "Sin asignar";
       const existingRejected = curr.rejectedDepartments || [];
 
       state.pasantes[idx] = {
         ...curr,
-        department: action.department,
+        department: normalizedDept,
         project: isUnassigned ? "Sin asignar" : action.project,
         status: isUnassigned ? "pendiente_departamento" : "activo",
         rejectedDepartments: isUnassigned
           ? existingRejected
-          : existingRejected.filter((d) => d !== action.department),
+          : existingRejected.filter((d) => d !== normalizedDept),
         currentModuleTitle: isUnassigned
           ? "Bloqueado hasta asignación"
           : curr.currentModuleTitle.includes("Bloqueado")
@@ -1105,24 +1568,21 @@ function applyLiveActionOnState(
       );
       if (idx === -1) return state;
 
-      if (
-        action.department !== "Sin asignar" &&
-        !state.departments.includes(action.department)
-      ) {
-        state.departments.push(action.department);
-      }
-
-      const isUnassigned = action.department === "Sin asignar";
+      const normalizedDept =
+        action.department === "Sin asignar"
+          ? "Sin asignar"
+          : normalizeFixedDepartment(action.department);
+      const isUnassigned = normalizedDept === "Sin asignar";
       const existingRejected = state.pasantes[idx].rejectedDepartments || [];
 
       state.pasantes[idx] = {
         ...state.pasantes[idx],
-        department: action.department,
+        department: normalizedDept,
         project: isUnassigned ? "Sin asignar" : action.project,
         status: isUnassigned ? "pendiente_departamento" : "activo",
         rejectedDepartments: isUnassigned
           ? existingRejected
-          : existingRejected.filter((d) => d !== action.department),
+          : existingRejected.filter((d) => d !== normalizedDept),
         currentModuleTitle: isUnassigned
           ? "Bloqueado hasta asignación"
           : state.pasantes[idx].currentModuleTitle.includes("Bloqueado")
@@ -1203,39 +1663,26 @@ function applyLiveActionOnState(
     }
 
     case "create_department": {
-      const clean = action.name.trim();
-      if (
-        clean &&
-        !isAllDepartmentsSector(clean) &&
-        !state.departments.includes(clean)
-      ) {
-        state.departments.push(clean);
-        persistState(state);
-      }
+      // Mantener únicamente los 4 departamentos fijos configurados
+      state.departments = [...INITIAL_DEPARTMENTS];
       return state;
     }
 
     case "delete_department": {
-      state.departments = state.departments.filter((d) => d !== action.name);
-      state.pasantes = state.pasantes.map((p) =>
-        p.department === action.name && !isFixedIngenierosEmail(p.email)
-          ? {
-              ...p,
-              department: "Sin asignar",
-              status: "pendiente_departamento",
-              currentModuleTitle: "Bloqueado hasta asignación",
-            }
-          : p
-      );
-      persistState(state);
+      // Los 4 departamentos fijos no se eliminan
+      state.departments = [...INITIAL_DEPARTMENTS];
       return state;
     }
 
     case "assign_leader_department": {
       const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
       if (idx !== -1) {
-        state.leaders[idx].sector = action.sector;
-        if (action.sector !== "Sin asignar") {
+        const nextSector =
+          action.sector === "Sin asignar"
+            ? "Sin asignar"
+            : normalizeFixedDepartment(action.sector);
+        state.leaders[idx].sector = nextSector;
+        if (nextSector !== "Sin asignar") {
           state.leaders[idx].status = "activo";
           state.leaders[idx].permissions = {
             viewModuleProgress: true,
@@ -1247,12 +1694,6 @@ function applyLiveActionOnState(
           };
           if (state.leaders[idx].lastAccess.startsWith("Pendiente")) {
             state.leaders[idx].lastAccess = "Autorizado por Super Admin";
-          }
-          if (
-            !isAllDepartmentsSector(action.sector) &&
-            !state.departments.includes(action.sector)
-          ) {
-            state.departments.push(action.sector);
           }
         } else {
           state.leaders[idx].status = "bloqueado";
@@ -1293,6 +1734,11 @@ function applyLiveActionOnState(
     case "register_leader": {
       const cleanEmail = action.email.trim().toLowerCase();
       if (!cleanEmail) return state;
+      if (!isFixedIngenierosEmail(cleanEmail)) {
+        state.pasantes = state.pasantes.filter(
+          (p) => p.email.trim().toLowerCase() !== cleanEmail
+        );
+      }
       const existing = state.leaders.find(
         (l) => l.email.toLowerCase() === cleanEmail
       );
@@ -1330,11 +1776,15 @@ function applyLiveActionOnState(
     case "approve_leader": {
       const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
       if (idx === -1) return state;
-      const nextSector = action.sector?.trim() || state.leaders[idx].sector;
+      const rawSector = action.sector?.trim() || state.leaders[idx].sector;
+      const nextSector =
+        !rawSector || rawSector === "Sin asignar"
+          ? "Sin asignar"
+          : normalizeFixedDepartment(rawSector);
       state.leaders[idx] = {
         ...state.leaders[idx],
         status: "activo",
-        sector: nextSector && nextSector !== "Sin asignar" ? nextSector : "Sin asignar",
+        sector: nextSector,
         permissions: action.permissions ?? {
           viewModuleProgress: true,
           viewConnections: true,
@@ -1345,14 +1795,6 @@ function applyLiveActionOnState(
         },
         lastAccess: "Autorizado por Super Admin",
       };
-      if (
-        nextSector &&
-        nextSector !== "Sin asignar" &&
-        !isAllDepartmentsSector(nextSector) &&
-        !state.departments.includes(nextSector)
-      ) {
-        state.departments.push(nextSector);
-      }
       persistState(state);
       return state;
     }
@@ -1760,6 +2202,474 @@ function applyLiveActionOnState(
       return state;
     }
 
+    case "upsert_licitacion": {
+      const list = state.licitaciones || [];
+      const idx = list.findIndex((l) => l.id === action.item.id);
+      if (idx !== -1) {
+        list[idx] = { ...action.item, updatedAt: Date.now() };
+      } else {
+        list.unshift(action.item);
+      }
+      state.licitaciones = list;
+      persistState(state);
+      return state;
+    }
+
+    case "import_licitaciones": {
+      const list = state.licitaciones || [];
+      let changed = false;
+      for (const incoming of action.items || []) {
+        const duplicate = list.some(
+          (existing) =>
+            existing.id === incoming.id ||
+            (incoming.emailUid && existing.emailUid === incoming.emailUid) ||
+            (incoming.code &&
+              existing.code.toLowerCase() === incoming.code.toLowerCase() &&
+              existing.sourceFolder === incoming.sourceFolder)
+        );
+        if (!duplicate) {
+          list.unshift(incoming);
+          changed = true;
+        }
+      }
+      if (changed) {
+        state.licitaciones = list;
+        persistState(state);
+      }
+      return state;
+    }
+
+    case "approve_licitacion_alert": {
+      const now = Date.now();
+      state.licitaciones = (state.licitaciones || []).map((item) =>
+        item.id === action.licitacionId
+          ? {
+              ...item,
+              alertPendingApproval: false,
+              alertApprovedByName: action.approvedByName,
+              alertApprovedByEmail: action.approvedByEmail,
+              alertApprovedAt: now,
+              updatedAt: now,
+            }
+          : item
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "claim_licitacion_subfase": {
+      const now = Date.now();
+      const list = state.licitaciones || [];
+      const idx = list.findIndex((l) => l.id === action.licitacionId);
+      if (idx === -1) return state;
+      const parent = list[idx];
+      let claimedCode = "";
+      let claimedTitle = "";
+
+      const nextSubfases = (parent.subfases || []).map((sf) => {
+        if (sf.id !== action.subfaseId) return sf;
+        if (
+          sf.assignedToEmail &&
+          sf.assignedToEmail.toLowerCase() !== action.userEmail.toLowerCase()
+        ) {
+          return sf;
+        }
+        claimedCode = sf.code;
+        claimedTitle = sf.title;
+        return {
+          ...sf,
+          assignedToEmail: action.userEmail,
+          assignedToName: action.userName,
+          assignedByName: action.userName,
+          assignedAt: sf.assignedAt || now,
+        };
+      });
+
+      const nextStatus: LicitacionStatus =
+        nextSubfases.length > 0 && nextSubfases.every((s) => s.done)
+          ? "cerrada"
+          : nextSubfases.some((s) => Boolean(s.assignedToEmail) || s.done)
+          ? "en_gestion"
+          : "sin_asignar";
+
+      list[idx] = {
+        ...parent,
+        status: nextStatus,
+        subfases: nextSubfases,
+        updatedAt: now,
+      };
+      state.licitaciones = list;
+      if (claimedCode) {
+        logActivityByEmail(
+          state,
+          action.userEmail,
+          `Tomó licitación ${claimedCode}`,
+          claimedTitle.slice(0, 80),
+          "/dashboard/licitaciones"
+        );
+      }
+      persistState(state);
+      return state;
+    }
+
+    case "assign_licitacion_subfase": {
+      const now = Date.now();
+      const list = state.licitaciones || [];
+      const idx = list.findIndex((l) => l.id === action.licitacionId);
+      if (idx === -1) return state;
+      const parent = list[idx];
+      const isClearing = !action.targetEmail;
+      let assignedCode = "";
+
+      const nextSubfases = (parent.subfases || []).map((sf) => {
+        if (sf.id !== action.subfaseId) return sf;
+        assignedCode = sf.code;
+        return {
+          ...sf,
+          assignedToEmail: isClearing ? undefined : action.targetEmail,
+          assignedToName: isClearing ? undefined : action.targetName,
+          assignedByName: isClearing ? undefined : action.assignedByName,
+          assignedAt: isClearing ? undefined : now,
+        };
+      });
+
+      const nextStatus: LicitacionStatus =
+        nextSubfases.length > 0 && nextSubfases.every((s) => s.done)
+          ? "cerrada"
+          : nextSubfases.some((s) => Boolean(s.assignedToEmail) || s.done)
+          ? "en_gestion"
+          : "sin_asignar";
+
+      list[idx] = {
+        ...parent,
+        status: nextStatus,
+        subfases: nextSubfases,
+        updatedAt: now,
+      };
+      state.licitaciones = list;
+      if (!isClearing && assignedCode) {
+        logActivityByEmail(
+          state,
+          action.targetEmail,
+          `Licitación ${assignedCode} asignada`,
+          `Asignada por ${action.assignedByName}`,
+          "/dashboard/licitaciones"
+        );
+      }
+      persistState(state);
+      return state;
+    }
+
+    case "toggle_licitacion_subfase": {
+      const now = Date.now();
+      state.licitaciones = (state.licitaciones || []).map((item) => {
+        if (item.id !== action.licitacionId) return item;
+        const nextSubfases = (item.subfases || []).map((sf) => {
+          if (sf.id !== action.subfaseId) return sf;
+          const nextDone = !sf.done;
+          return {
+            ...sf,
+            done: nextDone,
+            completedAt: nextDone ? now : undefined,
+            completedBy: nextDone ? action.userName : undefined,
+          };
+        });
+        const nextStatus: LicitacionStatus =
+          nextSubfases.length > 0 && nextSubfases.every((s) => s.done)
+            ? "cerrada"
+            : nextSubfases.some((s) => Boolean(s.assignedToEmail) || s.done)
+            ? "en_gestion"
+            : "sin_asignar";
+        return {
+          ...item,
+          status: nextStatus,
+          subfases: nextSubfases,
+          updatedAt: now,
+        };
+      });
+      persistState(state);
+      return state;
+    }
+
+    case "add_licitacion_subfase": {
+      const now = Date.now();
+      state.licitaciones = (state.licitaciones || []).map((item) => {
+        if (item.id !== action.licitacionId) return item;
+        const nextSubfases = [...(item.subfases || []), action.subfase];
+        return {
+          ...item,
+          status:
+            item.status === "cerrada" ? "en_gestion" : item.status,
+          subfases: nextSubfases,
+          updatedAt: now,
+        };
+      });
+      persistState(state);
+      return state;
+    }
+
+    case "delete_licitacion": {
+      state.licitaciones = (state.licitaciones || []).filter(
+        (l) => l.id !== action.licitacionId
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "update_webmail_sync_status": {
+      state.webmailSyncStatus = {
+        ...structuredClone(INITIAL_WEBMAIL_SYNC_STATUS),
+        ...(state.webmailSyncStatus || {}),
+        ...action.status,
+      };
+      persistState(state);
+      return state;
+    }
+
+    case "upsert_policy_document": {
+      const list = state.policyDocuments || structuredClone(INITIAL_POLICY_DOCUMENTS);
+      const idx = list.findIndex((d) => d.id === action.doc.id);
+      if (idx !== -1) {
+        list[idx] = { ...action.doc, updatedAt: Date.now() };
+      } else {
+        list.push({ ...action.doc, updatedAt: Date.now() });
+      }
+      state.policyDocuments = list;
+      persistState(state);
+      return state;
+    }
+
+    case "delete_policy_document": {
+      state.policyDocuments = (state.policyDocuments || []).filter(
+        (d) =>
+          d.id !== action.docId ||
+          d.id === "pol-privacidad" ||
+          d.id === "pol-incidentes"
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "upsert_zoom_segments": {
+      const existing = state.zoomSegments || [];
+      const base = action.replaceSource
+        ? existing.filter((s) => s.source !== action.replaceSource)
+        : [...existing];
+      const byId = new Map<string, ZoomParticipantSegment>();
+      for (const seg of base) byId.set(seg.id, seg);
+      for (const seg of action.segments || []) byId.set(seg.id, seg);
+      state.zoomSegments = Array.from(byId.values())
+        .sort((a, b) => b.joinTimeMs - a.joinTimeMs)
+        .slice(0, 3000);
+      persistState(state);
+      return state;
+    }
+
+    case "update_zoom_sync_status": {
+      state.zoomSyncStatus = {
+        ...structuredClone(INITIAL_ZOOM_SYNC_STATUS),
+        ...(state.zoomSyncStatus || {}),
+        ...action.status,
+      };
+      persistState(state);
+      return state;
+    }
+
+    case "set_zoom_person_alias": {
+      const next = { ...(state.zoomPersonAliases || {}) };
+      if (!action.pasanteEmail) {
+        delete next[action.normalizedZoomName];
+      } else {
+        next[action.normalizedZoomName] = action.pasanteEmail;
+      }
+      state.zoomPersonAliases = next;
+      persistState(state);
+      return state;
+    }
+
+    case "add_control_wheel_entry": {
+      const list = state.controlWheelHistory || [];
+      for (const prev of list) {
+        if (
+          prev.date === action.entry.date &&
+          prev.shift === action.entry.shift &&
+          prev.excused &&
+          !prev.replacedByName
+        ) {
+          prev.replacedByName = action.entry.personName;
+        }
+      }
+      if (!list.some((x) => x.id === action.entry.id)) {
+        list.unshift(action.entry);
+      }
+      state.controlWheelHistory = list.slice(0, 500);
+      if (typeof action.nextCycle === "number" && action.nextCycle >= 1) {
+        state.controlWheelCycle = action.nextCycle;
+      }
+      persistState(state);
+      return state;
+    }
+
+    case "excuse_control_wheel_entry": {
+      const list = state.controlWheelHistory || [];
+      for (const item of list) {
+        if (item.id === action.entryId) {
+          item.excused = true;
+          item.excuseReason = action.reason;
+          item.excusedAt = Date.now();
+          item.excusedByName = action.excusedByName;
+        }
+      }
+      state.controlWheelHistory = list;
+      persistState(state);
+      return state;
+    }
+
+    case "reset_control_wheel_cycle": {
+      state.controlWheelCycle = (state.controlWheelCycle || 1) + 1;
+      persistState(state);
+      return state;
+    }
+
+    case "add_control_wheel_note": {
+      const notes = state.controlWheelNotes || [];
+      if (!notes.some((n) => n.id === action.note.id)) {
+        notes.unshift(action.note);
+      }
+      state.controlWheelNotes = notes.slice(0, 100);
+      persistState(state);
+      return state;
+    }
+
+    case "delete_control_wheel_note": {
+      state.controlWheelNotes = (state.controlWheelNotes || []).filter(
+        (n) => n.id !== action.noteId
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "submit_platform_feedback": {
+      const list = state.platformFeedbacks || [];
+      if (!list.some((f) => f.id === action.item.id)) {
+        list.unshift(action.item);
+      }
+      state.platformFeedbacks = list.slice(0, 300);
+      persistState(state);
+      return state;
+    }
+
+    case "approve_platform_feedback_alert": {
+      state.platformFeedbacks = (state.platformFeedbacks || []).map((f) =>
+        f.id === action.feedbackId
+          ? {
+              ...f,
+              alertPendingApproval: false,
+              alertApprovedByName: action.approvedByName,
+              alertApprovedAt: Date.now(),
+            }
+          : f
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "update_platform_feedback_status": {
+      state.platformFeedbacks = (state.platformFeedbacks || []).map((f) =>
+        f.id === action.feedbackId
+          ? {
+              ...f,
+              status: action.status,
+              alertPendingApproval: false,
+              reviewedByName: action.reviewedByName,
+              reviewedAt: Date.now(),
+            }
+          : f
+      );
+      persistState(state);
+      return state;
+    }
+
+    case "sync_trello_board": {
+      state.trelloProjects = Array.isArray(action.projects)
+        ? action.projects
+        : state.trelloProjects || structuredClone(INITIAL_TRELLO_PROJECTS);
+      state.trelloCards = Array.isArray(action.cards)
+        ? action.cards
+        : state.trelloCards || [];
+      persistState(state);
+      return state;
+    }
+
+    case "confirm_pasante_onboarding_week": {
+      const idx = state.pasantes.findIndex((p) => p.id === action.pasanteId);
+      if (idx === -1) return state;
+      const curr = state.pasantes[idx];
+      state.pasantes[idx] = {
+        ...curr,
+        onboardingWeekConfirmed: action.confirmed,
+        onboardingWeekConfirmedBy: action.confirmed
+          ? action.leaderName || "Líder de Departamento"
+          : undefined,
+        onboardingWeekConfirmedAt: action.confirmed ? Date.now() : undefined,
+      };
+      appendPasanteActivity(state.pasantes[idx], {
+        route: "/lider",
+        action: action.confirmed
+          ? `Semana de inducción y Delphos confirmada por ${action.leaderName || "Líder"}`
+          : `Confirmación de semana Delphos revertida por ${action.leaderName || "Líder"}`,
+      });
+      persistState(state);
+      return state;
+    }
+
+    case "clean_test_accounts_preserve_fixed": {
+      const fixedIng =
+        state.pasantes.find((p) => isFixedIngenierosEmail(p.email)) ||
+        createSecretLeaderPasante();
+      fixedIng.department = "Research and Developer";
+      fixedIng.status = "activo";
+      fixedIng.onboardingWeekConfirmed = false;
+      fixedIng.onboardingWeekConfirmedBy = undefined;
+      fixedIng.onboardingWeekConfirmedAt = undefined;
+      fixedIng.sessionHistory = [];
+      fixedIng.activityHistory = [];
+
+      const fixedSup =
+        state.leaders.find((l) => isGlobalSupervisorEmail(l.email)) ||
+        structuredClone(INITIAL_LEADERS[0]);
+
+      state.departments = [...INITIAL_DEPARTMENTS];
+      state.pasantes = [fixedIng];
+      state.leaders = [fixedSup];
+      state.superAdmins = structuredClone(INITIAL_SUPER_ADMINS);
+      state.chatMessages = [];
+      state.tasks = [];
+      state.feedbacks = [];
+      state.agenda = [];
+      state.attendanceCodes = [];
+      state.attendanceRecords = [];
+      state.absences = [];
+      state.suggestions = [];
+      state.specialSchedules = [];
+      state.controlWheelHistory = [];
+      state.controlWheelCycle = 1;
+      state.controlWheelNotes = [];
+      state.platformFeedbacks = [];
+      state.zoomSegments = [];
+      // PRESERVED intentionally: licitaciones, webmailSyncStatus, policyDocuments, attendanceConfig, modules, moduleOverrides, zoomSyncStatus, zoomPersonAliases
+      persistState(state);
+      return state;
+    }
+
+    case "delete_platform_feedback": {
+      state.platformFeedbacks = (state.platformFeedbacks || []).filter(
+        (f) => f.id !== action.feedbackId
+      );
+      persistState(state);
+      return state;
+    }
+
     case "sync_client_snapshot": {
       const snap = action.snapshot || {};
       let dirty = false;
@@ -1843,6 +2753,17 @@ function applyLiveActionOnState(
           }
         }
         state.specialSchedules = grants;
+      }
+
+      if (Array.isArray(snap.licitaciones)) {
+        const licitaciones = state.licitaciones || [];
+        for (const lic of snap.licitaciones) {
+          if (!licitaciones.some((x) => x.id === lic.id)) {
+            licitaciones.unshift(lic);
+            dirty = true;
+          }
+        }
+        state.licitaciones = licitaciones;
       }
 
       if (dirty) {

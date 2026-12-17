@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { signOutUser, updateUserProfile } from "@/src/actions/profile";
@@ -13,6 +13,7 @@ import { useDashboard } from "@/src/components/dashboard/DashboardProvider";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { ModuleBadge } from "@/src/components/dashboard/ModuleBadge";
 import { MODULE_BADGES } from "@/src/services/moduleBadges";
+import { AdminStateService } from "@/src/services/adminStateService";
 
 export function ProfileView() {
   const { profile } = useDashboard();
@@ -44,6 +45,33 @@ function ProfileViewInner({
   >;
 }) {
   const router = useRouter();
+  const [assignedPasante, setAssignedPasante] = useState<
+    ReturnType<typeof AdminStateService.getCurrentPasante>
+  >(null);
+
+  useEffect(() => {
+    const syncAssignedPasante = () => {
+      setAssignedPasante(
+        AdminStateService.getCurrentPasante(initialProfile.email)
+      );
+    };
+    syncAssignedPasante();
+    const unsubscribe = AdminStateService.subscribeLiveState(
+      syncAssignedPasante,
+      2000
+    );
+    return unsubscribe;
+  }, [initialProfile.email]);
+
+  const assignedRole =
+    assignedPasante?.birthdayProfile?.jobTitle?.trim() ||
+    (assignedPasante ? "Pasante" : initialProfile.role);
+  const assignedDepartment =
+    assignedPasante?.department &&
+    assignedPasante.department !== "Sin asignar"
+      ? assignedPasante.department
+      : "Sin asignar";
+
   const {
     completedCount,
     totalModules,
@@ -99,7 +127,11 @@ function ProfileViewInner({
     setFieldErrors({});
 
     try {
-      const result = await updateUserProfile(formState);
+      const result = await updateUserProfile({
+        ...formState,
+        role: assignedRole,
+        department: assignedDepartment,
+      });
       if (!result.success) {
         setFieldErrors(result.errors ?? {});
         setFeedback({ type: "error", text: result.message });
@@ -111,6 +143,15 @@ function ProfileViewInner({
           ...result.profile,
           id: initialProfile.id,
         });
+        const currPasante = AdminStateService.getCurrentPasante(result.profile.email);
+        if (currPasante) {
+          AdminStateService.updatePasante(currPasante.id, {
+            name: getFullName(result.profile),
+            githubHandle: result.profile.githubHandle,
+            phone: result.profile.phone,
+            bio: result.profile.bio,
+          });
+        }
       }
 
       setFeedback({ type: "success", text: result.message });
@@ -180,11 +221,11 @@ function ProfileViewInner({
             <div className="mt-2 flex flex-wrap items-center gap-2">
               <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-neutral-700">
                 <MaterialIcon name="badge" size={14} className="text-orange-500" />
-                {formState.role || "Pasante"}
+                {assignedRole || "Pasante"}
               </span>
               <span className="inline-flex items-center gap-1 rounded-full border border-neutral-200 bg-white px-2.5 py-0.5 text-xs font-semibold text-neutral-700">
                 <MaterialIcon name="apartment" size={14} className="text-neutral-500" />
-                {formState.department || "Research & Development"}
+                {assignedDepartment || "Research & Development"}
               </span>
             </div>
           </div>
@@ -375,10 +416,11 @@ function ProfileViewInner({
                   id="role"
                   name="role"
                   type="text"
-                  value={formState.role}
-                  onChange={handleFieldChange}
+                  value={assignedRole}
+                  readOnly
+                  aria-readonly="true"
                   placeholder="Pasante de Desarrollo"
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition-all focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+                  className="w-full cursor-not-allowed rounded-xl border border-neutral-300 bg-transparent px-4 py-2.5 text-sm text-neutral-900/45 placeholder:text-neutral-400 outline-none"
                 />
               </div>
 
@@ -393,10 +435,11 @@ function ProfileViewInner({
                   id="department"
                   name="department"
                   type="text"
-                  value={formState.department}
-                  onChange={handleFieldChange}
-                  placeholder="Research & Development"
-                  className="w-full rounded-xl border border-neutral-300 bg-white px-4 py-2.5 text-sm text-neutral-900 placeholder:text-neutral-400 outline-none transition-all focus:border-orange-500 focus:ring-2 focus:ring-orange-100"
+                  value={assignedDepartment}
+                  readOnly
+                  aria-readonly="true"
+                  placeholder="Sin asignar"
+                  className="w-full cursor-not-allowed rounded-xl border border-neutral-300 bg-transparent px-4 py-2.5 text-sm text-neutral-900/45 placeholder:text-neutral-400 outline-none"
                 />
               </div>
             </div>

@@ -72,6 +72,20 @@ export function SuperAdminShell({
       badge:
         pendingLeadersCount > 0 ? `${pendingLeadersCount} pend.` : "Sector",
     },
+    {
+      label: "Historial",
+      href: "/superadmin/historial",
+      icon: "history",
+      active: pathname.startsWith("/superadmin/historial"),
+      badge: "En vivo",
+    },
+    {
+      label: "Privacidad y políticas",
+      href: "/superadmin/politicas",
+      icon: "policy",
+      active: pathname.startsWith("/superadmin/politicas"),
+      badge: "Docs",
+    },
   ];
 
   async function handleSignOut() {

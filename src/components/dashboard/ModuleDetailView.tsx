@@ -15,6 +15,9 @@ import { getBadgeForModule } from "@/src/services/moduleBadges";
 import { useDashboard } from "./DashboardProvider";
 import { MaterialIcon } from "./MaterialIcon";
 import { ModuleBadge } from "./ModuleBadge";
+import { celebrate } from "@/src/lib/ui/celebrate";
+import { getMentorMessage } from "@/src/services/mentorMessages";
+import { MentorMessageModal } from "./MentorMessageModal";
 
 interface ModuleDetailViewProps {
   module: OnboardingModule;
@@ -38,7 +41,7 @@ export function ModuleDetailView({ module: baseModule }: ModuleDetailViewProps) 
         currentPasante?.department &&
         currentPasante.department !== "Sin asignar"
           ? currentPasante.department
-          : "Ingeniería - R&D";
+          : "Research and Developer";
       setIsPendingDept(pending);
 
       const merged = AdminStateService.getMergedOnboardingModules(dept).find(
@@ -89,6 +92,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
     getModuleProgressPercent,
     toggleLessonComplete,
     toggleVideoWatched,
+    toggleShortWatched,
     markQuizPassed,
     completeModule,
   } = useDashboard();
@@ -115,6 +119,10 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
     (progress.watchedVideoIds ?? []).includes(module.id) ||
     status === "completed";
 
+  const isShortWatched =
+    (progress.watchedShortVideoIds ?? []).includes(module.id) ||
+    status === "completed";
+
   const [activeLessonIndex, setActiveLessonIndex] = useState<number>(() => {
     const firstPending = module.lessons.findIndex(
       (l) => !completedLessons.includes(l.id)
@@ -132,6 +140,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
   >("idle");
   const advanceTimerRef = useRef<number | null>(null);
   const [justCompleted, setJustCompleted] = useState(false);
+  const [showMentorMessage, setShowMentorMessage] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -157,7 +166,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
   // 1. Mirar completo el video.
   // 2. Mirar todos los materiales / lecciones del Paso 1.
   // 3. Responder todas las preguntas finales (Paso 2) correctamente.
-  const canUnlockNext = allLessonsDone && quizAlreadyPassed && isVideoWatched;
+  const canUnlockNext = allLessonsDone && quizAlreadyPassed && isVideoWatched && (!badgeData?.shortVideoId || isShortWatched);
 
   function handleMarkLessonAndAdvance() {
     if (!activeLesson) return;
@@ -196,6 +205,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
       module.quiz.every((q) => nextCorrect.includes(q.id));
     if (isAllQuizPassed && !quizAlreadyPassed) {
       markQuizPassed(module.id);
+      void celebrate("quiz");
     }
 
     if (safeQuestionIndex < module.quiz.length - 1) {
@@ -226,6 +236,8 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
       checklistDone: [true, true, true],
     });
     setJustCompleted(true);
+    void celebrate("modulo");
+    setShowMentorMessage(true);
   }
 
   // Guardia de módulo bloqueado (gating progresivo)
@@ -839,7 +851,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
             </h2>
           </div>
 
-          {isVideoWatched && (
+          {isVideoWatched && isShortWatched && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               <MaterialIcon name="check_circle" size={15} filled />
               Video completado al 100%
@@ -920,7 +932,36 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
                 9:16
               </span>
             </div>
+          {badgeData?.shortVideoId ? (
+            <div className="space-y-3">
+              <div className="relative mx-auto w-full max-w-[600px] aspect-[9/16] overflow-hidden rounded-2xl bg-black">
+                <iframe
+                  src={`https://www.youtube.com/embed/${badgeData.shortVideoId}`}
+                  title={badgeData.shortVideoTitle || `Short de ${module.technology}`}
+                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                  allowFullScreen
+                  className="absolute inset-0 h-full w-full border-0"
+                />
+              </div>
 
+              <button
+                type="button"
+                onClick={() => toggleShortWatched(module.id)}
+                className={`inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+                  isShortWatched
+                    ? "bg-emerald-600 text-white hover:bg-emerald-700"
+                    : "bg-white/10 text-white hover:bg-white/20 border border-white/20"
+                }`}
+              >
+                <MaterialIcon
+                  name={isShortWatched ? "check_circle" : "visibility"}
+                  size={16}
+                  filled={isShortWatched}
+                />
+                {isShortWatched ? "¡Short visto al 100%!" : "Marcar Short como visto"}
+              </button>
+            </div>
+          ) : (
             <div className="mx-auto w-full max-w-[215px] aspect-[9/16] rounded-2xl border-2 border-dashed border-white/20 bg-white/[0.03] flex flex-col items-center justify-center p-4 text-center">
               <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#F05A28]/15 text-[#F05A28]">
                 <MaterialIcon name="play_circle" size={24} />
@@ -930,11 +971,12 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
               </p>
               <p className="mt-1 text-[11px] text-neutral-400">
                 YouTube Shorts / TikTok · {module.shortTitle}
+                <p className=""></p>
               </p>
             </div>
+          )}
           </div>
         </div>
-
         {/* Tarjeta de Insignia a Desbloquear */}
         {badgeData && (
           <div className="mt-6 rounded-2xl border border-neutral-200 bg-neutral-50/70 p-5 flex flex-col sm:flex-row items-center gap-5">
@@ -997,6 +1039,12 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
                 ) : (
                   <li style={{color: "darkgreen"}}>Ver y marcar el video de YouTube del Paso 3 como completado.</li>
                 )}
+                {badgeData?.shortVideoId &&
+                (isShortWatched ? (
+                  <li style={{ color: "darkgreen" }}>Ver y marcar el Short del Paso 3 como completado.</li>
+                ) : (
+                  <li>Ver y marcar el Short del Paso 3 como completado.</li>
+                ))}
                 {!quizAlreadyPassed && module.quiz.length > 0 ? (
                   <li>
                     Aprobar la evaluación rápida del Paso 2 ({module.quiz.length}/{module.quiz.length} respuestas correctas).
@@ -1039,6 +1087,13 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
           </div>
         </form>
       </section>
+
+      <MentorMessageModal
+        open={showMentorMessage}
+        moduleTitle={module.technology}
+        message={getMentorMessage(module.slug)}
+        onClose={() => setShowMentorMessage(false)}
+      />
     </div>
   );
 }

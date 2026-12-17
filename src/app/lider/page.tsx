@@ -2,33 +2,48 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { useLiderSession } from "@/src/components/lider/LiderShell";
-import { COSTA_RICA_TIMEZONE } from "@/src/lib/time/costaRicaTime";
+import {
+  COSTA_RICA_TIMEZONE,
+  getCostaRicaNow,
+} from "@/src/lib/time/costaRicaTime";
 import {
   AdminStateService,
   PasanteUser,
 } from "@/src/services/adminStateService";
 
-function formatTimeCR(ms?: number): string {
-  if (!ms) return "—";
-  try {
-    return (
-      new Intl.DateTimeFormat("es-CR", {
-        timeZone: COSTA_RICA_TIMEZONE,
-        hour: "numeric",
-        minute: "2-digit",
-        second: "2-digit",
-        hour12: true,
-      }).format(new Date(ms)) + " CR"
-    );
-  } catch {
-    return "—";
+function isPasanteOnlineNow(p: PasanteUser, nowMs: number): boolean {
+  if (!nowMs) return false;
+  const latest = (p.sessionHistory || [])[0];
+  if (latest?.isActive && nowMs - latest.lastActiveAt < 90000) {
+    return true;
   }
+  return (
+    Boolean(p.lastSeenAt) &&
+    p.lastConnection !== "Desconectado" &&
+    nowMs - (p.lastSeenAt || 0) < 90000
+  );
 }
 
-function formatDateShortCR(ms?: number): string {
-  if (!ms) return "—";
+function wasConnectedTodayCR(p: PasanteUser, todayCR: string): boolean {
+  if (!todayCR) return false;
+  if ((p.sessionHistory || []).some((s) => s.date === todayCR)) return true;
+  if (p.lastSeenAt) {
+    return getCostaRicaNow(new Date(p.lastSeenAt)).dateStr === todayCR;
+  }
+  return false;
+}
+
+function formatRelativeLive(ts: number, nowMs: number): string {
+  if (!ts || !nowMs) return "—";
+  const diffSec = Math.max(1, Math.floor((nowMs - ts) / 1000));
+  if (diffSec < 60) return `Hace ${diffSec}s`;
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `Hace ${diffMin} min`;
+  const diffHrs = Math.floor(diffMin / 60);
+  if (diffHrs < 24) return `Hace ${diffHrs} h`;
   try {
     return new Intl.DateTimeFormat("es-CR", {
       timeZone: COSTA_RICA_TIMEZONE,
@@ -37,63 +52,36 @@ function formatDateShortCR(ms?: number): string {
       hour: "numeric",
       minute: "2-digit",
       hour12: true,
-    }).format(new Date(ms));
+    }).format(new Date(ts));
   } catch {
-    return "—";
+    return `Hace ${Math.floor(diffHrs / 24)}d`;
   }
 }
 
-function formatDurationMinutes(minutes: number): string {
-  const safe = Math.max(0, Math.round(minutes));
-  if (safe < 1) return "< 1 min";
-  const hrs = Math.floor(safe / 60);
-  const mins = safe % 60;
-  if (hrs === 0) return `${mins} min`;
-  if (mins === 0) return `${hrs} h`;
-  return `${hrs} h ${mins} min`;
-}
-
-function summarizePasanteTime(p: PasanteUser, nowMs: number) {
-  const sessions = p.sessionHistory || [];
-  const activities = p.activityHistory || [];
-  const latestSession = sessions[0];
-  const isHeartbeatFresh =
-    Boolean(latestSession?.isActive) &&
-    nowMs - (latestSession?.lastActiveAt || 0) < 90000;
-
-  let totalMinutes = 0;
-  for (const s of sessions) {
-    if (s.exitedAt) {
-      totalMinutes += Math.max(1, Math.round((s.exitedAt - s.enteredAt) / 60000));
-    } else if (s.isActive && nowMs - s.lastActiveAt < 90000) {
-      totalMinutes += Math.max(1, Math.round((Math.max(nowMs, s.lastActiveAt) - s.enteredAt) / 60000));
-    } else {
-      totalMinutes += Math.max(1, s.durationMinutes || Math.round((s.lastActiveAt - s.enteredAt) / 60000));
-    }
+function formatLiveConnectionLabel(p: PasanteUser, nowMs: number): string {
+  if (isPasanteOnlineNow(p, nowMs)) return "En línea ahora";
+  const latestTs =
+    p.lastSeenAt ||
+    (p.sessionHistory || [])[0]?.exitedAt ||
+    (p.sessionHistory || [])[0]?.lastActiveAt;
+  if (latestTs && nowMs) {
+    return formatRelativeLive(latestTs, nowMs);
   }
-
-  return {
-    sessions,
-    activities,
-    latestSession,
-    isHeartbeatFresh,
-    totalMinutes,
-    latestAction: activities[0]?.action || p.lastActivity,
-  };
+  return "Sin conexión";
 }
 
 export default function LiderOverviewPage() {
-  const { leaderDept: contextLeaderDept, isAllDepartments } = useLiderSession();
+  const router = useRouter();
+  const { leaderDept: contextLeaderDept, leaderRecord, isAllDepartments } = useLiderSession();
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
-  const leaderDept = contextLeaderDept || "Ingeniería - R&D";
+  const leaderDept = contextLeaderDept || "Plaza Digital";
   const [deptFilter, setDeptFilter] = useState<string>("Todos");
   const [assignTargetDepts, setAssignTargetDepts] = useState<Record<string, string>>({});
   const [searchQuery, setSearchQuery] = useState("");
   const [showRejected, setShowRejected] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [selectedHistoryId, setSelectedHistoryId] = useState<string | null>(null);
-  const [nowMs, setNowMs] = useState<number>(0);
+  const [nowMs, setNowMs] = useState(0);
 
   useEffect(() => {
     const sync = () => {
@@ -104,23 +92,14 @@ export default function LiderOverviewPage() {
       setNowMs(Date.now());
     };
     const initTimer = window.setTimeout(sync, 0);
-    const tickTimer = window.setInterval(() => setNowMs(Date.now()), 15000);
-    const unsub = AdminStateService.subscribeLiveState(sync, 1800);
+    const liveTick = window.setInterval(() => setNowMs(Date.now()), 5000);
+    const unsub = AdminStateService.subscribeLiveState(sync, 1500);
     return () => {
       window.clearTimeout(initTimer);
-      window.clearInterval(tickTimer);
+      window.clearInterval(liveTick);
       unsub();
     };
   }, []);
-
-  useEffect(() => {
-    if (!selectedHistoryId) return;
-    const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setSelectedHistoryId(null);
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
-  }, [selectedHistoryId]);
 
   function notify(msg: string) {
     setNotice(msg);
@@ -173,13 +152,49 @@ export default function LiderOverviewPage() {
     [isAllDepartments, pasantes, leaderDept]
   );
 
-  const onlineNow = myDepartmentInterns.filter(
-    (p) => p.lastConnection === "En línea"
+  const todayCR = useMemo(
+    () => (nowMs ? getCostaRicaNow(new Date(nowMs)).dateStr : ""),
+    [nowMs]
   );
-  const connectedToday = myDepartmentInterns.filter((p) => p.connectedToday);
-  const inactiveInterns = myDepartmentInterns.filter(
-    (p) => p.lastActivity.includes("días") || p.status === "bloqueado"
+
+  const onlineNow = useMemo(
+    () => myDepartmentInterns.filter((p) => isPasanteOnlineNow(p, nowMs)),
+    [myDepartmentInterns, nowMs]
   );
+  const connectedToday = useMemo(
+    () => myDepartmentInterns.filter((p) => wasConnectedTodayCR(p, todayCR)),
+    [myDepartmentInterns, todayCR]
+  );
+  const inactiveInterns = useMemo(
+    () => myDepartmentInterns.filter((p) => p.status === "bloqueado"),
+    [myDepartmentInterns]
+  );
+
+  const liveFeedItems = useMemo(() => {
+    const feed: Array<{
+      id: string;
+      pasanteId: string;
+      pasanteName: string;
+      department: string;
+      action: string;
+      route: string;
+      timestamp: number;
+    }> = [];
+    for (const p of myDepartmentInterns) {
+      for (const act of (p.activityHistory || []).slice(0, 4)) {
+        feed.push({
+          id: `${p.id}-${act.id}`,
+          pasanteId: p.id,
+          pasanteName: p.name,
+          department: p.department,
+          action: act.action,
+          route: act.route,
+          timestamp: act.timestamp,
+        });
+      }
+    }
+    return feed.sort((a, b) => b.timestamp - a.timestamp).slice(0, 12);
+  }, [myDepartmentInterns]);
 
   const avgProgress = useMemo(() => {
     if (myDepartmentInterns.length === 0) return 0;
@@ -342,7 +357,7 @@ export default function LiderOverviewPage() {
                         value={
                           assignTargetDepts[p.id] ||
                           departments[0] ||
-                          "Ingeniería - R&D"
+                          "Plaza Digital"
                         }
                         onChange={(e) =>
                           setAssignTargetDepts((prev) => ({
@@ -459,16 +474,16 @@ export default function LiderOverviewPage() {
         </div>
       </div>
 
-      {/* Tabla Seguimiento + Conexiones */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-        <div className="lg:col-span-8 rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+      {/* Tabla Seguimiento + Conexiones y Actividad en Vivo */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
+        <div className="lg:col-span-8 flex flex-col rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
           <div className="flex items-center justify-between gap-2">
             <div>
               <h2 className="text-base font-extrabold text-[#121316]">
                 Avance en vivo de {leaderDept}
               </h2>
               <p className="text-xs text-neutral-400">
-                Se actualiza automáticamente cuando tus pasantes completan lecciones, videos o módulos
+                Sincronización automática cada segundo con el estado real de cada pasante
               </p>
             </div>
             <Link
@@ -480,14 +495,14 @@ export default function LiderOverviewPage() {
             </Link>
           </div>
 
-          <div className="overflow-x-auto">
+          <div className="overflow-x-auto max-h-[430px] overflow-y-auto pr-1">
             <table className="w-full text-left text-xs">
-              <thead className="bg-[#FAF7F2] border-b border-[#EAE5DB] text-[10px] font-bold uppercase tracking-wider text-neutral-500">
+              <thead className="sticky top-0 z-10 bg-[#FAF7F2] border-b border-[#EAE5DB] text-[10px] font-bold uppercase tracking-wider text-neutral-500">
                 <tr>
                   <th className="py-2.5 px-3">Pasante</th>
                   <th className="py-2.5 px-2">Módulo actual</th>
                   <th className="py-2.5 px-2">Avance</th>
-                  <th className="py-2.5 px-2">Estado</th>
+                  <th className="py-2.5 px-2">Estado en vivo</th>
                   <th className="py-2.5 px-3 text-right">Acciones</th>
                 </tr>
               </thead>
@@ -500,11 +515,12 @@ export default function LiderOverviewPage() {
                   </tr>
                 ) : (
                   myDepartmentInterns.map((p) => {
-                    const isOnline = p.lastConnection === "En línea";
+                    const isOnline = isPasanteOnlineNow(p, nowMs);
+                    const liveLabel = formatLiveConnectionLabel(p, nowMs);
                     return (
                       <tr
                         key={p.id}
-                        onClick={() => setSelectedHistoryId(p.id)}
+                        onClick={() => router.push(`/lider/historial?pasante=${p.id}`)}
                         className="hover:bg-[#FAF7F2]/80 cursor-pointer transition-colors"
                       >
                         <td className="py-3 px-3">
@@ -512,7 +528,7 @@ export default function LiderOverviewPage() {
                             <div className="relative flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-orange-100 text-xs font-black text-[#F05A28]">
                               {p.name.charAt(0).toUpperCase()}
                               {isOnline && (
-                                <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500" />
+                                <span className="absolute -right-0.5 -top-0.5 h-2.5 w-2.5 rounded-full border-2 border-white bg-emerald-500 animate-pulse" />
                               )}
                             </div>
                             <div className="min-w-0">
@@ -532,6 +548,11 @@ export default function LiderOverviewPage() {
                           </p>
                           <p className="text-[10px] text-neutral-400">
                             {p.modulesCompleted}/{p.totalModules} módulos
+                            {p.onboardingWeekConfirmed
+                              ? " · Semana Delphos OK"
+                              : p.modulesCompleted >= 8
+                              ? " · Falta confirmar semana"
+                              : ""}
                           </p>
                         </td>
 
@@ -560,8 +581,12 @@ export default function LiderOverviewPage() {
                             >
                               {p.status === "activo" ? "Activo" : "Bloqueado"}
                             </span>
-                            <span className="text-[10px] text-neutral-400">
-                              {p.lastConnection}
+                            <span
+                              className={`text-[10px] font-semibold ${
+                                isOnline ? "text-emerald-600" : "text-neutral-400"
+                              }`}
+                            >
+                              {liveLabel}
                             </span>
                           </div>
                         </td>
@@ -573,12 +598,39 @@ export default function LiderOverviewPage() {
                           <div className="inline-flex items-center gap-1">
                             <button
                               type="button"
-                              onClick={() => setSelectedHistoryId(p.id)}
-                              title="Ver historial de entradas, salidas y actividad"
-                              className="rounded-lg border border-[#EAE5DB] bg-[#FAF7F2] px-2 py-1 text-[10px] font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
+                              onClick={() => {
+                                const nextConfirmed = !p.onboardingWeekConfirmed;
+                                AdminStateService.confirmPasanteOnboardingWeek(
+                                  p.id,
+                                  nextConfirmed,
+                                  leaderRecord?.name || leaderDept
+                                );
+                                notify(
+                                  nextConfirmed
+                                    ? `Semana de Delphos confirmada para ${p.name}. Si ya completó 8/8, se ocultará su inducción.`
+                                    : `Confirmación de semana Delphos revertida para ${p.name}.`
+                                );
+                              }}
+                              title={
+                                p.onboardingWeekConfirmed
+                                  ? "Semana Delphos confirmada (clic para revertir)"
+                                  : "Confirmar que terminó su semana de Delphos"
+                              }
+                              className={`rounded-lg border px-2 py-1 text-[10px] font-bold transition-colors cursor-pointer ${
+                                p.onboardingWeekConfirmed
+                                  ? "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+                                  : "border-[#EAE5DB] bg-white text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28]"
+                              }`}
+                            >
+                              {p.onboardingWeekConfirmed ? "Delphos OK" : "Confirmar Delphos"}
+                            </button>
+                            <Link
+                              href={`/lider/historial?pasante=${p.id}`}
+                              title="Ver historial completo en la sección Historial"
+                              className="rounded-lg border border-[#EAE5DB] bg-[#FAF7F2] px-2 py-1 text-[10px] font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28]"
                             >
                               Historial
-                            </button>
+                            </Link>
                             <Link
                               href={`/lider/chat?pasanteId=${p.id}`}
                               title="Chat en vivo"
@@ -623,9 +675,9 @@ export default function LiderOverviewPage() {
           </div>
         </div>
 
-        {/* Conexiones en vivo */}
-        <div className="lg:col-span-4">
-          <div className="rounded-3xl bg-[#121316] text-white p-6 shadow-xl">
+        {/* Conexiones en vivo + Actividad reciente en tiempo real */}
+        <div className="lg:col-span-4 flex flex-col gap-4">
+          <div className="rounded-3xl bg-[#121316] text-white p-5 shadow-xl">
             <div className="flex items-center justify-between">
               <span className="text-[10px] font-bold uppercase tracking-wider text-orange-400">
                 CONEXIONES EN VIVO
@@ -635,16 +687,16 @@ export default function LiderOverviewPage() {
                 Tiempo real
               </span>
             </div>
-            <h3 className="text-base font-black text-white mt-0.5 mb-4">
+            <h3 className="text-base font-black text-white mt-0.5 mb-3">
               {leaderDept}
             </h3>
 
-            <div className="space-y-4 text-xs">
+            <div className="space-y-3 text-xs">
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-2">
+                <p className="text-[10px] font-bold uppercase tracking-wider text-emerald-400 mb-1.5">
                   EN LÍNEA AHORA · {onlineNow.length}
                 </p>
-                <div className="space-y-2 pl-2.5 border-l border-emerald-500/30">
+                <div className="space-y-1.5 max-h-[115px] overflow-y-auto pl-2.5 border-l border-emerald-500/30 pr-1">
                   {onlineNow.length === 0 ? (
                     <p className="text-neutral-500">Sin pasantes en línea</p>
                   ) : (
@@ -666,10 +718,10 @@ export default function LiderOverviewPage() {
               </div>
 
               <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-red-400 mb-2">
-                  BLOQUEADOS / INACTIVOS · {inactiveInterns.length}
+                <p className="text-[10px] font-bold uppercase tracking-wider text-red-400 mb-1.5">
+                  BLOQUEADOS · {inactiveInterns.length}
                 </p>
-                <div className="space-y-2 pl-2.5 border-l border-red-500/30">
+                <div className="space-y-1.5 pl-2.5 border-l border-red-500/30">
                   {inactiveInterns.length === 0 ? (
                     <p className="text-neutral-500">Todos activos</p>
                   ) : (
@@ -691,356 +743,81 @@ export default function LiderOverviewPage() {
               </div>
             </div>
           </div>
+
+          {/* Actividad reciente en vivo */}
+          <div className="flex-1 flex flex-col rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-2xs space-y-3">
+            <div className="flex items-center justify-between gap-2 border-b border-[#F1ECE2] pb-2.5">
+              <div>
+                <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#F05A28]">
+                  ACTIVIDAD EN VIVO
+                </span>
+                <h3 className="text-sm font-black text-[#121316]">
+                  Últimos movimientos reales
+                </h3>
+              </div>
+              <Link
+                href="/lider/historial"
+                className="text-[11px] font-bold text-[#F05A28] hover:underline"
+              >
+                Ver todo →
+              </Link>
+            </div>
+
+            {liveFeedItems.length === 0 ? (
+              <p className="py-6 text-center text-xs text-neutral-400">
+                Cuando tus pasantes entren o naveguen, sus movimientos aparecerán aquí en vivo.
+              </p>
+            ) : (
+              <div className="space-y-2 max-h-[210px] overflow-y-auto pr-1">
+                {liveFeedItems.map((ev) => (
+                  <button
+                    key={ev.id}
+                    type="button"
+                    onClick={() =>
+                      router.push(`/lider/historial?pasante=${ev.pasanteId}`)
+                    }
+                    className="w-full text-left rounded-xl border border-[#EAE5DB] bg-[#FAF7F2]/70 px-3 py-2 text-xs hover:border-[#F05A28] transition-colors cursor-pointer space-y-0.5"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#121316] truncate">
+                        {ev.pasanteName}
+                      </span>
+                      <span className="shrink-0 font-mono text-[10px] font-bold text-[#F05A28]">
+                        {formatRelativeLive(ev.timestamp, nowMs)}
+                      </span>
+                    </div>
+                    <p className="text-[11px] text-[#4B5563] truncate">
+                      {ev.action} · <span className="font-mono text-[10px]">{ev.route}</span>
+                    </p>
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
         </div>
       </div>
 
-      {/* Nueva Card: Registro de entradas, salidas, tiempo conectado y actividad por pasante */}
-      <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1ECE2] pb-4">
-          <div>
-            <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
-              BITÁCORA EN TIEMPO REAL ·{" "}
-              {isAllDepartments
-                ? deptFilter === "Todos"
-                  ? "TODOS LOS DEPARTAMENTOS"
-                  : deptFilter.toUpperCase()
-                : leaderDept.toUpperCase()}
-            </span>
-            <h2 className="mt-0.5 text-base sm:text-lg font-extrabold text-[#121316]">
-              Registro de entradas, salidas y actividad por pasante
-            </h2>
-            <p className="text-xs text-[#6C707A]">
-              Haz clic sobre cualquier pasante para abrir su historial completo con hora de entrada, salida, tiempo en la página y acciones realizadas.
-            </p>
-          </div>
-          <span className="rounded-full border border-[#EAE5DB] bg-[#FAF7F2] px-3 py-1 text-xs font-bold text-[#121316]">
-            {myDepartmentInterns.length}{" "}
-            {myDepartmentInterns.length === 1 ? "pasante" : "pasantes"}
+      {/* Acceso directo a la nueva sección dedicada Historial */}
+      <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-2xs flex flex-wrap items-center justify-between gap-4">
+        <div className="space-y-1">
+          <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
+            NUEVA SECCIÓN COMPARTIDA PARA TODOS LOS LÍDERES
           </span>
+          <h2 className="text-base sm:text-lg font-extrabold text-[#121316]">
+            Historial completo de página, Zoom y suma semanal
+          </h2>
+          <p className="text-xs text-[#6C707A]">
+            La bitácora completa de todos los pasantes, las entradas/salidas en Zoom y el consolidado semanal ahora viven en la sección Historial.
+          </p>
         </div>
-
-        {myDepartmentInterns.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-[#E5DFD5] bg-[#FAF7F2]/60 p-6 text-center text-xs text-neutral-500">
-            No hay pasantes asignados en este departamento todavía.
-          </div>
-        ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-[#EAE5DB] bg-[#FAF7F2] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
-                <tr>
-                  <th className="py-3 px-3">Pasante</th>
-                  <th className="py-3 px-3">Entrada</th>
-                  <th className="py-3 px-3">Salida</th>
-                  <th className="py-3 px-3">Tiempo en página</th>
-                  <th className="py-3 px-3">Última acción</th>
-                  <th className="py-3 px-3 text-right">Detalle</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#F1ECE2]">
-                {myDepartmentInterns.map((p) => {
-                  const summary = summarizePasanteTime(p, nowMs);
-                  const latest = summary.latestSession;
-                  const exitLabel = !latest
-                    ? "Sin registro"
-                    : summary.isHeartbeatFresh
-                    ? "En línea ahora"
-                    : formatTimeCR(latest.exitedAt || latest.lastActiveAt);
-
-                  return (
-                    <tr
-                      key={p.id}
-                      onClick={() => setSelectedHistoryId(p.id)}
-                      className="cursor-pointer transition-colors hover:bg-[#FAF7F2]"
-                    >
-                      <td className="py-3.5 px-3">
-                        <div className="flex items-center gap-2.5">
-                          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#EAE5DB] bg-[#FAF7F2] text-xs font-black text-[#121316]">
-                            {p.name.slice(0, 2).toUpperCase()}
-                          </span>
-                          <div className="min-w-0">
-                            <p className="font-bold text-[#121316] truncate">
-                              {p.name}
-                            </p>
-                            <p className="text-[10px] text-neutral-500 truncate">
-                              {p.department}
-                            </p>
-                          </div>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-3 font-mono font-bold text-[#121316] whitespace-nowrap">
-                        {latest ? formatTimeCR(latest.enteredAt) : "—"}
-                      </td>
-
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        {summary.isHeartbeatFresh ? (
-                          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                            En línea ahora
-                          </span>
-                        ) : (
-                          <span className="font-mono font-semibold text-neutral-600">
-                            {exitLabel}
-                          </span>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-3 whitespace-nowrap">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono font-extrabold text-[#121316]">
-                            {summary.sessions.length > 0
-                              ? formatDurationMinutes(summary.totalMinutes)
-                              : "0 min"}
-                          </span>
-                          <span className="rounded-full bg-[#FAF7F2] border border-[#EAE5DB] px-2 py-0.5 text-[10px] font-bold text-neutral-500">
-                            {summary.sessions.length}{" "}
-                            {summary.sessions.length === 1 ? "sesión" : "sesiones"}
-                          </span>
-                        </div>
-                      </td>
-
-                      <td className="py-3.5 px-3 max-w-[260px]">
-                        <p className="truncate font-semibold text-[#374151]">
-                          {summary.latestAction || "Sin actividad"}
-                        </p>
-                        {summary.activities[0]?.detail && (
-                          <p className="truncate text-[10px] text-neutral-500">
-                            {summary.activities[0].detail}
-                          </p>
-                        )}
-                      </td>
-
-                      <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                        <button
-                          type="button"
-                          onClick={(e) => {
-                            e.stopPropagation();
-                            setSelectedHistoryId(p.id);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-xl border border-[#EAE5DB] bg-white px-3 py-1.5 text-[11px] font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
-                        >
-                          <MaterialIcon name="schedule" size={13} />
-                          <span>Ver historial</span>
-                        </button>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-        )}
+        <Link
+          href="/lider/historial"
+          className="inline-flex items-center gap-2 rounded-2xl bg-[#121316] px-4 py-2.5 text-xs font-extrabold text-white hover:bg-[#F05A28] transition-colors"
+        >
+          <MaterialIcon name="history" size={16} />
+          <span>Abrir Historial completo</span>
+        </Link>
       </section>
-
-      {/* Modal de historial completo al hacer clic sobre un pasante */}
-      {(() => {
-        const selectedIntern = selectedHistoryId
-          ? pasantes.find((p) => p.id === selectedHistoryId) || null
-          : null;
-        if (!selectedIntern) return null;
-
-        const summary = summarizePasanteTime(selectedIntern, nowMs);
-
-        return (
-          <div
-            role="dialog"
-            aria-modal="true"
-            aria-label={`Historial de ${selectedIntern.name}`}
-            onClick={() => setSelectedHistoryId(null)}
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
-          >
-            <div
-              onClick={(e) => e.stopPropagation()}
-              className="w-full max-w-4xl max-h-[88vh] flex flex-col rounded-3xl border border-[#EAE5DB] bg-white shadow-2xl overflow-hidden"
-            >
-              {/* Header oscuro del modal */}
-              <div className="flex flex-wrap items-center justify-between gap-4 bg-[#131418] px-6 py-5 text-white">
-                <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl bg-[#F05A28] text-sm font-black text-white">
-                    {selectedIntern.name.slice(0, 2).toUpperCase()}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h3 className="truncate text-base sm:text-lg font-extrabold text-white">
-                        {selectedIntern.name}
-                      </h3>
-                      <span
-                        className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                          summary.isHeartbeatFresh
-                            ? "bg-emerald-500/20 text-emerald-300 border border-emerald-400/30"
-                            : "bg-white/10 text-neutral-300"
-                        }`}
-                      >
-                        {summary.isHeartbeatFresh
-                          ? "En línea ahora"
-                          : "Desconectado"}
-                      </span>
-                    </div>
-                    <p className="truncate text-xs text-neutral-400">
-                      {selectedIntern.email} · {selectedIntern.department} · Avance{" "}
-                      {selectedIntern.overallPercent}%
-                    </p>
-                  </div>
-                </div>
-
-                <button
-                  type="button"
-                  onClick={() => setSelectedHistoryId(null)}
-                  aria-label="Cerrar historial"
-                  className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-neutral-300 hover:bg-[#F05A28] hover:text-white transition-colors cursor-pointer"
-                >
-                  <MaterialIcon name="close" size={18} />
-                </button>
-              </div>
-
-              {/* Resumen rápido */}
-              <div className="grid grid-cols-3 gap-3 border-b border-[#EAE5DB] bg-[#FAF7F2] px-6 py-4 text-center">
-                <div className="rounded-2xl border border-[#EAE5DB] bg-white p-3">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
-                    Tiempo total en página
-                  </p>
-                  <p className="mt-1 font-mono text-lg font-black text-[#121316]">
-                    {formatDurationMinutes(summary.totalMinutes)}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#EAE5DB] bg-white p-3">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
-                    Sesiones registradas
-                  </p>
-                  <p className="mt-1 font-mono text-lg font-black text-[#121316]">
-                    {summary.sessions.length}
-                  </p>
-                </div>
-                <div className="rounded-2xl border border-[#EAE5DB] bg-white p-3">
-                  <p className="text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
-                    Acciones registradas
-                  </p>
-                  <p className="mt-1 font-mono text-lg font-black text-[#F05A28]">
-                    {summary.activities.length}
-                  </p>
-                </div>
-              </div>
-
-              {/* Dos columnas: Entradas/Salidas + Cronología de acciones */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 p-6 overflow-y-auto">
-                {/* Columna 1: Sesiones */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#6C707A]">
-                    Entradas, salidas y duración ({summary.sessions.length})
-                  </h4>
-                  {summary.sessions.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[#E5DFD5] bg-[#FAF7F2]/60 p-6 text-center text-xs text-neutral-500">
-                      Este pasante aún no registra sesiones desde que se activó la bitácora.
-                    </div>
-                  ) : (
-                    <div className="space-y-2.5 max-h-[340px] overflow-y-auto pr-1">
-                      {summary.sessions.map((s) => {
-                        const liveActive =
-                          s.isActive && nowMs - s.lastActiveAt < 90000;
-                        const effectiveEnd =
-                          s.exitedAt ||
-                          (liveActive ? Math.max(nowMs, s.lastActiveAt) : s.lastActiveAt);
-                        const mins = Math.max(
-                          1,
-                          Math.round((effectiveEnd - s.enteredAt) / 60000)
-                        );
-                        return (
-                          <div
-                            key={s.id}
-                            className="rounded-2xl border border-[#EAE5DB] bg-[#FAF7F2]/70 p-3.5 text-xs space-y-2"
-                          >
-                            <div className="flex items-center justify-between gap-2">
-                              <span className="font-bold text-[#121316]">
-                                {s.date}
-                              </span>
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-[10px] font-extrabold ${
-                                  liveActive
-                                    ? "bg-emerald-100 text-emerald-700"
-                                    : "bg-white border border-[#EAE5DB] text-neutral-600"
-                                }`}
-                              >
-                                {liveActive
-                                  ? `En curso · ${formatDurationMinutes(mins)}`
-                                  : `Duración: ${formatDurationMinutes(mins)}`}
-                              </span>
-                            </div>
-
-                            <div className="grid grid-cols-2 gap-2 text-[11px]">
-                              <div className="rounded-xl bg-white border border-[#EAE5DB] px-2.5 py-1.5">
-                                <span className="text-neutral-400 block text-[10px]">
-                                  Hora de entrada
-                                </span>
-                                <span className="font-mono font-bold text-[#121316]">
-                                  {formatTimeCR(s.enteredAt)}
-                                </span>
-                              </div>
-                              <div className="rounded-xl bg-white border border-[#EAE5DB] px-2.5 py-1.5">
-                                <span className="text-neutral-400 block text-[10px]">
-                                  Hora de salida
-                                </span>
-                                <span className="font-mono font-bold text-[#121316]">
-                                  {liveActive
-                                    ? "Activo ahora"
-                                    : formatTimeCR(s.exitedAt || s.lastActiveAt)}
-                                </span>
-                              </div>
-                            </div>
-
-                            {s.lastRoute && (
-                              <p className="text-[11px] text-neutral-500">
-                                Última sección: <span className="font-mono">{s.lastRoute}</span>
-                              </p>
-                            )}
-                          </div>
-                        );
-                      })}
-                    </div>
-                  )}
-                </div>
-
-                {/* Columna 2: Cronología de qué hizo */}
-                <div className="space-y-3">
-                  <h4 className="text-xs font-extrabold uppercase tracking-wider text-[#6C707A]">
-                    Qué hizo en la plataforma ({summary.activities.length})
-                  </h4>
-                  {summary.activities.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-[#E5DFD5] bg-[#FAF7F2]/60 p-6 text-center text-xs text-neutral-500">
-                      Sin actividades registradas todavía.
-                    </div>
-                  ) : (
-                    <div className="space-y-2 max-h-[340px] overflow-y-auto pr-1">
-                      {summary.activities.map((act) => (
-                        <div
-                          key={act.id}
-                          className="rounded-2xl border border-[#EAE5DB] bg-white p-3 text-xs space-y-1"
-                        >
-                          <div className="flex items-center justify-between gap-2">
-                            <span className="font-bold text-[#121316]">
-                              {act.action}
-                            </span>
-                            <span className="shrink-0 font-mono text-[10px] font-semibold text-[#6C707A]">
-                              {formatDateShortCR(act.timestamp)}
-                            </span>
-                          </div>
-                          {act.detail && (
-                            <p className="text-[11px] text-[#4B5563]">
-                              {act.detail}
-                            </p>
-                          )}
-                          <p className="font-mono text-[10px] text-neutral-400">
-                            {act.route}
-                          </p>
-                        </div>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        );
-      })()}
     </div>
   );
 }

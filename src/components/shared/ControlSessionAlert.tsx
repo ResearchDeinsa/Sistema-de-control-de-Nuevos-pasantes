@@ -102,7 +102,7 @@ export function ControlSessionToast({
         title: activeSession.title,
         description: activeSession.message,
         type: "equipo",
-        department: userDepartment || "Ingeniería - R&D",
+        department: userDepartment || "Plaza Digital",
         authorName: userName || (userRole === "pasante" ? "Pasante" : "Supervisor"),
         authorEmail: userEmail,
         authorRole: userRole,

@@ -116,6 +116,33 @@ const WEEKDAY_BUTTONS = [
   { day: 5, key: "5", short: "Vie", label: "Viernes" },
 ];
 
+const BIRTHDAY_PREFERENCE_LABELS: Record<
+  "celebracion_empresa" | "saludo" | "sin_celebracion" | "dia_libre",
+  string
+> = {
+  celebracion_empresa: "Celebración en la empresa",
+  saludo: "Prefiere solo un saludo",
+  sin_celebracion: "Prefiere no celebrar",
+  dia_libre: "Tomar el día libre",
+};
+
+function parseDateParts(dateStr: string) {
+  const [year, month, day] = dateStr.split("-").map(Number);
+  return { year, month, day };
+}
+
+function toUtcDate(dateStr: string) {
+  const { year, month, day } = parseDateParts(dateStr);
+  return new Date(Date.UTC(year, month - 1, day));
+}
+
+function toDateStrUtc(date: Date) {
+  return `${date.getUTCFullYear()}-${String(date.getUTCMonth() + 1).padStart(
+    2,
+    "0"
+  )}-${String(date.getUTCDate()).padStart(2, "0")}`;
+}
+
 function normalizeAttendanceConfig(cfg: AttendanceConfig): AttendanceConfig {
   const baseMorning = cfg.morningControlTime || "10:50";
   const baseAfternoon = cfg.afternoonControlTime || "15:50";
@@ -146,7 +173,7 @@ export function CapitalHumanoPanel({
   canConfigureControl,
 }: CapitalHumanoPanelProps) {
   const [activeTab, setActiveTab] = useState<
-    "codigo" | "reporte" | "especial" | "config"
+    "codigo" | "reporte" | "especial" | "cumpleanos" | "config"
   >("codigo");
   const [activeShift, setActiveShift] = useState<AttendanceShift>(() => {
     const cr = getCostaRicaNow();
@@ -291,6 +318,43 @@ export function CapitalHumanoPanel({
       ) || null
     );
   }, [activeShift, codes, crClock.dateStr]);
+
+  const birthdayWeek = useMemo(() => {
+    const today = toUtcDate(crClock.dateStr);
+    if (Number.isNaN(today.getTime())) return [];
+
+    return Array.from({ length: 7 }, (_, index) => {
+      const date = new Date(today);
+      date.setUTCDate(today.getUTCDate() + index);
+      const monthDay = `${String(date.getUTCMonth() + 1).padStart(2, "0")}-${String(
+        date.getUTCDate()
+      ).padStart(2, "0")}`;
+      const birthdays = pasantes
+        .filter((pasante) => {
+          const birthDate = pasante.birthdayProfile?.birthDate;
+          if (!birthDate) return false;
+          const parts = parseDateParts(birthDate);
+          return `${String(parts.month).padStart(2, "0")}-${String(
+            parts.day
+          ).padStart(2, "0")}` === monthDay;
+        })
+        .map((pasante) => ({
+          name: pasante.birthdayProfile?.fullName || pasante.name,
+          department:
+            pasante.birthdayProfile?.department ||
+            (pasante.department !== "Sin asignar" ? pasante.department : "General"),
+          preference:
+            pasante.birthdayProfile?.celebrationPreference ||
+            "celebracion_empresa",
+        }));
+
+      return {
+        date,
+        dateStr: toDateStrUtc(date),
+        birthdays,
+      };
+    });
+  }, [crClock.dateStr, pasantes]);
 
   const activeCode = activeCodeObj?.code || "------";
   const windowEval = useMemo(
@@ -708,6 +772,8 @@ export function CapitalHumanoPanel({
               ? "Reporte de asistencia y Buzón"
               : activeTab === "especial"
               ? "Horario especial y Permisos para todos"
+              : activeTab === "cumpleanos"
+              ? "Cumpleaños de la semana"
               : "Configuración de asistencia y Control"}
           </h1>
         </div>
@@ -768,6 +834,17 @@ export function CapitalHumanoPanel({
               </span>
             )}
           </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("cumpleanos")}
+            className={`rounded-xl px-4 py-2 text-xs font-bold transition-all cursor-pointer ${
+              activeTab === "cumpleanos"
+                ? "bg-[#F05A28] text-white shadow-sm"
+                : "text-neutral-600 hover:bg-[#FAF7F2] hover:text-[#121316]"
+            }`}
+          >
+            Cumpleaños
+          </button>
           {canConfigureControl && (
             <button
               type="button"
@@ -783,6 +860,103 @@ export function CapitalHumanoPanel({
           )}
         </div>
       </div>
+
+      {activeTab === "cumpleanos" && (
+        <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm sm:p-6">
+          <div className="flex flex-col gap-2 border-b border-[#F1EDE5] pb-5 sm:flex-row sm:items-end sm:justify-between">
+            <div>
+              <h2 className="text-lg font-extrabold text-[#121316]">
+                Próximos siete días
+              </h2>
+              <p className="mt-1 text-xs text-[#6C707A]">
+                Desde hoy · Próximos siete días
+              </p>
+            </div>
+            {birthdayWeek.length > 0 && (
+              <span className="text-xs font-bold text-[#6C707A]">
+                {birthdayWeek[0].date.toLocaleDateString("es-CR", {
+                  day: "numeric",
+                  month: "short",
+                  timeZone: "UTC",
+                })}{" "}
+                –{" "}
+                {birthdayWeek[6].date.toLocaleDateString("es-CR", {
+                  day: "numeric",
+                  month: "short",
+                  year: "numeric",
+                  timeZone: "UTC",
+                })}
+              </span>
+            )}
+          </div>
+
+          <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 md:grid-cols-4 xl:grid-cols-7">
+            {birthdayWeek.map((day) => {
+              const weekday = day.date.toLocaleDateString("es-CR", {
+                weekday: "short",
+                timeZone: "UTC",
+              });
+              const isToday = day.dateStr === crClock.dateStr;
+              return (
+                <div
+                  key={day.dateStr}
+                  className={`flex min-h-[220px] flex-col rounded-2xl border p-3 ${
+                    isToday
+                      ? "border-[#121316] bg-[#FAF7F2]"
+                      : "border-[#EAE5DB] bg-white"
+                  }`}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[11px] font-extrabold uppercase tracking-wider text-neutral-500">
+                      {weekday}
+                    </span>
+                    <span
+                      className={`inline-flex h-8 w-8 items-center justify-center rounded-xl text-sm font-extrabold ${
+                        isToday
+                          ? "bg-[#F05A28] text-white"
+                          : "bg-[#F3EFE7] text-[#121316]"
+                      }`}
+                    >
+                      {day.date.getUTCDate()}
+                    </span>
+                  </div>
+
+                  <div className="mt-3 space-y-2">
+                    {day.birthdays.length === 0 ? (
+                      <p className="text-[11px] leading-5 text-neutral-400">
+                        Sin cumpleaños
+                      </p>
+                    ) : (
+                      day.birthdays.map((birthday) => (
+                        <div
+                          key={`${day.dateStr}-${birthday.name}`}
+                          className="rounded-xl border border-[#F05A28]/20 bg-[#FFF8F4] p-3"
+                        >
+                          <div className="flex items-start gap-2">
+                            <MaterialIcon
+                              name="celebration"
+                              size={18}
+                              className="mt-0.5 shrink-0 text-[#F05A28]"
+                            />
+                            <div className="min-w-0">
+                              <p className="text-xs font-extrabold text-[#121316]">
+                                {birthday.name} ({birthday.department})
+                              </p>
+                              <p className="mt-1 text-[11px] leading-4 text-[#77756F]">
+                                {BIRTHDAY_PREFERENCE_LABELS[birthday.preference]}
+                              </p>
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
 
       {/* TAB 1: CÓDIGO DEL DÍA + ZOOM + WHATSAPP + REGISTROS EN TIEMPO REAL */}
       {activeTab === "codigo" && (

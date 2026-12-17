@@ -12,6 +12,8 @@ import type {
 } from "@/src/services/adminTypes";
 import { formatShiftLabel } from "./SpecialScheduleControlTab";
 
+import { X } from "lucide-react";
+
 interface RealTimeAgendaWorkspaceProps {
   mode: "pasante" | "lider" | "superadmin";
   userEmail: string;
@@ -65,6 +67,12 @@ const EVENT_TYPE_META: Record<
     dot: "bg-blue-600",
     cardBorder: "border-l-blue-600",
   },
+  reunion: {
+  label: "Reunión",
+  pill: "bg-fuchsia-500/15 text-fuchsia-700 border-fuchsia-500/30",
+  dot: "bg-fuchsia-500",
+  cardBorder: "border-l-fuchsia-500",
+},
 };
 
 function toDateStr(d: Date): string {
@@ -152,7 +160,7 @@ export function RealTimeAgendaWorkspace({
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>(
-    userDepartment || "Ingeniería - R&D"
+    userDepartment || "Plaza Digital"
   );
   const [authorFilter, setAuthorFilter] = useState<"all" | "lider" | "pasante">(
     "all"
@@ -170,6 +178,67 @@ export function RealTimeAgendaWorkspace({
   const [formTargetEmail, setFormTargetEmail] = useState<string>("all");
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [isComposerOpen, setIsComposerOpen] = useState<boolean>(false);
+  const [isComposerReunionOpen, setIsComposerReunionOpen] = useState<boolean>(false);
+
+  const activeDepartment = canSwitchDepartment
+    ? selectedDeptFilter
+    : userDepartment || "Plaza Digital";
+
+  // Pasantes pertenecientes al departamento activo
+  const deptPasantes = useMemo(() => {
+    return pasantes.filter((p) => {
+      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
+        return false;
+      }
+      if (activeDepartment === "Todos") return true;
+      return p.department === activeDepartment;
+    });
+  }, [activeDepartment, pasantes]);
+
+  // Estado del formulario de reunion
+  const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
+  // Los que todavía se pueden agregar (los que van en el select)
+  const availableParticipants = pasantes.filter(
+    (p) =>
+      !selectedEmails.some(
+        (email) => email.toLowerCase() === p.email.toLowerCase()
+      )
+  );
+  // Los que todavía se pueden agregar (los que van en el select)
+  const selectedParticipants = selectedEmails.flatMap((email) => {
+    const participant = pasantes.find(
+      (p) => p.email.toLowerCase() === email.toLowerCase()
+    );
+    if (participant) return [participant];
+    if (email.toLowerCase() === userEmail.toLowerCase()) {
+      return [{ id: `creator-${email}`, name: userName || email, email }];
+    }
+    return [];
+  });
+  const handleAddParticipant = (e: React.ChangeEvent<HTMLSelectElement>) => {
+  const value = e.target.value;
+  if (!value) return;
+
+  if (value === "all") {
+    setSelectedEmails((prev) => {
+      const emails = deptPasantes.map((p) => p.email);
+      if (prev.some((email) => email.toLowerCase() === userEmail.toLowerCase())) {
+        emails.push(userEmail);
+      }
+      return Array.from(
+        new Map(
+          emails.map((email) => [email.toLowerCase(), email])
+        ).values()
+      );
+    });
+  } else {
+    setSelectedEmails((prev) => [...prev, value]);
+  }
+};
+
+const handleRemoveParticipant = (email: string) => {
+  setSelectedEmails((prev) => prev.filter((e) => e !== email));
+};
 
   useEffect(() => {
     if (!isComposerOpen) return;
@@ -198,40 +267,32 @@ export function RealTimeAgendaWorkspace({
     };
   }, []);
 
-  const activeDepartment = canSwitchDepartment
-    ? selectedDeptFilter
-    : userDepartment || "Ingeniería - R&D";
-
-  // Pasantes pertenecientes al departamento activo
-  const deptPasantes = useMemo(() => {
-    return pasantes.filter((p) => {
-      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
-        return false;
-      }
-      if (activeDepartment === "Todos") return true;
-      return p.department === activeDepartment;
-    });
-  }, [activeDepartment, pasantes]);
-
   // Eventos filtrados por departamento y privacidad de pasante asignado
   const scopedEvents = useMemo(() => {
     return events
       .filter((ev) => {
         if (activeDepartment !== "Todos") {
-          const evDept = ev.department || "Ingeniería - R&D";
+          const evDept = ev.department || "Plaza Digital";
           if (evDept !== activeDepartment && evDept !== "Todos") {
             return false;
           }
         }
         if (
-          mode === "pasante" &&
-          ev.targetPasanteEmail &&
-          ev.targetPasanteEmail !== "all"
+          mode === "pasante"
         ) {
           const cleanUser = userEmail.toLowerCase();
+          const isAuthor = ev.authorEmail.toLowerCase() === cleanUser;
+          const isParticipant = ev.participants?.some(
+            (participant) => participant.email.toLowerCase() === cleanUser
+          );
+          const isTargetedEvent =
+            ev.targetPasanteEmail &&
+            ev.targetPasanteEmail !== "all" &&
+            ev.targetPasanteEmail.toLowerCase() !== cleanUser;
+
           if (
-            ev.targetPasanteEmail.toLowerCase() !== cleanUser &&
-            ev.authorEmail.toLowerCase() !== cleanUser
+            (ev.participants && !isParticipant && !isAuthor) ||
+            (isTargetedEvent && !isAuthor)
           ) {
             return false;
           }
@@ -379,6 +440,66 @@ export function RealTimeAgendaWorkspace({
     );
     window.setTimeout(() => setSavedNotice(null), 3500);
   }
+
+  function handleSubmitReunionEvent(e: React.FormEvent) {
+  e.preventDefault();
+
+  if (!formTitle.trim()) return;
+
+  if (selectedEmails.length === 0) {
+    setSavedNotice("Selecciona al menos un participante.");
+    window.setTimeout(() => setSavedNotice(null), 3500);
+    return;
+  }
+
+  const targetDept =
+    activeDepartment === "Todos"
+      ? userDepartment || "Todos"
+      : activeDepartment;
+
+  const participants = selectedEmails.map((email) => {
+    const participant = deptPasantes.find(
+      (pasante) => pasante.email.toLowerCase() === email.toLowerCase()
+    );
+
+    return {
+      email,
+      name:
+        participant?.name ||
+        (email.toLowerCase() === userEmail.toLowerCase() ? userName : "") ||
+        email,
+      response: "pending" as const,
+    };
+  });
+
+  AdminStateService.addAgendaEvent({
+    date: formDate || selectedDate,
+    time: formTime || "09:00",
+    title: formTitle.trim(),
+    description: formDescription.trim() || undefined,
+    type: "reunion",
+    department: targetDept,
+    authorName: userName || "Supervisor",
+    authorEmail: userEmail,
+    authorRole: mode,
+    participants,
+    meeting: {
+      durationMinutes: 60,
+    },
+    completed: false,
+  });
+
+  setSelectedDate(formDate || selectedDate);
+  setFormTitle("");
+  setFormDescription("");
+  setSelectedEmails([]);
+  setIsComposerReunionOpen(false);
+
+  setSavedNotice("Reunión publicada y participantes notificados.");
+  window.setTimeout(() => setSavedNotice(null), 3500);
+}
+
+  
 
   const isLeaderOrAdmin = mode === "lider" || mode === "superadmin";
 
@@ -559,7 +680,21 @@ export function RealTimeAgendaWorkspace({
               className="ml-1.5 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F05A28] px-3.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#E04D1B] transition-colors cursor-pointer"
             >
               <MaterialIcon name="add" size={18} />
-              <span>Agregar</span>
+              <span>Actividad</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setFormDate(selectedDate || todayStr);
+                setSelectedEmails(userEmail ? [userEmail] : []);
+                setIsComposerReunionOpen(true);
+              }}
+              aria-label="Agregar a la agenda"
+              title="Agregar actividad o comunicado a la agenda"
+              className="ml-1.5 inline-flex h-9 items-center gap-1.5 rounded-xl bg-[#F05A28] px-3.5 text-xs font-extrabold text-white shadow-sm hover:bg-[#E04D1B] transition-colors cursor-pointer"
+            >
+              <MaterialIcon name="add" size={18} />
+              <span>Reunión</span>
             </button>
           </div>
         </div>
@@ -780,6 +915,17 @@ export function RealTimeAgendaWorkspace({
                     const canModify =
                       isLeaderOrAdmin ||
                       ev.authorEmail.toLowerCase() === userEmail.toLowerCase();
+                    const currentParticipant = ev.participants?.find(
+                      (participant) =>
+                        participant.email.toLowerCase() === userEmail.toLowerCase()
+                    );
+                    const attendanceCounts = ev.participants?.reduce(
+                      (counts, participant) => {
+                        counts[participant.response] += 1;
+                        return counts;
+                      },
+                      { pending: 0, accepted: 0, declined: 0, maybe: 0 }
+                    );
 
                     return (
                       <div
@@ -800,8 +946,7 @@ export function RealTimeAgendaWorkspace({
                                 {meta.label}
                               </span>
                               <span className="rounded-full border border-[#EAE5DB] bg-white px-2 py-0.5 text-[10px] font-bold text-neutral-700">
-                                {ev.authorRole === "pasante" ? "Pasante" : "Líder"} ·{" "}
-                                {ev.authorName}
+                                {ev.authorName} (Creador)
                               </span>
                               {activeDepartment === "Todos" && ev.department && (
                                 <span className="rounded-full bg-neutral-200 px-2 py-0.5 text-[10px] font-bold text-neutral-700">
@@ -826,6 +971,83 @@ export function RealTimeAgendaWorkspace({
                             {ev.description && (
                               <p className="text-xs leading-relaxed text-[#4B5563]">
                                 {ev.description}
+                              </p>
+                            )}
+                            {ev.participants && ev.participants.length > 0 && (
+                              <div className="space-y-1.5 pt-1">
+                                <p className="text-[11px] font-extrabold text-[#121316]">
+                                  Invitados
+                                </p>
+                                <ul className="flex flex-wrap gap-1.5">
+                                  {ev.participants.map((participant) => (
+                                    <li
+                                      key={participant.email}
+                                      className="rounded-full border border-[#E5DFD5] bg-white px-2.5 py-1 text-[10px] font-semibold text-neutral-700"
+                                    >
+                                      {participant.name} ·{" "}
+                                      {participant.response === "accepted"
+                                        ? "Asistirá"
+                                        : participant.response === "declined"
+                                        ? "No asistirá"
+                                        : participant.response === "maybe"
+                                        ? "Quizás"
+                                        : "Pendiente"}
+                                    </li>
+                                  ))}
+                                </ul>
+                              </div>
+                            )}
+                            {currentParticipant && (
+                              <div className="space-y-2 pt-1">
+                                <p className="text-xs font-bold text-[#121316]">
+                                  Tu respuesta:{" "}
+                                  {currentParticipant.response === "accepted"
+                                    ? "Asistiré"
+                                    : currentParticipant.response === "declined"
+                                    ? "No asistiré"
+                                    : currentParticipant.response === "maybe"
+                                    ? "Quizás"
+                                    : "Pendiente"}
+                                </p>
+                                <div className="flex flex-wrap gap-2">
+                                  {(
+                                    [
+                                      { value: "accepted", label: "Asistiré" },
+                                      { value: "maybe", label: "Quizás" },
+                                      { value: "declined", label: "No asistiré" },
+                                    ] as const
+                                  ).map((option) => (
+                                    <button
+                                      key={option.value}
+                                      type="button"
+                                      aria-pressed={
+                                        currentParticipant.response === option.value
+                                      }
+                                      onClick={() =>
+                                        AdminStateService.respondAgendaMeeting(
+                                          ev.id,
+                                          userEmail,
+                                          option.value
+                                        )
+                                      }
+                                      className={`rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors cursor-pointer ${
+                                        currentParticipant.response === option.value
+                                          ? "border-[#F05A28] bg-[#F05A28] text-white"
+                                          : "border-[#E5DFD5] bg-white text-neutral-700 hover:border-[#F05A28] hover:text-[#F05A28]"
+                                      }`}
+                                    >
+                                      {option.label}
+                                    </button>
+                                  ))}
+                                </div>
+                              </div>
+                            )}
+                            {attendanceCounts && (isLeaderOrAdmin || canModify) && (
+                              <p className="pt-1 text-[11px] font-semibold text-neutral-600">
+                                Asistencia: {attendanceCounts.accepted} confirmados ·{" "}
+                                {attendanceCounts.pending} pendientes ·{" "}
+                                {attendanceCounts.maybe} quizás ·{" "}
+                                {attendanceCounts.declined} no asistirán
                               </p>
                             )}
                           </div>
@@ -1089,6 +1311,159 @@ export function RealTimeAgendaWorkspace({
                 </select>
               </div>
             )}
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                Título
+              </label>
+              <input
+                type="text"
+                required
+                placeholder={
+                  isLeaderOrAdmin
+                    ? "Ej: Daily de seguimiento / Revisión Sprint"
+                    : "Ej: Desarrollo de vistas CRM / Testing API"
+                }
+                value={formTitle}
+                onChange={(e) => setFormTitle(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-white/[0.08] p-2.5 text-xs text-white placeholder:text-neutral-500 outline-none focus:border-[#F05A28]"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                Información / Detalles
+              </label>
+              <textarea
+                rows={3}
+                placeholder={
+                  isLeaderOrAdmin
+                    ? "Instrucciones, enlace de reunión o notas para tus pasantes..."
+                    : "Describe qué estás haciendo hoy o información relevante para tu líder..."
+                }
+                value={formDescription}
+                onChange={(e) => setFormDescription(e.target.value)}
+                className="w-full rounded-xl border border-white/15 bg-white/[0.08] p-2.5 text-xs text-white placeholder:text-neutral-500 outline-none focus:border-[#F05A28] resize-none"
+              />
+            </div>
+
+            <button
+              type="submit"
+              className="w-full rounded-2xl bg-[#F05A28] py-3 text-xs font-bold text-white shadow-md hover:bg-[#E04D1B] transition-colors cursor-pointer"
+            >
+              {isLeaderOrAdmin ? "Publicar en agenda" : "Guardar en agenda"}
+            </button>
+          </form>
+        </div>
+      )}
+
+      {/* Modal flotante al presionar el botón de reunion + */}
+      {isComposerReunionOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Agregar a la agenda"
+          onClick={() => setIsComposerReunionOpen(false)}
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-xs p-4"
+        >
+          <form
+            onClick={(e) => e.stopPropagation()}
+            onSubmit={handleSubmitReunionEvent}
+            className="w-full max-w-lg rounded-3xl bg-[#131418] p-6 sm:p-7 text-white shadow-2xl border border-white/10 space-y-4"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  TIEMPO REAL
+                </p>
+                <h3 className="text-base sm:text-lg font-black mt-0.5">
+                  Agendar Reunión
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsComposerReunionOpen(false)}
+                aria-label="Cerrar formulario"
+                className="flex h-9 w-9 items-center justify-center rounded-xl bg-white/10 text-neutral-300 hover:bg-[#F05A28] hover:text-white transition-colors cursor-pointer"
+              >
+                <MaterialIcon name="close" size={18} />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Fecha
+                </label>
+                <input
+                  type="date"
+                  required
+                  value={formDate}
+                  onChange={(e) => setFormDate(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-3 py-2 text-xs text-white outline-none focus:border-[#F05A28]"
+                />
+              </div>
+              <div>
+                <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                  Hora (CR)
+                </label>
+                <input
+                  type="time"
+                  required
+                  value={formTime}
+                  onChange={(e) => setFormTime(e.target.value)}
+                  className="w-full rounded-xl border border-white/15 bg-white/[0.08] px-3 py-2 text-xs text-white outline-none focus:border-[#F05A28]"
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">
+                Agregar Participantes
+              </label>
+
+              <select
+                value=""
+                onChange={handleAddParticipant}
+                disabled={availableParticipants.length === 0}
+                className="w-full rounded-xl border border-white/15 bg-[#1C1E24] px-3 py-2.5 text-xs font-semibold text-white outline-none focus:border-[#F05A28] disabled:opacity-50"
+              >
+                <option value="" disabled>
+                  {availableParticipants.length === 0
+                    ? "No quedan participantes por agregar"
+                    : "Seleccionar participante..."}
+                </option>
+                {availableParticipants.length > 0 && (
+                  <option value="all">Todo el departamento ({activeDepartment})</option>
+                )}
+                {availableParticipants.map((p) => (
+                  <option key={p.id} value={p.email}>
+                    {p.name} ({p.email}) - {p.department}
+                  </option>
+                ))}
+              </select>
+
+              {selectedParticipants.length > 0 && (
+                <ul className="mt-3 flex flex-wrap gap-2">
+                  {selectedParticipants.map((p) => (
+                    <li
+                      key={p.id}
+                      className="flex items-center gap-1.5 rounded-full border border-white/15 bg-white/5 py-1 pl-3 pr-1.5 text-xs font-semibold text-white"
+                    >
+                      <span>{p.name}</span>
+                      <button
+                        type="button"
+                        onClick={() => handleRemoveParticipant(p.email)}
+                        aria-label={`Quitar a ${p.name}`}
+                        className="rounded-full p-0.5 text-neutral-400 transition hover:bg-white/10 hover:text-[#F05A28]"
+                      >
+                        <X size={14} />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
 
             <div>
               <label className="block text-[10px] font-bold uppercase tracking-wider text-neutral-400 mb-1">

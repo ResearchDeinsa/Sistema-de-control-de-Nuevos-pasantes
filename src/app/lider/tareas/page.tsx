@@ -29,7 +29,7 @@ export default function LiderTareasPage() {
   const [formTitle, setFormTitle] = useState("");
   const [formTag, setFormTag] = useState("R&D · Desarrollo");
   const [formPasanteId, setFormPasanteId] = useState("all");
-  const [formDept, setFormDept] = useState("Ingeniería - R&D");
+  const [formDept, setFormDept] = useState("Plaza Digital");
   const [formSection, setFormSection] =
     useState<PasanteTask["section"]>("Para hoy");
   const [formDueDate, setFormDueDate] = useState("Hoy");
@@ -86,7 +86,7 @@ export default function LiderTareasPage() {
     setFormTitle("");
     setFormTag("R&D · Desarrollo");
     setFormPasanteId("all");
-    setFormDept(departments[0] || "Ingeniería - R&D");
+    setFormDept(departments[0] || "Plaza Digital");
     setFormSection("Para hoy");
     setFormDueDate("Hoy");
     setFormDesc("");
@@ -102,7 +102,7 @@ export default function LiderTareasPage() {
     setFormTitle(t.title);
     setFormTag(t.tag);
     setFormPasanteId(t.pasanteId);
-    setFormDept(t.department || departments[0] || "Ingeniería - R&D");
+    setFormDept(t.department || departments[0] || "Plaza Digital");
     setFormSection(t.section);
     setFormDueDate(t.dueDate);
     setFormDesc(t.description);

@@ -15,7 +15,7 @@ export default function PasanteAgendaPage() {
   }>({
     email: profile.email,
     name: getFullName(profile),
-    department: profile.department || "Ingeniería - R&D",
+    department: profile.department || "Research and Developer",
   });
 
   useEffect(() => {
@@ -36,7 +36,7 @@ export default function PasanteAgendaPage() {
         department:
           found?.department && found.department !== "Sin asignar"
             ? found.department
-            : profile.department || "Ingeniería - R&D",
+            : profile.department || "Research and Developer",
       });
     };
 

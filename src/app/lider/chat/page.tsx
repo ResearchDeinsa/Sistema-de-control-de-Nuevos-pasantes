@@ -13,7 +13,7 @@ export default function LiderChatPage() {
     useLiderSession();
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
-  const [targetAssignDept, setTargetAssignDept] = useState<string>("Ingeniería - R&D");
+  const [targetAssignDept, setTargetAssignDept] = useState<string>("Plaza Digital");
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [selectedId, setSelectedId] = useState<string>("");
   const [filter, setFilter] = useState<ChatFilter>("Todos");
@@ -123,9 +123,12 @@ export default function LiderChatPage() {
     const text = draft.trim();
     if (!text || !selectedPasante) return;
 
+    const myLeaderEmail = (sessionEmail || leaderRecord?.email || "").trim().toLowerCase();
+    const myLeaderId = leaderRecord?.id || "";
+
     AdminStateService.sendChatMessage({
-      senderId: leaderRecord?.id || sessionEmail || "lider-carlos",
-      senderEmail: sessionEmail || leaderRecord?.email || "supervisor@gmail.com",
+      senderId: myLeaderId || myLeaderEmail || "lider-carlos",
+      senderEmail: myLeaderEmail || "supervisor@gmail.com",
       senderName: leaderRecord?.name
         ? `${leaderRecord.name} · ${leaderDept}`
         : `Supervisor · ${leaderDept}`,
@@ -375,7 +378,12 @@ export default function LiderChatPage() {
                           }`}
                         >
                           <p className="mb-1 text-[10px] font-bold uppercase tracking-wider opacity-70">
-                            {isSupervisor ? "Tú (Supervisor)" : msg.senderName}
+                            {isSupervisor
+                              ? msg.senderEmail?.toLowerCase() ===
+                                (sessionEmail || leaderRecord?.email || "").trim().toLowerCase()
+                                ? `Tú (${leaderRecord?.name || "Líder"})`
+                                : msg.senderName || "Líder"
+                              : msg.senderName}
                           </p>
                           <p className="whitespace-pre-wrap leading-relaxed">{msg.message}</p>
                           <p className="mt-1.5 text-right text-[10px] opacity-60">

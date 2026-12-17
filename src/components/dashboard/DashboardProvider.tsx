@@ -41,6 +41,7 @@ export interface OnboardingProgressState {
   completedLessonIds: Record<string, string[]>;
   quizPassedIds: string[];
   watchedVideoIds: string[];
+  watchedShortVideoIds?: string[];
   evidenceByModule: Record<string, ModuleEvidence>;
   completedAllAt: string | null;
   streakDays: number;
@@ -51,6 +52,7 @@ const DEFAULT_PROGRESS: OnboardingProgressState = {
   completedLessonIds: {},
   quizPassedIds: [],
   watchedVideoIds: [],
+  watchedShortVideoIds: [],
   evidenceByModule: {},
   completedAllAt: null,
   streakDays: 1,
@@ -76,6 +78,7 @@ function buildCompletedIngenierosProgress(): OnboardingProgressState {
     completedLessonIds,
     quizPassedIds: allIds,
     watchedVideoIds: allIds,
+    watchedShortVideoIds: allIds,
     evidenceByModule,
     completedAllAt: "2026-12-01T12:00:00.000Z",
     streakDays: 8,
@@ -149,6 +152,9 @@ function parseProgress(raw: string | null): OnboardingProgressState {
       watchedVideoIds: Array.isArray(parsed.watchedVideoIds)
         ? parsed.watchedVideoIds
         : [],
+      watchedShortVideoIds: Array.isArray(parsed.watchedShortVideoIds)
+        ? parsed.watchedShortVideoIds
+        : [],
       evidenceByModule:
         parsed.evidenceByModule && typeof parsed.evidenceByModule === "object"
           ? parsed.evidenceByModule
@@ -188,6 +194,7 @@ interface DashboardContextValue {
   getModuleProgressPercent: (mod: OnboardingModule) => number;
   toggleLessonComplete: (moduleId: string, lessonId: string) => void;
   toggleVideoWatched: (moduleId: string) => void;
+  toggleShortWatched: (moduleId: string) => void;
   markQuizPassed: (moduleId: string) => void;
   completeModule: (
     moduleId: string,
@@ -362,6 +369,10 @@ export function DashboardProvider({
           }
 
           if (!state) return;
+          const isLeaderAccount = state.leaders.some(
+            (l) => l.email.toLowerCase() === cleanEmail
+          );
+          if (isLeaderAccount) return;
           const list = state.pasantes;
           const exists = list.some(
             (p) => p.email.toLowerCase() === cleanEmail
@@ -572,6 +583,22 @@ export function DashboardProvider({
     [persistProgress, progressKey]
   );
 
+  const toggleShortWatched = useCallback(
+    (moduleId: string) => {
+      const currentProgress = parseProgress(readRawStorage(progressKey));
+      const current = currentProgress.watchedShortVideoIds ?? [];
+      const exists = current.includes(moduleId);
+      const updated = exists
+        ? current.filter((id) => id !== moduleId)
+        : [...current, moduleId];
+      persistProgress({
+        ...currentProgress,
+        watchedShortVideoIds: updated,
+      });
+    },
+    [persistProgress, progressKey]
+  );
+
   const toggleLessonComplete = useCallback(
     (moduleId: string, lessonId: string) => {
       const currentProgress = parseProgress(readRawStorage(progressKey));
@@ -714,6 +741,7 @@ export function DashboardProvider({
       getModuleProgressPercent,
       toggleLessonComplete,
       toggleVideoWatched,
+      toggleShortWatched,
       markQuizPassed,
       completeModule,
       updateProfileState,
@@ -742,6 +770,7 @@ export function DashboardProvider({
       setIngenierosViewMode,
       toggleLessonComplete,
       toggleVideoWatched,
+      toggleShortWatched,
       totalModules,
       updateProfileState,
     ]
