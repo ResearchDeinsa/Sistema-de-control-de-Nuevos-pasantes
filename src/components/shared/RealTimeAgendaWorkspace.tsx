@@ -180,6 +180,21 @@ export function RealTimeAgendaWorkspace({
   const [isComposerOpen, setIsComposerOpen] = useState<boolean>(false);
   const [isComposerReunionOpen, setIsComposerReunionOpen] = useState<boolean>(false);
 
+  const activeDepartment = canSwitchDepartment
+    ? selectedDeptFilter
+    : userDepartment || "Plaza Digital";
+
+  // Pasantes pertenecientes al departamento activo
+  const deptPasantes = useMemo(() => {
+    return pasantes.filter((p) => {
+      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
+        return false;
+      }
+      if (activeDepartment === "Todos") return true;
+      return p.department === activeDepartment;
+    });
+  }, [activeDepartment, pasantes]);
+
   // Estado del formulario de reunion
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
   // Los que todavía se pueden agregar (los que van en el select)
@@ -251,21 +266,6 @@ const handleRemoveParticipant = (email: string) => {
       unsubscribe();
     };
   }, []);
-
-  const activeDepartment = canSwitchDepartment
-    ? selectedDeptFilter
-    : userDepartment || "Plaza Digital";
-
-  // Pasantes pertenecientes al departamento activo
-  const deptPasantes = useMemo(() => {
-    return pasantes.filter((p) => {
-      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
-        return false;
-      }
-      if (activeDepartment === "Todos") return true;
-      return p.department === activeDepartment;
-    });
-  }, [activeDepartment, pasantes]);
 
   // Eventos filtrados por departamento y privacidad de pasante asignado
   const scopedEvents = useMemo(() => {

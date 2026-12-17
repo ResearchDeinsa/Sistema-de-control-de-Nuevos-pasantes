@@ -16,6 +16,7 @@ import {
   isCapitalHumanoDepartment,
   isRelacionesCorporativasDepartment,
   isRndDepartment,
+  isLaPlazaDepartment,
 } from "@/src/services/adminTypes";
 import { useDashboard } from "./DashboardProvider";
 import { MaterialIcon } from "./MaterialIcon";
@@ -46,8 +47,12 @@ function describeDashboardRoute(pathname: string): string {
     return "Entró a Notificación (Licitaciones)";
   if (pathname.startsWith("/dashboard/asistencia"))
     return "Entró a Registro de asistencia";
-  if (pathname.startsWith("/dashboard/agenda"))
+  if (pathname.startsWith("/dashboard/agenda")) 
     return "Visitó Agenda";
+  if (pathname.startsWith("/dashboard/noticias"))
+    return "Visitó Noticias";
+  if (pathname.startsWith("/dashboard/sesion-control-plaza"))
+    return "Entró a Sesión Control Plaza";
   if (pathname.startsWith("/dashboard/ranking"))
     return "Visitó Ranking y logros";
   if (pathname.startsWith("/dashboard/chat"))
@@ -103,7 +108,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const { collapsed: sidebarCollapsed, toggle: toggleSidebar } =
     useSidebarCollapsed();
   const [signingOut, setSigningOut] = useState(false);
-  const [currentPasante, setCurrentPasante] = useState<PasanteUser | null>(null);
+  const [currentPasante, setCurrentPasante] = useState<PasanteUser | null>(
+    null,
+  );
   const [rankLabel, setRankLabel] = useState<string | null>(null);
   const [stateLoaded, setStateLoaded] = useState(false);
   const [pendingLicitacionAlerts, setPendingLicitacionAlerts] = useState(0);
@@ -186,7 +193,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
         });
         navigator.sendBeacon(
           "/api/live-state",
-          new Blob([payload], { type: "application/json" })
+          new Blob([payload], { type: "application/json" }),
         );
       }
     };
@@ -220,6 +227,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const isRelacionesUser =
     isSuperAdminPreview ||
     isRelacionesCorporativasDepartment(currentPasante?.department);
+  const isLaPlazaUser =
+    isSuperAdminPreview || isLaPlazaDepartment(currentPasante?.department);
   const effectiveAllModulesCompleted =
     allModulesCompleted ||
     (!isFixedIngenieros &&
@@ -237,6 +246,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
       ? "/dashboard/capital-humano"
       : isRelacionesUser
       ? "/dashboard/licitaciones"
+      : isLaPlazaUser
+      ? "/dashboard/noticias"
       : "/dashboard/agenda"
     : "/dashboard";
 
@@ -267,6 +278,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
     pathname.startsWith("/dashboard/licitaciones") &&
     stateLoaded &&
     !isRelacionesUser;
+
+  const isOnNonLaPlazaSection =
+    (pathname.startsWith("/dashboard/noticias") ||
+      pathname.startsWith("/dashboard/sesion-control-plaza")) &&
+    stateLoaded &&
+    !isLaPlazaUser;
 
   const isOnLockedRoute = isLocked;
 
@@ -375,6 +392,26 @@ export function DashboardShell({ children }: DashboardShellProps) {
               },
             ]
           : []),
+        ...(showGraduatedItems && isLaPlazaUser
+          ? [
+              {
+                label: "Noticias",
+                href: "/dashboard/noticias",
+                icon: "newspaper",
+                active: pathname.startsWith("/dashboard/noticias"),
+                badge: isLocked ? "Bloqueado" : "Plaza",
+                requiresAssignment: true,
+              },
+              {
+                label: "Control Sesión",
+                href: "/dashboard/sesion-control-plaza",
+                icon: "admin_panel_settings",
+                active: pathname.startsWith("/dashboard/sesion-control-plaza"),
+                badge: isLocked ? "Bloqueado" : "Plaza",
+                requiresAssignment: true,
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -478,12 +515,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
   const levelTitle = isLocked
     ? "En espera"
     : completedCount === totalModules
-    ? "Certificado LAP"
-    : completedCount >= 5
-    ? "Constructor"
-    : completedCount >= 2
-    ? "En progreso"
-    : "Explorador";
+      ? "Certificado LAP"
+      : completedCount >= 5
+        ? "Constructor"
+        : completedCount >= 2
+          ? "En progreso"
+          : "Explorador";
 
   async function handleQuickSignOut() {
     setSigningOut(true);
@@ -555,8 +592,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
                         lockedItem
                           ? "text-neutral-600 opacity-60 hover:bg-white/[0.03]"
                           : item.active
-                          ? "bg-[#F05A28] text-white shadow-md shadow-[#F05A28]/25"
-                          : "text-neutral-400 hover:bg-white/[0.07] hover:text-white"
+                            ? "bg-[#F05A28] text-white shadow-md shadow-[#F05A28]/25"
+                            : "text-neutral-400 hover:bg-white/[0.07] hover:text-white"
                       }`}
                     >
                       <span className="flex items-center gap-2.5 min-w-0">
@@ -568,8 +605,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
                             lockedItem
                               ? "text-neutral-600"
                               : item.active
-                              ? "text-white"
-                              : "text-neutral-400"
+                                ? "text-white"
+                                : "text-neutral-400"
                           }
                         />
                         <span className="truncate">{item.label}</span>
@@ -580,10 +617,11 @@ export function DashboardShell({ children }: DashboardShellProps) {
                             lockedItem
                               ? "bg-white/5 text-neutral-500"
                               : item.active
-                              ? "bg-black/20 text-white"
-                              : item.badge === "Listo" || item.badge === "En vivo"
-                              ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
-                              : "bg-white/10 text-neutral-300"
+                                ? "bg-black/20 text-white"
+                                : item.badge === "Listo" ||
+                                    item.badge === "En vivo"
+                                  ? "bg-emerald-500/20 text-emerald-400 border border-emerald-500/30"
+                                  : "bg-white/10 text-neutral-300"
                           }`}
                         >
                           {item.badge}
@@ -686,7 +724,9 @@ export function DashboardShell({ children }: DashboardShellProps) {
               {isLocked ? "Bloqueado" : `Nivel ${completedCount + 1}`}
             </span>
             <span className="text-[#F05A28]">
-              {isLocked ? "0 / 8" : `${completedCount} / ${totalModules} módulos`}
+              {isLocked
+                ? "0 / 8"
+                : `${completedCount} / ${totalModules} módulos`}
             </span>
           </div>
           <p className="mt-1 text-sm font-bold text-white">{levelTitle}</p>
@@ -772,7 +812,10 @@ export function DashboardShell({ children }: DashboardShellProps) {
     >
       {/* Barra móvil */}
       <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#131418] px-4 py-3 lg:hidden text-white">
-        <Link href={isLocked ? "/dashboard/chat" : homeHref} className="flex items-center gap-2">
+        <Link
+          href={isLocked ? "/dashboard/chat" : homeHref}
+          className="flex items-center gap-2"
+        >
           <Image
             src="/deinsa logo.svg"
             alt="Deinsa Global Intelligence"
@@ -818,7 +861,10 @@ export function DashboardShell({ children }: DashboardShellProps) {
             {sidebarContent}
           </div>
         </aside>
-        <SidebarEdgeToggle collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
+        <SidebarEdgeToggle
+          collapsed={sidebarCollapsed}
+          onToggle={toggleSidebar}
+        />
       </div>
 
       {/* Lienzo Principal */}
@@ -841,7 +887,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
                   Cuenta fija R&amp;D (ingenieros2026@gmail.com)
                 </span>
                 <span className="hidden sm:inline text-[#6C707A]">
-                  · Sin espera de líder · Elige cómo quieres visualizar la plataforma:
+                  · Sin espera de líder · Elige cómo quieres visualizar la
+                  plataforma:
                 </span>
               </div>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -865,7 +912,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
                       : "bg-[#FAF7F2] text-neutral-700 hover:bg-[#EFE9DF]"
                   }`}
                 >
-                  Sin terminar ({ingenierosViewMode === "incomplete" ? completedCount : 0}/8)
+                  Sin terminar (
+                  {ingenierosViewMode === "incomplete" ? completedCount : 0}/8)
                 </button>
               </div>
             </div>
@@ -903,7 +951,10 @@ export function DashboardShell({ children }: DashboardShellProps) {
             </div>
           ) : (pathname.startsWith("/dashboard/proyectos") ||
               pathname.startsWith("/dashboard/capital-humano") ||
-              pathname.startsWith("/dashboard/licitaciones")) &&
+              pathname.startsWith("/dashboard/ruleta") ||
+              pathname.startsWith("/dashboard/licitaciones") ||
+              pathname.startsWith("/dashboard/noticias") ||
+              pathname.startsWith("/dashboard/sesion-control-plaza")) &&
             !stateLoaded ? (
             <div className="mx-auto my-12 max-w-md text-center text-sm text-[#6C707A]">
               Verificando acceso...
@@ -920,7 +971,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
                 Completa tus módulos de enseñanza primero
               </h2>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Llevas {completedCount} de {totalModules} módulos aprobados. Al terminar todos los módulos se habilitará esta sección.
+                Llevas {completedCount} de {totalModules} módulos aprobados. Al
+                terminar todos los módulos se habilitará esta sección.
               </p>
               <div className="flex justify-center pt-2">
                 <Link
@@ -970,7 +1022,34 @@ export function DashboardShell({ children }: DashboardShellProps) {
                 Esta sección es exclusiva para Capital Humano
               </h2>
               <p className="text-xs text-neutral-600 leading-relaxed">
-                Tu departamento asignado ({currentPasante?.department || "Sin asignar"}) no administra el panel de Capital Humano.
+                Tu departamento asignado (
+                {currentPasante?.department || "Sin asignar"}) no administra el
+                panel de Capital Humano.
+              </p>
+              <div className="flex justify-center pt-2">
+                <Link
+                  href={homeHref}
+                  className="rounded-xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B]"
+                >
+                  Volver a mi espacio
+                </Link>
+              </div>
+            </div>
+            ) : isOnNonLaPlazaSection ? (
+            <div className="mx-auto max-w-xl my-12 rounded-3xl border-2 border-dashed border-[#F05A28]/40 bg-white p-8 text-center space-y-4 shadow-sm">
+              <div className="flex h-14 w-14 mx-auto items-center justify-center rounded-2xl bg-[#F05A28] text-white shadow-md">
+                <MaterialIcon name="lock" size={28} />
+              </div>
+              <p className="text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                MÓDULO EXCLUSIVO · PLAZA DIGITAL
+              </p>
+              <h2 className="text-xl font-black text-[#121316]">
+                Esta sección es exclusiva para Plaza Digital
+              </h2>
+              <p className="text-xs text-neutral-600 leading-relaxed">
+                Tu departamento asignado (
+                {currentPasante?.department || "Sin asignar"}) no administra el
+                panel de Noticias ni Control Plaza.
               </p>
               <div className="flex justify-center pt-2">
                 <Link

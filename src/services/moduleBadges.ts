@@ -13,6 +13,8 @@ export interface ModuleBadgeData {
   videoDuration: string;
   instructor: string;
   criteria: string;
+  shortVideoId?: string;
+  shortVideoTitle?: string;
 }
 
 export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
@@ -31,6 +33,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "28 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "gybr6VpYQlw",
+    shortVideoTitle: "Introducción a Git y GitHub"
   },
   "mod-2-react-nextjs": {
     moduleId: "mod-2-react-nextjs",
@@ -47,6 +51,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "35 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "0ly1vF0P6LY",
+    shortVideoTitle: "¿Qué es Next.js? Descubre el framework que está revolucionando el desarrollo web"
   },
   "mod-3-nodejs-express": {
     moduleId: "mod-3-nodejs-express",
@@ -63,6 +69,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "30 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "HKK2-U-g4QU",
+    shortVideoTitle: "¿Qué es Node.js y para qué sirve?"
   },
   "mod-4-supabase-firebase": {
     moduleId: "mod-4-supabase-firebase",
@@ -79,6 +87,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "32 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "cCioqjOgeJI",
+    shortVideoTitle: "¿Qué es Supabase? Explicación en 60 segundos"
   },
   "mod-5-notion": {
     moduleId: "mod-5-notion",
@@ -95,6 +105,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "20 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "61yxEOrDHAQ",
+    shortVideoTitle: "Como organizar tus tareas usando Notion (para principiantes)"
   },
   "mod-6-make": {
     moduleId: "mod-6-make",
@@ -111,6 +123,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "25 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "gybr6VpYQlw",
+    shortVideoTitle: "Introducción a Git y GitHub"
   },
   "mod-7-n8n": {
     moduleId: "mod-7-n8n",
@@ -127,6 +141,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "30 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "k3YUGsfPRPg",
+    shortVideoTitle: "Qué es N8n y cómo crear tu primer agente"
   },
   "mod-8-ia-gemini": {
     moduleId: "mod-8-ia-gemini",
@@ -143,6 +159,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "17 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
+    shortVideoId: "rb9ns5Xs-bE",
+    shortVideoTitle: "Que es Prompt y como crear un buen Prompt"
   },
 };
 

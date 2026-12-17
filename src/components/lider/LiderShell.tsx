@@ -12,6 +12,7 @@ import {
   isAllDepartmentsSector,
   isCapitalHumanoDepartment,
   isGlobalSupervisorEmail,
+  isPlazaDigitalDepartment,
   isRelacionesCorporativasDepartment,
   isRndDepartment,
   type LeaderUser,
@@ -159,6 +160,8 @@ export function LiderShell({
     isAllDepartments || isCapitalHumanoDepartment(leaderDept);
   const isRelacionesLeader =
     isAllDepartments || isRelacionesCorporativasDepartment(leaderDept);
+  const isPlazaLeader =
+    isAllDepartments || isPlazaDigitalDepartment(leaderDept);
   const isOnRestrictedProyectos =
     pathname.startsWith("/lider/proyectos") && stateLoaded && !isRndLeader;
   const isOnRestrictedModulos =
@@ -171,6 +174,11 @@ export function LiderShell({
     pathname.startsWith("/lider/licitaciones") &&
     stateLoaded &&
     !isRelacionesLeader;
+  const isOnRestrictedPlaza =
+    (pathname.startsWith("/lider/noticias") ||
+      pathname.startsWith("/lider/sesion-control-plaza")) &&
+    stateLoaded &&
+    !isPlazaLeader;
 
   async function handleSignOut() {
     await signOutFirebase();
@@ -278,6 +286,24 @@ export function LiderShell({
               : pendingLicitacionAlerts > 0
               ? `${pendingLicitacionAlerts} nueva`
               : "RC",
+          },
+        ]
+      : []),
+    ...(isPlazaLeader
+      ? [
+          {
+            label: "Noticias",
+            href: "/lider/noticias",
+            icon: "newspaper",
+            active: pathname.startsWith("/lider/noticias"),
+            badge: isLeaderLocked ? "Bloqueado" : "Plaza",
+          },
+          {
+            label: "Control Sesión",
+            href: "/lider/sesion-control-plaza",
+            icon: "admin_panel_settings",
+            active: pathname.startsWith("/lider/sesion-control-plaza"),
+            badge: isLeaderLocked ? "Bloqueado" : "Plaza",
           },
         ]
       : []),
@@ -568,10 +594,35 @@ export function LiderShell({
             ) : (pathname.startsWith("/lider/proyectos") ||
                 pathname.startsWith("/lider/modulos") ||
                 pathname.startsWith("/lider/capital-humano") ||
-                pathname.startsWith("/lider/licitaciones")) &&
+                pathname.startsWith("/lider/licitaciones") ||
+                pathname.startsWith("/lider/noticias") ||
+                pathname.startsWith("/lider/sesion-control-plaza")) &&
               !stateLoaded ? (
               <div className="mx-auto my-12 max-w-md text-center text-sm text-[#6C707A]">
                 Verificando acceso...
+              </div>
+            ) : isOnRestrictedPlaza ? (
+              <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <MaterialIcon name="lock" size={32} />
+                </div>
+                <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  MÓDULO EXCLUSIVO · PLAZA DIGITAL
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold text-[#121316]">
+                  Esta sección es exclusiva para Plaza Digital
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
+                  Tu departamento actual es <strong>{leaderDept}</strong>. Los módulos de Noticias y Control Sesión Plaza pertenecen únicamente al departamento de Plaza Digital.
+                </p>
+                <div className="mt-6">
+                  <Link
+                    href="/lider"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B]"
+                  >
+                    Volver al panel de líder
+                  </Link>
+                </div>
               </div>
             ) : isOnRestrictedLicitaciones ? (
               <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">

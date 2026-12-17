@@ -34,6 +34,7 @@ export interface PasanteOnboardingProgress {
   completedLessonIds: Record<string, string[]>;
   quizPassedIds: string[];
   watchedVideoIds: string[];
+  watchedShortVideoIds?: string[];
   evidenceByModule: Record<string, PasanteProgressEvidence>;
   completedAllAt: string | null;
   streakDays: number;
@@ -41,16 +42,22 @@ export interface PasanteOnboardingProgress {
 
 export function mergePasanteProgress(
   a?: PasanteOnboardingProgress | null,
-  b?: PasanteOnboardingProgress | null
+  b?: PasanteOnboardingProgress | null,
 ): PasanteOnboardingProgress {
   const completedModuleIds = Array.from(
-    new Set([...(a?.completedModuleIds || []), ...(b?.completedModuleIds || [])])
+    new Set([
+      ...(a?.completedModuleIds || []),
+      ...(b?.completedModuleIds || []),
+    ]),
   );
   const quizPassedIds = Array.from(
-    new Set([...(a?.quizPassedIds || []), ...(b?.quizPassedIds || [])])
+    new Set([...(a?.quizPassedIds || []), ...(b?.quizPassedIds || [])]),
   );
   const watchedVideoIds = Array.from(
-    new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])])
+    new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])]),
+  );
+  const watchedShortVideoIds = Array.from(
+    new Set([...(a?.watchedShortVideoIds || []), ...(b?.watchedShortVideoIds || [])])
   );
   const completedLessonIds: Record<string, string[]> = {};
   const lessonKeys = new Set([
@@ -62,7 +69,7 @@ export function mergePasanteProgress(
       new Set([
         ...(a?.completedLessonIds?.[key] || []),
         ...(b?.completedLessonIds?.[key] || []),
-      ])
+      ]),
     );
   }
   const evidenceByModule: Record<string, PasanteProgressEvidence> = {
@@ -74,6 +81,7 @@ export function mergePasanteProgress(
     completedLessonIds,
     quizPassedIds,
     watchedVideoIds,
+    watchedShortVideoIds,
     evidenceByModule,
     completedAllAt: a?.completedAllAt || b?.completedAllAt || null,
     streakDays: Math.max(a?.streakDays || 1, b?.streakDays || 1),
@@ -178,7 +186,13 @@ export interface ChatMessage {
 export interface ModuleDocument {
   id: string;
   title: string;
-  docType: "PDF / Guía" | "Plantilla" | "Repositorio" | "Video" | "Enlace" | "Otro";
+  docType:
+    | "PDF / Guía"
+    | "Plantilla"
+    | "Repositorio"
+    | "Video"
+    | "Enlace"
+    | "Otro";
   uploadWhere: string;
   why: string;
   fileName?: string;
@@ -390,8 +404,15 @@ export function isRelacionesCorporativasDepartment(
 export function isPlazaDigitalDepartment(department?: string | null): boolean {
   if (!department) return false;
   const normalized = department.trim().toLowerCase();
-  return normalized.includes("plaza digital") || normalized === "plaza";
+  return (
+    normalized.includes("plaza digital") ||
+    normalized.includes("la plaza") ||
+    normalized.includes("lpd") ||
+    normalized === "plaza"
+  );
 }
+
+export const isLaPlazaDepartment = isPlazaDigitalDepartment;
 
 export function normalizeFixedDepartment(department?: string | null): string {
   if (!department) return "";
@@ -404,7 +425,6 @@ export function normalizeFixedDepartment(department?: string | null): string {
   if (isCapitalHumanoDepartment(trimmed)) return "Capital Humano";
   return trimmed;
 }
-
 export type AttendanceShift = "morning" | "afternoon";
 
 export interface ControlSessionDateOverride {
@@ -566,11 +586,31 @@ export const INITIAL_WEEKDAY_CONTROL_SCHEDULES: Record<
   string,
   ControlWeekdaySchedule
 > = {
-  "1": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "2": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "3": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "4": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "5": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "1": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "2": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "3": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "4": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "5": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
 };
 
 export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
