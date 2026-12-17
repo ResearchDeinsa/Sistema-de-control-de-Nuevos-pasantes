@@ -18,6 +18,7 @@ import {
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { PortalAmbientCanvas } from "@/src/components/auth/PortalAmbientCanvas";
 import type { AdminRole } from "@/src/lib/auth/adminSession";
+import { AdminStateService } from "@/src/services/adminStateService";
 
 interface TechChip {
   name: string;
@@ -141,11 +142,22 @@ export default function PortalAccesoPage() {
           return;
         }
 
-        const fbReg = await registerAdminWithFirebase(
+        let fbReg = await registerAdminWithFirebase(
           email,
           password,
           nameInput.trim() || email.split("@")[0] || "Supervisor",
         );
+        if (
+          (!fbReg.success || !fbReg.idToken) &&
+          fbReg.code === "auth/email-already-in-use" &&
+          email.trim().toLowerCase() !== "superadmin@gmail.com"
+        ) {
+          // Recuperación para líderes cuya cuenta Firebase existía de un registro previo sin guardar en Supabase
+          const existingCheck = await signInAdminWithFirebase(email, password);
+          if (existingCheck.success && existingCheck.idToken) {
+            fbReg = existingCheck;
+          }
+        }
         if (!fbReg.success || !fbReg.idToken) {
           setError(fbReg.message || "No se pudo registrar la cuenta.");
           setLoading(false);
@@ -168,6 +180,7 @@ export default function PortalAccesoPage() {
           window.localStorage.removeItem("deinsa_lap_current_user_id");
           window.localStorage.removeItem("deinsa_lap_current_user_email");
         }
+        await AdminStateService.syncFromServer();
         router.push(regRes.redirectTo);
         router.refresh();
         return;
@@ -196,6 +209,7 @@ export default function PortalAccesoPage() {
         window.localStorage.removeItem("deinsa_lap_current_user_id");
         window.localStorage.removeItem("deinsa_lap_current_user_email");
       }
+      await AdminStateService.syncFromServer();
       router.push(sessionRes.redirectTo);
       router.refresh();
     } catch (err) {

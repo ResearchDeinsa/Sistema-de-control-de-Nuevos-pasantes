@@ -489,51 +489,70 @@ function hydrateLocalFromServer(
   return serverBehindLocal;
 }
 
-let pendingPostQueue: Promise<void> = Promise.resolve();
+let pendingPostQueue: Promise<boolean> = Promise.resolve(true);
 
-function postLiveAction(action: LiveStateAction): Promise<void> {
-  if (typeof window === "undefined") return Promise.resolve();
+const LOW_PRIORITY_ACTIONS = new Set<LiveStateAction["type"]>([
+  "ping_presence",
+  "record_pasante_activity",
+  "end_pasante_session",
+]);
+
+function postLiveAction(action: LiveStateAction): Promise<boolean> {
+  if (typeof window === "undefined") return Promise.resolve(false);
   inFlightPostCount += 1;
-  pendingPostQueue = pendingPostQueue
+  const maxAttempts = LOW_PRIORITY_ACTIONS.has(action.type) ? 1 : 3;
+
+  const task = pendingPostQueue
+    .catch(() => false)
     .then(async () => {
       try {
         const body = JSON.stringify(action);
-        const res = await fetch("/api/live-state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body,
-          // keepalive evita abortar mensajes/aceptaciones justo al recargar o navegar (límite ~64KB)
-          keepalive: body.length < 55000,
-        });
-        const hdr = res.headers.get("X-Deinsa-Storage");
-        if (
-          hdr === "supabase" ||
-          hdr === "local-file" ||
-          hdr === "vercel-ephemeral"
-        ) {
-          lastStorageBackend = hdr;
-        }
-        if (res.ok) {
-          const updated = (await res.json()) as LiveAppState;
-          initialSyncDone = true;
-          inFlightPostCount = Math.max(0, inFlightPostCount - 1);
-          hydrateLocalFromServer(updated, true);
+        for (let attempt = 0; attempt < maxAttempts; attempt++) {
           try {
-            getChannel()?.postMessage({ type: "sync", at: Date.now() });
+            const res = await fetch("/api/live-state", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body,
+              // keepalive evita abortar mensajes/aceptaciones justo al recargar o navegar (límite ~64KB)
+              keepalive: body.length < 55000,
+            });
+            const hdr = res.headers.get("X-Deinsa-Storage");
+            if (
+              hdr === "supabase" ||
+              hdr === "local-file" ||
+              hdr === "vercel-ephemeral"
+            ) {
+              lastStorageBackend = hdr;
+            }
+            if (res.ok) {
+              const updated = (await res.json()) as LiveAppState;
+              initialSyncDone = true;
+              inFlightPostCount = Math.max(0, inFlightPostCount - 1);
+              hydrateLocalFromServer(updated, true);
+              try {
+                getChannel()?.postMessage({ type: "sync", at: Date.now() });
+              } catch {
+                // ignore
+              }
+              return true;
+            }
           } catch {
-            // ignore
+            // retry on transient network error
           }
-          return;
+          if (attempt < maxAttempts - 1) {
+            await new Promise((r) => setTimeout(r, 250 * (attempt + 1)));
+          }
         }
+        inFlightPostCount = Math.max(0, inFlightPostCount - 1);
+        return false;
       } catch {
-        // Keep local state if network unavailable
+        inFlightPostCount = Math.max(0, inFlightPostCount - 1);
+        return false;
       }
-      inFlightPostCount = Math.max(0, inFlightPostCount - 1);
-    })
-    .catch(() => {
-      inFlightPostCount = Math.max(0, inFlightPostCount - 1);
     });
-  return pendingPostQueue;
+
+  pendingPostQueue = task;
+  return task;
 }
 
 const lastPresencePingAt: Record<string, number> = {};
@@ -1009,18 +1028,20 @@ export const AdminStateService = {
     return newPasante;
   },
 
-  async registerNewPasanteAndSync(name: string, email: string): Promise<void> {
+  async registerNewPasanteAndSync(
+    name: string,
+    email: string
+  ): Promise<boolean> {
     const cleanEmail = email.trim().toLowerCase();
-    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
+    if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return false;
     const pasantes = this.getPasantes();
     const exists = pasantes.find((p) => p.email.toLowerCase() === cleanEmail);
     const id = exists?.id || createUniqueId("pas");
     if (!exists) {
       this.registerNewPasante(name, cleanEmail);
-      await pendingPostQueue;
-      return;
+      return await pendingPostQueue;
     }
-    await postLiveAction({
+    return await postLiveAction({
       type: "register_pasante",
       id,
       name,
@@ -1033,7 +1054,7 @@ export const AdminStateService = {
     if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") return;
 
     const now = Date.now();
-    if (now - (lastPresencePingAt[cleanEmail] || 0) < 15000) return;
+    if (now - (lastPresencePingAt[cleanEmail] || 0) < 25000) return;
     lastPresencePingAt[cleanEmail] = now;
 
     const pasantes = this.getPasantes();

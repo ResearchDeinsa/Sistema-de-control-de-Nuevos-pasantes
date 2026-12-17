@@ -177,7 +177,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       if (currEmail && currEmail !== "pasante@deinsaglobal.com") {
         AdminStateService.pingPasantePresence(currEmail, pathname, sessionId);
       }
-    }, 20000);
+    }, 30000);
 
     const handlePageHide = () => {
       if (
