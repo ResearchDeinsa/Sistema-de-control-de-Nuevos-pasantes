@@ -15,6 +15,9 @@ import { getBadgeForModule } from "@/src/services/moduleBadges";
 import { useDashboard } from "./DashboardProvider";
 import { MaterialIcon } from "./MaterialIcon";
 import { ModuleBadge } from "./ModuleBadge";
+import { celebrate } from "@/src/lib/ui/celebrate";
+import { getMentorMessage } from "@/src/services/mentorMessages";
+import { MentorMessageModal } from "./MentorMessageModal";
 
 interface ModuleDetailViewProps {
   module: OnboardingModule;
@@ -137,6 +140,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
   >("idle");
   const advanceTimerRef = useRef<number | null>(null);
   const [justCompleted, setJustCompleted] = useState(false);
+  const [showMentorMessage, setShowMentorMessage] = useState(false);
 
   useEffect(() => {
     return () => {
@@ -201,6 +205,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
       module.quiz.every((q) => nextCorrect.includes(q.id));
     if (isAllQuizPassed && !quizAlreadyPassed) {
       markQuizPassed(module.id);
+      void celebrate("quiz");
     }
 
     if (safeQuestionIndex < module.quiz.length - 1) {
@@ -231,6 +236,8 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
       checklistDone: [true, true, true],
     });
     setJustCompleted(true);
+    void celebrate("modulo");
+    setShowMentorMessage(true);
   }
 
   // Guardia de módulo bloqueado (gating progresivo)
@@ -844,7 +851,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
             </h2>
           </div>
 
-          {isVideoWatched && (
+          {isVideoWatched && isShortWatched && (
             <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-xs font-semibold text-emerald-700">
               <MaterialIcon name="check_circle" size={15} filled />
               Video completado al 100%
@@ -1080,6 +1087,13 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
           </div>
         </form>
       </section>
+
+      <MentorMessageModal
+        open={showMentorMessage}
+        moduleTitle={module.technology}
+        message={getMentorMessage(module.slug)}
+        onClose={() => setShowMentorMessage(false)}
+      />
     </div>
   );
 }
