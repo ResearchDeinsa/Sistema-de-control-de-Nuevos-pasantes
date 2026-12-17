@@ -68,6 +68,7 @@ export default function CumpleanosYSeguimientoPage() {
   const [submitted, setSubmitted] = useState(false);
   const [pasanteId, setPasanteId] = useState<string | null>(null);
   const [departments, setDepartments] = useState<string[]>([]);
+  const [showBirthdayForm, setShowBirthdayForm] = useState<boolean>(false);
   const [birthdayProfile, setBirthdayProfile] = useState<BirthdayProfile>({
     fullName: `${profile.firstName} ${profile.lastName}`.trim(),
     email: profile.email,
@@ -85,6 +86,9 @@ export default function CumpleanosYSeguimientoPage() {
       setDepartments(AdminStateService.getDepartments());
       const currentPasante = AdminStateService.getCurrentPasante(profile.email);
       setPasanteId(currentPasante?.id || null);
+      setShowBirthdayForm(
+        !Boolean(currentPasante?.birthdayProfile?.celebrationPreference)
+      );
       if (!currentPasante || birthdayProfileLoaded.current) return;
 
       birthdayProfileLoaded.current = true;
@@ -175,6 +179,7 @@ export default function CumpleanosYSeguimientoPage() {
       );
       return;
     }
+    setShowBirthdayForm(false);
     setBirthdaySaveMessage("Tus preferencias de cumpleaños fueron guardadas.");
   }
 
@@ -227,16 +232,13 @@ export default function CumpleanosYSeguimientoPage() {
             <h1 className="mt-1 text-lg font-extrabold text-[#121316]">¿Cómo celebramos los cumpleaños?</h1>
             <p className="mt-1 text-xs text-[#6C707A]">Tu información se mantendrá confidencial y se usará exclusivamente para coordinar detalles de bienestar con tu equipo.</p>
             {[
-              ["celebration", "Celebracion en equipo", "Un espacio especial junto a tu departamento."],
-              ["favorite", "Saludo corporativo", "Reconocimiento interno en canales oficiales."],
-              ["group", "Día libre de cumpleaños", "Disfruta tu fecha especial con tiempo libre."],
-              ["group", "Sin celebración", "Respetamos tu privacidad"],
-            ].map(([icon, title, text]) => (
+              ["Celebracion en equipo", "Un espacio especial junto a tu departamento."],
+              ["Saludo corporativo", "Reconocimiento interno en canales oficiales."],
+              ["Día libre de cumpleaños", "Disfruta tu fecha especial con tiempo libre."],
+              ["Sin celebración", "Respetamos tu privacidad"],
+            ].map(([title, text]) => (
               <div key={title} className="rounded-2xl border border-[#EEE9DF] bg-[#FDFCF9] p-4">
                 <div className="flex items-start gap-3">
-                  <span className="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-[#FFF1EA] text-[#F05A28]">
-                    <MaterialIcon name={icon} size={17} />
-                  </span>
                   <div>
                     <h3 className="text-xs font-extrabold text-[#121316]">{title}</h3>
                     <p className="mt-1 text-[11px] leading-5 text-[#77756F]">{text}</p>
@@ -249,12 +251,13 @@ export default function CumpleanosYSeguimientoPage() {
           <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm sm:p-6">
             <div className="flex flex-col gap-3 border-b border-[#F1EDE5] pb-5 sm:flex-row sm:items-start sm:justify-between">
               <div>
-                <h2 className="mt-1 text-lg font-extrabold text-[#121316]">Cumpleta tu perfil de cumpleaños</h2>
+                <h2 className="mt-1 text-lg font-extrabold text-[#121316]">Completa tu perfil de cumpleaños</h2>
                 <p className="mt-1 text-xs text-[#6C707A]">
                   Comparte tus datos y preferencias para que podamos celebrar de la forma que prefieras.
                 </p>
               </div>
             </div>
+            {showBirthdayForm ? (
             <form onSubmit={handleBirthdayProfileSubmit} className="mt-5 space-y-5">
               <div className="grid gap-4 sm:grid-cols-2">
                 <label className="space-y-1.5">
@@ -396,6 +399,19 @@ export default function CumpleanosYSeguimientoPage() {
                 </button>
               </div>
             </form>
+            ) : (              
+              <div className="flex min-h-[250px] flex-col items-center justify-center gap-2 pt-10">
+                <img src="/ok.png" height={200} width={200} alt="Cumpleaños completado"></img>
+                <span className="mt-1 text-xl font-extrabold tracking-tight text-[#121316] sm:text-2xl">Perfil completado</span>
+                <button
+                  type="button"
+                  onClick={() => setShowBirthdayForm(true)}
+                  className="mt-1 cursor-pointer text-xs font-normal text-[#F05A28] underline underline-offset-4 hover:font-bold sm:text-sm"
+                >
+                  ¿Desea modificar sus datos?
+                </button>
+              </div>
+            )}
           </section>
         </div>
       ) : (
