@@ -13,6 +13,7 @@ import { useDashboard } from "@/src/components/dashboard/DashboardProvider";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { ModuleBadge } from "@/src/components/dashboard/ModuleBadge";
 import { MODULE_BADGES } from "@/src/services/moduleBadges";
+import { AdminStateService } from "@/src/services/adminStateService";
 
 export function ProfileView() {
   const { profile } = useDashboard();
@@ -111,6 +112,15 @@ function ProfileViewInner({
           ...result.profile,
           id: initialProfile.id,
         });
+        const currPasante = AdminStateService.getCurrentPasante(result.profile.email);
+        if (currPasante) {
+          AdminStateService.updatePasante(currPasante.id, {
+            name: getFullName(result.profile),
+            githubHandle: result.profile.githubHandle,
+            phone: result.profile.phone,
+            bio: result.profile.bio,
+          });
+        }
       }
 
       setFeedback({ type: "success", text: result.message });

@@ -32,9 +32,9 @@ export default function ModulesPage() {
   const [filter, setFilter] = useState<StatusFilter>("all");
   const [query, setQuery] = useState("");
   const [isPendingDept, setIsPendingDept] = useState(false);
-  const [pasanteDept, setPasanteDept] = useState<string>("Ingeniería - R&D");
+  const [pasanteDept, setPasanteDept] = useState<string>("Research and Developer");
   const [mergedModules, setMergedModules] = useState<MergedOnboardingModule[]>(
-    () => AdminStateService.getMergedOnboardingModules("Ingeniería - R&D")
+    () => AdminStateService.getMergedOnboardingModules("Research and Developer")
   );
 
   useEffect(() => {
@@ -57,13 +57,13 @@ export default function ModulesPage() {
         setIsPendingDept(true);
         setPasanteDept("Sin asignar");
         setMergedModules(
-          AdminStateService.getMergedOnboardingModules("Ingeniería - R&D")
+          AdminStateService.getMergedOnboardingModules("Research and Developer")
         );
       } else {
         const dept =
           found?.department && found.department !== "Sin asignar"
             ? found.department
-            : "Ingeniería - R&D";
+            : "Research and Developer";
         setIsPendingDept(false);
         setPasanteDept(dept);
         setMergedModules(AdminStateService.getMergedOnboardingModules(dept));

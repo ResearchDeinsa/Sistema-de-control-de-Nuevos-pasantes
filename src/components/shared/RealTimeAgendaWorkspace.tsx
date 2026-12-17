@@ -152,7 +152,7 @@ export function RealTimeAgendaWorkspace({
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>(
-    userDepartment || "Ingeniería - R&D"
+    userDepartment || "Plaza Digital"
   );
   const [authorFilter, setAuthorFilter] = useState<"all" | "lider" | "pasante">(
     "all"
@@ -200,7 +200,7 @@ export function RealTimeAgendaWorkspace({
 
   const activeDepartment = canSwitchDepartment
     ? selectedDeptFilter
-    : userDepartment || "Ingeniería - R&D";
+    : userDepartment || "Plaza Digital";
 
   // Pasantes pertenecientes al departamento activo
   const deptPasantes = useMemo(() => {
@@ -218,7 +218,7 @@ export function RealTimeAgendaWorkspace({
     return events
       .filter((ev) => {
         if (activeDepartment !== "Todos") {
-          const evDept = ev.department || "Ingeniería - R&D";
+          const evDept = ev.department || "Plaza Digital";
           if (evDept !== activeDepartment && evDept !== "Todos") {
             return false;
           }

@@ -102,6 +102,12 @@ export interface PasanteUser {
   overallPercent: number;
   lastSeenAt?: number;
   onboardingProgress?: PasanteOnboardingProgress;
+  onboardingWeekConfirmed?: boolean;
+  onboardingWeekConfirmedBy?: string;
+  onboardingWeekConfirmedAt?: number;
+  githubHandle?: string;
+  phone?: string;
+  bio?: string;
   sessionHistory?: PasanteSessionLog[];
   activityHistory?: PasanteActivityLog[];
   moduleRoute: {
@@ -290,13 +296,10 @@ export interface RankingEntry {
 }
 
 export const INITIAL_DEPARTMENTS: string[] = [
-  "Ingeniería - R&D",
-  "Operaciones",
-  "Comercial",
-  "Calidad / QA",
-  "Talento Humano",
+  "Plaza Digital",
+  "Research and Developer",
+  "Relaciones Corporativas",
   "Capital Humano",
-  "Finanzas",
 ];
 
 export const ALL_DEPARTMENTS_SECTOR = "Todos los departamentos";
@@ -327,7 +330,8 @@ export function isRndDepartment(department?: string | null): boolean {
   return (
     normalized.includes("r&d") ||
     normalized.includes("research & development") ||
-    normalized.includes("research and development")
+    normalized.includes("research and development") ||
+    normalized.includes("research and developer")
   );
 }
 
@@ -339,6 +343,36 @@ export function isCapitalHumanoDepartment(department?: string | null): boolean {
     normalized.includes("talento humano") ||
     normalized === "capital"
   );
+}
+
+export function isRelacionesCorporativasDepartment(
+  department?: string | null
+): boolean {
+  if (!department) return false;
+  const normalized = department.trim().toLowerCase();
+  return (
+    normalized.includes("relaciones corporativas") ||
+    normalized.includes("relaciones") ||
+    normalized === "rc"
+  );
+}
+
+export function isPlazaDigitalDepartment(department?: string | null): boolean {
+  if (!department) return false;
+  const normalized = department.trim().toLowerCase();
+  return normalized.includes("plaza digital") || normalized === "plaza";
+}
+
+export function normalizeFixedDepartment(department?: string | null): string {
+  if (!department) return "";
+  const trimmed = department.trim();
+  if (!trimmed || trimmed.toLowerCase() === "sin asignar") return trimmed;
+  if (isAllDepartmentsSector(trimmed)) return ALL_DEPARTMENTS_SECTOR;
+  if (isPlazaDigitalDepartment(trimmed)) return "Plaza Digital";
+  if (isRndDepartment(trimmed)) return "Research and Developer";
+  if (isRelacionesCorporativasDepartment(trimmed)) return "Relaciones Corporativas";
+  if (isCapitalHumanoDepartment(trimmed)) return "Capital Humano";
+  return trimmed;
 }
 
 export type AttendanceShift = "morning" | "afternoon";
@@ -543,11 +577,228 @@ export interface SpecialScheduleGrant {
   createdAt: number;
 }
 
+export interface LicitacionSubfase {
+  id: string;
+  order: number;
+  code: string;
+  title: string;
+  entity?: string;
+  priorityLabel?: string;
+  category?: string;
+  budgetLabel?: string;
+  closingDateLabel?: string;
+  closingAt?: number;
+  aiHighlight?: string;
+  portalUrl?: string;
+  assignedToEmail?: string;
+  assignedToName?: string;
+  assignedByName?: string;
+  assignedAt?: number;
+  done: boolean;
+  completedAt?: number;
+  completedBy?: string;
+}
+
+export type LicitacionStatus = "sin_asignar" | "en_gestion" | "cerrada";
+export type LicitacionSourceFolder = "INBOX" | "SPAM" | "PDF_MANUAL";
+
+export interface LicitacionItem {
+  id: string;
+  code: string;
+  title: string;
+  entity: string;
+  searchDateLabel?: string;
+  portalOrSource: string;
+  sourceFolder: LicitacionSourceFolder;
+  fromEmail?: string;
+  emailSubject?: string;
+  emailUid?: string;
+  receivedAt: number;
+  status: LicitacionStatus;
+  rescuedFromSpam: boolean;
+  pdfFileName?: string;
+  pdfSummary?: string;
+  pdfDataUrl?: string;
+  subfases: LicitacionSubfase[];
+  alertPendingApproval: boolean;
+  alertApprovedByName?: string;
+  alertApprovedByEmail?: string;
+  alertApprovedAt?: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
+export interface WebmailSyncStatus {
+  host: string;
+  port: number;
+  userEmail?: string;
+  configured: boolean;
+  lastCheckedAt?: number;
+  lastSuccessAt?: number;
+  lastError?: string | null;
+  inboxCount: number;
+  spamCount: number;
+  lastInboxSubject?: string;
+  lastSpamSubject?: string;
+  seenEmailKeys: string[];
+}
+
+export type PolicyDocumentCategory =
+  | "privacidad"
+  | "incidentes"
+  | "normativa";
+
+export interface PolicyDocumentItem {
+  id: string;
+  category: PolicyDocumentCategory;
+  title: string;
+  description: string;
+  contentText?: string;
+  fileName?: string;
+  fileType?: string;
+  fileSizeLabel?: string;
+  fileDataUrl?: string;
+  versionLabel: string;
+  updatedByName?: string;
+  updatedByEmail?: string;
+  updatedAt: number;
+  isConfigured: boolean;
+}
+
+export const INITIAL_POLICY_DOCUMENTS: PolicyDocumentItem[] = [
+  {
+    id: "pol-privacidad",
+    category: "privacidad",
+    title: "Políticas de Privacidad de la Plataforma",
+    description:
+      "Lineamientos oficiales sobre tratamiento de datos personales, confidencialidad institucional y uso responsable de la plataforma.",
+    contentText: "",
+    versionLabel: "Pendiente de documento",
+    updatedAt: 0,
+    isConfigured: false,
+  },
+  {
+    id: "pol-incidentes",
+    category: "incidentes",
+    title: "Plan de Gestión de Incidentes",
+    description:
+      "Protocolo institucional de identificación, notificación, contención, escalamiento y recuperación ante incidentes operativos o de seguridad.",
+    contentText: "",
+    versionLabel: "Pendiente de documento",
+    updatedAt: 0,
+    isConfigured: false,
+  },
+];
+
 export const INITIAL_ATTENDANCE_CODES: AttendanceDailyCode[] = [];
 export const INITIAL_ATTENDANCE_RECORDS: AttendanceRecord[] = [];
 export const INITIAL_ABSENCES: AbsenceReport[] = [];
 export const INITIAL_SUGGESTIONS: SuggestionMailboxItem[] = [];
 export const INITIAL_SPECIAL_SCHEDULES: SpecialScheduleGrant[] = [];
+export const INITIAL_LICITACIONES: LicitacionItem[] = [];
+export const INITIAL_WEBMAIL_SYNC_STATUS: WebmailSyncStatus = {
+  host: "mail.deinsaglobal.com",
+  port: 993,
+  configured: false,
+  inboxCount: 0,
+  spamCount: 0,
+  seenEmailKeys: [],
+};
+
+export interface ZoomParticipantSegment {
+  id: string;
+  meetingId: string;
+  instanceUuid: string;
+  date: string; // YYYY-MM-DD (CR)
+  participantName: string;
+  userEmail?: string;
+  zoomUserId?: string;
+  joinTimeMs: number;
+  leaveTimeMs: number;
+  durationSeconds: number;
+  durationMinutes: number;
+  status?: string;
+  deviceOrPlaceNote?: string;
+  source: "zoom_api" | "zoom_csv";
+}
+
+export interface ZoomSyncStatus {
+  meetingId: string;
+  meetingUrl: string;
+  configured: boolean;
+  hostEmail?: string;
+  lastCheckedAt?: number;
+  lastSuccessAt?: number;
+  lastError?: string | null;
+  requiresPaidApiPlan?: boolean;
+  instancesCount: number;
+  segmentsCount: number;
+}
+
+export const INITIAL_ZOOM_SYNC_STATUS: ZoomSyncStatus = {
+  meetingId: "81037616585",
+  meetingUrl: "https://us06web.zoom.us/j/81037616585",
+  configured: false,
+  instancesCount: 0,
+  segmentsCount: 0,
+};
+
+export interface ControlWheelEntry {
+  id: string;
+  date: string; // YYYY-MM-DD (CR)
+  shift: AttendanceShift;
+  personId: string;
+  personName: string;
+  personEmail: string;
+  personRole: "lider" | "pasante";
+  cycleNumber: number;
+  selectedAt: number;
+  selectedByName?: string;
+  excused?: boolean;
+  excuseReason?: string;
+  excusedAt?: number;
+  excusedByName?: string;
+  replacedByName?: string;
+}
+
+export interface ControlWheelNote {
+  id: string;
+  authorName: string;
+  authorEmail: string;
+  text: string;
+  createdAt: number;
+}
+
+export type PlatformFeedbackKind =
+  | "error_bug"
+  | "mejora_plataforma"
+  | "nueva_seccion";
+
+export type PlatformFeedbackStatus = "nuevo" | "revisado" | "resuelto";
+
+export interface PlatformFeedbackItem {
+  id: string;
+  kind: PlatformFeedbackKind;
+  authorName: string;
+  authorEmail: string;
+  authorRole: UserRole;
+  department: string;
+  affectedArea: string;
+  requestedSectionName?: string;
+  title: string;
+  description: string;
+  attachmentName?: string;
+  attachmentType?: string;
+  attachmentSizeLabel?: string;
+  attachmentDataUrl?: string;
+  status: PlatformFeedbackStatus;
+  alertPendingApproval: boolean;
+  alertApprovedByName?: string;
+  alertApprovedAt?: number;
+  createdAt: number;
+  reviewedByName?: string;
+  reviewedAt?: number;
+}
 
 export interface LiveAppState {
   version: number;
@@ -569,4 +820,144 @@ export interface LiveAppState {
   absences?: AbsenceReport[];
   suggestions?: SuggestionMailboxItem[];
   specialSchedules?: SpecialScheduleGrant[];
+  licitaciones?: LicitacionItem[];
+  webmailSyncStatus?: WebmailSyncStatus;
+  policyDocuments?: PolicyDocumentItem[];
+  zoomSegments?: ZoomParticipantSegment[];
+  zoomSyncStatus?: ZoomSyncStatus;
+  zoomPersonAliases?: Record<string, string>;
+  controlWheelHistory?: ControlWheelEntry[];
+  controlWheelCycle?: number;
+  controlWheelNotes?: ControlWheelNote[];
+  platformFeedbacks?: PlatformFeedbackItem[];
+  trelloProjects?: TrelloProject[];
+  trelloCards?: TrelloCard[];
 }
+
+export interface TrelloPhases {
+  inicio?: string;
+  planificacion?: string;
+  finalizacion?: string;
+}
+
+export type TrelloPhaseKey = keyof TrelloPhases;
+
+export interface TrelloProject {
+  id: string;
+  nombre: string;
+  box: string;
+  titulo: string;
+  detalle: string;
+  aviso: string;
+  asignados: { name: string; avatar: string; color: string }[];
+}
+
+export interface TrelloCard {
+  id: string;
+  title: string;
+  projectId: string;
+  description: string;
+  columnId: "backlog" | "in_progress" | "review" | "done";
+  assignees: {
+    name: string;
+    avatar: string;
+    color: string;
+    roleNotice?: string;
+  }[];
+  tags: { label: string; bg: string; text: string }[];
+  checklist: {
+    id: string;
+    text: string;
+    completed: boolean;
+    dueDate?: string;
+  }[];
+  dueDate?: string;
+  attachmentsCount?: number;
+  featuredNotice?: string;
+  phases?: TrelloPhases;
+}
+
+export const INITIAL_TRELLO_PROJECTS: TrelloProject[] = [
+  {
+    id: "crm",
+    nombre: "CRM",
+    box: "border-blue-100 bg-blue-50/40",
+    titulo: "text-blue-900",
+    detalle: "text-blue-700",
+    aviso: "Gestión comercial y CRM interno",
+    asignados: [],
+  },
+  {
+    id: "onboarding",
+    nombre: "Plataforma de aprendizaje (Onboarding)",
+    box: "border-[#F05A28]/20 bg-[#F05A28]/5",
+    titulo: "text-[#F05A28]",
+    detalle: "text-neutral-700",
+    aviso: "Plataforma de control de pasantes y aprendizaje técnico",
+    asignados: [],
+  },
+];
+
+export const INITIAL_TRELLO_CARDS: TrelloCard[] = [
+  {
+    id: "card-crm",
+    title: "Proyecto CRM Corporativo Deinsa",
+    projectId: "crm",
+    description:
+      "Diseño y construcción integral del sistema de CRM interno de Deinsa Global para gestión de clientes, prospectos comerciales, pipeline de ventas y analítica comercial.",
+    columnId: "in_progress",
+    assignees: [],
+    tags: [
+      { label: "CRM", bg: "bg-blue-100", text: "text-blue-800" },
+      { label: "Supabase PostgreSQL", bg: "bg-teal-100", text: "text-teal-800" },
+      { label: "Prioridad Alta", bg: "bg-rose-100", text: "text-rose-800" },
+    ],
+    checklist: [
+      {
+        id: "c1",
+        text: "Modelado relacional de clientes, contactos y oportunidades",
+        completed: true,
+      },
+      {
+        id: "c2",
+        text: "API REST y sincronización en Supabase",
+        completed: true,
+      },
+      {
+        id: "c3",
+        text: "Panel de analítica y métricas de conversión",
+        completed: false,
+      },
+    ],
+    dueDate: "28 Nov 2026",
+    attachmentsCount: 2,
+  },
+  {
+    id: "card-onboarding",
+    title: "Plataforma de Control de Pasantes (Sistema de Aprendizaje)",
+    projectId: "onboarding",
+    description:
+      "Desarrollo integral del sistema de onboarding técnico para pasantes de Deinsa Global: módulos progresivos, control de asistencia, seguimiento y sincronización con Supabase.",
+    columnId: "in_progress",
+    assignees: [],
+    tags: [
+      { label: "Plataforma Onboarding", bg: "bg-orange-100", text: "text-orange-800" },
+      { label: "Next.js 16", bg: "bg-neutral-800", text: "text-white" },
+      { label: "En Producción", bg: "bg-emerald-100", text: "text-emerald-800" },
+    ],
+    checklist: [
+      {
+        id: "o1",
+        text: "Persistencia unificada en Supabase en tiempo real",
+        completed: true,
+      },
+      {
+        id: "o2",
+        text: "Control por departamentos y seguimiento en vivo",
+        completed: true,
+      },
+    ],
+    dueDate: "23 Nov 2026",
+    attachmentsCount: 4,
+  },
+];

@@ -11,9 +11,8 @@ import {
 export default function SuperAdminLideresPage() {
   const [leaders, setLeaders] = useState<LeaderUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
-  const [newDeptName, setNewDeptName] = useState("");
   const [emailInput, setEmailInput] = useState("");
-  const [sectorInput, setSectorInput] = useState<SectorArea>("Ingeniería - R&D");
+  const [sectorInput, setSectorInput] = useState<SectorArea>("Plaza Digital");
   const [scopeAll, setScopeAll] = useState(true);
 
   // Permisos configurables (switches)
@@ -35,23 +34,6 @@ export default function SuperAdminLideresPage() {
     sync();
     return AdminStateService.subscribeLiveState(sync, 2000);
   }, []);
-
-  function handleCreateDepartment(e: React.FormEvent) {
-    e.preventDefault();
-    if (!newDeptName.trim()) return;
-    AdminStateService.createDepartment(newDeptName.trim());
-    setSuccessMsg(`Departamento "${newDeptName.trim()}" creado para toda la plataforma.`);
-    setNewDeptName("");
-    setDepartments(AdminStateService.getDepartments());
-    setTimeout(() => setSuccessMsg(""), 3500);
-  }
-
-  function handleDeleteDepartment(name: string) {
-    AdminStateService.deleteDepartment(name);
-    setDepartments(AdminStateService.getDepartments());
-    setSuccessMsg(`Departamento "${name}" eliminado.`);
-    setTimeout(() => setSuccessMsg(""), 3500);
-  }
 
   function handleAssignLeaderDept(leaderId: string, sector: string) {
     AdminStateService.assignLeaderDepartment(leaderId, sector);
@@ -146,55 +128,34 @@ export default function SuperAdminLideresPage() {
         </div>
       )}
 
-      {/* Gestión exclusiva de Departamentos por Super Admin */}
-      <div className="rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-2xs space-y-4">
+      {/* Departamentos fijos de la organización */}
+      <div className="rounded-3xl border border-[#EAE5DB] bg-white p-6 shadow-2xs space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div>
             <span className="text-[10px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
-              ADMINISTRACIÓN EXCLUSIVA DE SUPER ADMIN
+              ESTRUCTURA ORGANIZACIONAL FIJA
             </span>
             <h2 className="text-base font-extrabold text-[#121316]">
-              Departamentos de la organización ({departments.length})
+              Departamentos activos de la plataforma ({departments.length})
             </h2>
             <p className="text-xs text-neutral-500">
-              Solo Super Admin crea, elimina y asigna los departamentos a cada supervisor.
+              Departamentos fijos configurados para asignar líderes y pasantes en tiempo real.
             </p>
           </div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-200 px-3 py-1 text-[11px] font-bold text-emerald-700">
+            <MaterialIcon name="verified" size={14} />
+            4 Departamentos Fijos
+          </span>
         </div>
-
-        <form onSubmit={handleCreateDepartment} className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
-          <input
-            type="text"
-            value={newDeptName}
-            onChange={(e) => setNewDeptName(e.target.value)}
-            placeholder="Nombre del departamento (ej. Diseño UX)"
-            className="sm:col-span-2 rounded-2xl border border-[#E5DFD5] bg-[#FAF7F2] px-3.5 py-2 text-xs font-semibold outline-none focus:bg-white focus:border-[#F05A28]"
-          />
-          <button
-            type="submit"
-            className="rounded-2xl bg-[#121316] px-4 py-2 text-xs font-bold text-white hover:bg-black cursor-pointer"
-          >
-            + Crear departamento
-          </button>
-        </form>
 
         <div className="flex flex-wrap gap-2">
           {departments.map((d) => (
             <div
               key={d}
-              className="inline-flex items-center gap-2 rounded-full border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-1.5 text-xs"
+              className="inline-flex items-center gap-2 rounded-full border border-[#E5DFD5] bg-[#FAF7F2] px-3.5 py-1.5 text-xs"
             >
+              <span className="h-2 w-2 rounded-full bg-[#F05A28]" />
               <span className="font-bold text-[#121316]">{d}</span>
-              {departments.length > 1 && (
-                <button
-                  type="button"
-                  onClick={() => handleDeleteDepartment(d)}
-                  className="ml-1 text-[11px] font-bold text-rose-600 hover:underline cursor-pointer"
-                  title="Eliminar departamento"
-                >
-                  ×
-                </button>
-              )}
             </div>
           ))}
         </div>

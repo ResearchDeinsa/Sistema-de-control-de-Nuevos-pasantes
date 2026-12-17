@@ -274,16 +274,15 @@ export default function DashboardHomePage() {
               Ver programa completo
             </Link>
 
-            {allModulesCompleted &&
-              (isSuperAdminPreview || isRndDepartment(pasanteState.department)) && (
-                <Link
-                  href="/dashboard/proyectos"
-                  className="inline-flex items-center gap-1.5 rounded-2xl border border-blue-500/30 bg-blue-500/20 px-4 py-3 text-sm font-semibold text-blue-200 transition-colors hover:bg-blue-500/30"
-                >
-                  <MaterialIcon name="view_kanban" size={18} />
-                  TableroLab (Proyectos)
-                </Link>
-              )}
+            {(isSuperAdminPreview || isRndDepartment(pasanteState.department)) && (
+              <Link
+                href="/dashboard/proyectos"
+                className="inline-flex items-center gap-1.5 rounded-2xl border border-blue-500/30 bg-blue-500/20 px-4 py-3 text-sm font-semibold text-blue-200 transition-colors hover:bg-blue-500/30"
+              >
+                <MaterialIcon name="view_kanban" size={18} />
+                TableroLab (Proyectos)
+              </Link>
+            )}
           </div>
         </div>
 

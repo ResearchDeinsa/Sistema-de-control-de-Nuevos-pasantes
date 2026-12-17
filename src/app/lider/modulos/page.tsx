@@ -1,9 +1,11 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 import { useLiderSession } from "@/src/components/lider/LiderShell";
+import { PlatformFeedbackResponsesTab } from "@/src/components/shared/PlatformFeedbackResponsesTab";
 import {
   AdminStateService,
   type MergedOnboardingModule,
@@ -12,9 +14,17 @@ import type { ModuleDocument, ModuleOverrideData } from "@/src/services/adminTyp
 import type { ModuleLesson, ModuleQuizQuestion } from "@/src/services/onboardingModules";
 
 type EditorTab = "general" | "documentos" | "lecciones" | "quiz" | "reto";
+type SectionTab = "modulos" | "feedback";
 
-export default function LiderModulosPage() {
-  const { leaderDept, isAllDepartments } = useLiderSession();
+function LiderModulosContent() {
+  const searchParams = useSearchParams();
+  const initialSection: SectionTab =
+    searchParams.get("tab") === "feedback" ? "feedback" : "modulos";
+  const [sectionTab, setSectionTab] = useState<SectionTab>(initialSection);
+  const [feedbackCount, setFeedbackCount] = useState(0);
+  const [newFeedbackCount, setNewFeedbackCount] = useState(0);
+  const { leaderDept, isAllDepartments, leaderRecord, sessionRole } =
+    useLiderSession();
   const moduleScopeDept = isAllDepartments ? "Todos" : leaderDept;
   const initialMods = AdminStateService.getMergedOnboardingModules(
     isAllDepartments ? undefined : leaderDept
@@ -31,7 +41,7 @@ export default function LiderModulosPage() {
   const [overview, setOverview] = useState(initialFirst?.overview || "");
   const [whyImportant, setWhyImportant] = useState(
     initialFirst?.whyImportant ||
-      `Domina ${initialFirst?.technology || "esta tecnología"} para integrarte al flujo real de producción en Ingeniería - R&D.`,
+      `Domina ${initialFirst?.technology || "esta tecnología"} para integrarte al flujo real de producción en Research and Developer.`,
   );
   const [videoUrl, setVideoUrl] = useState(initialFirst?.videoUrl || "");
   const [videoTitle, setVideoTitle] = useState(
@@ -86,8 +96,16 @@ export default function LiderModulosPage() {
           isAllDepartments ? undefined : leaderDept
         )
       );
+      const list = AdminStateService.getPlatformFeedbacks();
+      setFeedbackCount(list.length);
+      setNewFeedbackCount(list.filter((f) => f.status === "nuevo").length);
     };
-    return AdminStateService.subscribeLiveState(refresh, 2500);
+    const t = window.setTimeout(refresh, 0);
+    const unsub = AdminStateService.subscribeLiveState(refresh, 2500);
+    return () => {
+      window.clearTimeout(t);
+      unsub();
+    };
   }, [isAllDepartments, leaderDept]);
 
   const selectedModule = useMemo(
@@ -250,21 +268,67 @@ export default function LiderModulosPage() {
       <div className="flex flex-col justify-between gap-4 border-b border-[#E5DDD5] pb-5 md:flex-row md:items-end">
         <div>
           <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-[#FF5400]">
-            Edición de Módulos Existentes · {leaderDept}
+            Exclusivo Research &amp; Development · {leaderDept}
           </p>
           <h1 className="mt-1 font-display text-3xl font-extrabold tracking-tight text-[#111827]">
-            Modificar los 8 Módulos Técnicos
+            Módulos y Respuestas de Feedback
           </h1>
           <p className="mt-1 text-sm text-[#6B7280]">
-            Edita la descripción, documentos, video, lecciones, preguntas del quiz o retos de los 8 módulos base. Todo cambio se aplica en vivo a todos tus pasantes.
+            Administra los 8 módulos técnicos y revisa en tiempo real los reportes de errores o mejoras de la plataforma.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 rounded-full border border-[#10B981]/30 bg-[#ECFDF5] px-4 py-2 text-xs font-bold text-[#047857]">
-          <span className="h-2 w-2 rounded-full bg-[#10B981]" />
-          Sincronizado con todos los pasantes de {leaderDept}
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setSectionTab("modulos")}
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
+              sectionTab === "modulos"
+                ? "bg-[#111827] text-white shadow-sm"
+                : "border border-[#E5DDD5] bg-white text-[#111827] hover:border-[#FF5400]"
+            }`}
+          >
+            <MaterialIcon name="menu_book" size={16} />
+            <span>Módulos</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setSectionTab("feedback")}
+            className={`inline-flex items-center gap-2 rounded-2xl px-4 py-2.5 text-xs font-extrabold transition cursor-pointer ${
+              sectionTab === "feedback"
+                ? "bg-[#111827] text-white shadow-sm"
+                : "border border-[#E5DDD5] bg-white text-[#111827] hover:border-[#FF5400]"
+            }`}
+          >
+            <MaterialIcon name="forum" size={16} />
+            <span>Respuestas Feedback</span>
+            <span
+              className={`rounded-full px-2 py-0.5 text-[10px] font-black ${
+                newFeedbackCount > 0
+                  ? "bg-[#FF5400] text-white"
+                  : sectionTab === "feedback"
+                  ? "bg-white/20 text-white"
+                  : "bg-[#FAF8F5] text-[#111827]"
+              }`}
+            >
+              {newFeedbackCount > 0
+                ? `${newFeedbackCount} nuevo(s)`
+                : feedbackCount}
+            </span>
+          </button>
         </div>
       </div>
+
+      {sectionTab === "feedback" ? (
+        <PlatformFeedbackResponsesTab
+          reviewerName={
+            sessionRole === "superadmin"
+              ? "Super Admin"
+              : leaderRecord?.name || "Líder R&D"
+          }
+        />
+      ) : (
+        <>
 
       {toast && (
         <div className="flex items-center gap-2.5 rounded-2xl border border-[#10B981]/30 bg-[#ECFDF5] px-4 py-3 text-sm font-semibold text-[#065F46] shadow-sm">
@@ -820,6 +884,22 @@ export default function LiderModulosPage() {
           </section>
         )}
       </div>
+        </>
+      )}
     </div>
+  );
+}
+
+export default function LiderModulosPage() {
+  return (
+    <Suspense
+      fallback={
+        <div className="rounded-3xl border border-[#E5DDD5] bg-white p-8 text-center text-sm font-semibold text-[#6B7280]">
+          Cargando Módulos y Feedback...
+        </div>
+      }
+    >
+      <LiderModulosContent />
+    </Suspense>
   );
 }

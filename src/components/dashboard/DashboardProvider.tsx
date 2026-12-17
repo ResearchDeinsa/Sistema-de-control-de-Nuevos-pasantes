@@ -362,6 +362,10 @@ export function DashboardProvider({
           }
 
           if (!state) return;
+          const isLeaderAccount = state.leaders.some(
+            (l) => l.email.toLowerCase() === cleanEmail
+          );
+          if (isLeaderAccount) return;
           const list = state.pasantes;
           const exists = list.some(
             (p) => p.email.toLowerCase() === cleanEmail

@@ -1,17 +1,25 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
-import Link from "next/link";
 import { MaterialIcon } from "./MaterialIcon";
+import {
+  AdminStateService,
+  INITIAL_TRELLO_CARDS,
+  INITIAL_TRELLO_PROJECTS,
+  isAllDepartmentsSector,
+  isRndDepartment,
+  type TrelloCard as SharedTrelloCard,
+  type TrelloProject as SharedTrelloProject,
+} from "@/src/services/adminStateService";
 
 type ProjectId = string;
-//Salida de usuarios del supabase
 type User = { id: string; name: string; avatar: string; color: string };
-
-const Usuarios: User[] = [
-  { id: "mariano", name: "Mariano", avatar: "M", color: "bg-blue-600" },
-  { id: "valentina", name: "Valentina", avatar: "V", color: "bg-orange-500" },
-  { id: "kevin", name: "Kevin", avatar: "K", color: "bg-purple-600" },
+const MEMBER_COLORS = [
+  "bg-[#F05A28]",
+  "bg-blue-600",
+  "bg-emerald-600",
+  "bg-purple-600",
+  "bg-amber-600",
 ];
 
 type Phases = {
@@ -95,323 +103,7 @@ function toggleId(
   );
 }
 
-export interface TrelloCard {
-  id: string;
-  title: string;
-  projectId: ProjectId;
-  description: string;
-  columnId: "backlog" | "in_progress" | "review" | "done";
-  assignees: {
-    name: string;
-    avatar: string;
-    color: string;
-    roleNotice?: string;
-  }[];
-  tags: { label: string; bg: string; text: string }[];
-  checklist: {
-    id: string;
-    text: string;
-    completed: boolean;
-    dueDate?: string;
-  }[];
-  dueDate?: string;
-  attachmentsCount?: number;
-  featuredNotice?: string;
-  phases?: Phases;
-}
-
-const INITIAL_CARDS: TrelloCard[] = [
-  {
-    id: "card-crm",
-    title: "Proyecto CRM Corporativo Deinsa",
-    projectId: "crm",
-    description:
-      "Diseño y construcción integral del sistema de CRM interno de Deinsa Global para gestión de clientes, prospectos comerciales, pipeline de ventas y analítica comercial.",
-    columnId: "in_progress",
-    assignees: [
-      {
-        name: "Mariano",
-        avatar: "M",
-        color: "bg-blue-600",
-        roleNotice: "Mariano está ocupado en el proyecto CRM",
-      },
-    ],
-    tags: [
-      { label: "CRM", bg: "bg-blue-100", text: "text-blue-800" },
-      {
-        label: "Node.js / Express",
-        bg: "bg-emerald-100",
-        text: "text-emerald-800",
-      },
-      {
-        label: "Supabase PostgreSQL",
-        bg: "bg-teal-100",
-        text: "text-teal-800",
-      },
-      { label: "Prioridad Alta", bg: "bg-rose-100", text: "text-rose-800" },
-    ],
-    checklist: [
-      {
-        id: "c1",
-        text: "Modelado relacional de clientes, contactos y oportunidades",
-        completed: true,
-      },
-      {
-        id: "c2",
-        text: "API REST en Express con middlewares de autenticación",
-        completed: true,
-      },
-      {
-        id: "c3",
-        text: "Pipeline visual de estados de venta tipo Kanban",
-        completed: true,
-      },
-      {
-        id: "c4",
-        text: "Integración con Webhooks para captura automática de prospectos",
-        completed: true,
-      },
-      {
-        id: "c5",
-        text: "Filtros dinámicos por agente comercial y fecha",
-        completed: true,
-      },
-      {
-        id: "c6",
-        text: "Panel de analítica y métricas de conversión",
-        completed: false,
-      },
-      {
-        id: "c7",
-        text: "Pruebas de estrés y seguridad en staging",
-        completed: false,
-      },
-    ],
-    dueDate: "28 Nov 2026",
-    attachmentsCount: 4,
-    featuredNotice: "Mariano ocupado actualmente en el desarrollo del CRM",
-  },
-  {
-    id: "card-onboarding",
-    projectId: "onboarding",
-    title: "Plataforma de Control de Pasantes (Sistema de Aprendizaje)",
-    description:
-      "Desarrollo integral del sistema de onboarding técnico para pasantes de Deinsa Global: 8 módulos progresivos, masterclasses en video de YouTube, sistema de insignias oficiales, autenticación Firebase y certificación final.",
-    columnId: "in_progress",
-    assignees: [
-      {
-        name: "Valentina",
-        avatar: "V",
-        color: "bg-orange-500",
-        roleNotice: "Valentina en la creación de la plataforma de aprendizaje",
-      },
-      {
-        name: "Kevin",
-        avatar: "K",
-        color: "bg-purple-600",
-        roleNotice: "Kevin en la creación de la plataforma de aprendizaje",
-      },
-    ],
-    tags: [
-      {
-        label: "Plataforma Onboarding",
-        bg: "bg-orange-100",
-        text: "text-orange-800",
-      },
-      { label: "Next.js 16", bg: "bg-neutral-800", text: "text-white" },
-      { label: "Firebase Auth", bg: "bg-amber-100", text: "text-amber-800" },
-      {
-        label: "En Producción",
-        bg: "bg-emerald-100",
-        text: "text-emerald-800",
-      },
-    ],
-    checklist: [
-      {
-        id: "o1",
-        text: "Arquitectura en Next.js 16 App Router con TypeScript estricto",
-        completed: true,
-      },
-      {
-        id: "o2",
-        text: "8 módulos técnicos progresivos con bloqueo secuencial",
-        completed: true,
-      },
-      {
-        id: "o3",
-        text: "Paso 3 con reproductor responsive de Masterclass en YouTube",
-        completed: true,
-      },
-      {
-        id: "o4",
-        text: "Sistema de Insignias oficiales con logos vectoriales para cada módulo",
-        completed: true,
-      },
-      {
-        id: "o5",
-        text: "Conexión a Firebase Auth y SDK configurado",
-        completed: true,
-      },
-      {
-        id: "o6",
-        text: "Cuenta secreta de supervisión R&D (ingenieros2026@gmail.com)",
-        completed: true,
-      },
-      {
-        id: "o7",
-        text: "Certificado final descargable con ID único criptográfico",
-        completed: true,
-      },
-      {
-        id: "o8",
-        text: "Tablero Trello interactivo para control de proyectos en creación",
-        completed: true,
-      },
-      {
-        id: "o9",
-        text: "Ecosistema interactivo de universos tecnológicos interactivo con el ratón",
-        completed: true,
-      },
-    ],
-    dueDate: "23 Nov 2026",
-    attachmentsCount: 8,
-    featuredNotice:
-      "Valentina y Kevin en la creación de la plataforma de aprendizaje",
-  },
-  {
-    id: "card-gemini-ai",
-    title: "Agente Evaluador de Código con Gemini Studio",
-    projectId: "onboarding",
-    description:
-      "Integración de Route Handler seguro en Next.js comunicándose con Google Gemini API para proporcionar retroalimentación técnica automática y privada a los pasantes.",
-    columnId: "review",
-    assignees: [
-      { name: "Valentina", avatar: "V", color: "bg-orange-500" },
-      { name: "Kevin", avatar: "K", color: "bg-purple-600" },
-    ],
-    tags: [
-      { label: "IA Generativa", bg: "bg-amber-100", text: "text-amber-800" },
-      { label: "Gemini API", bg: "bg-sky-100", text: "text-sky-800" },
-    ],
-    checklist: [
-      {
-        id: "g1",
-        text: "Diseño de prompt estructurado con System Instructions en AI Studio",
-        completed: true,
-      },
-      {
-        id: "g2",
-        text: "Endpoint seguro en /api/gemini con protección de API Key",
-        completed: true,
-      },
-      {
-        id: "g3",
-        text: "Validación de esquema JSON en respuestas generadas",
-        completed: false,
-      },
-    ],
-    dueDate: "30 Nov 2026",
-    attachmentsCount: 2,
-  },
-  {
-    id: "card-n8n-slack",
-    projectId: "onboarding",
-    title: "Flujo de Notificaciones y Webhooks con n8n & Slack",
-    description:
-      "Microservicio en n8n que dispara alertas en el canal de R&D cuando un pasante finaliza un módulo o emite un certificado.",
-    columnId: "review",
-    assignees: [
-      { name: "Mariano", avatar: "M", color: "bg-blue-600" },
-      { name: "Kevin", avatar: "K", color: "bg-purple-600" },
-    ],
-    tags: [
-      { label: "n8n", bg: "bg-orange-100", text: "text-orange-800" },
-      { label: "Webhooks", bg: "bg-indigo-100", text: "text-indigo-800" },
-    ],
-    checklist: [
-      {
-        id: "n1",
-        text: "Webhook receiver con nodo IF para filtrar eventos válidos",
-        completed: true,
-      },
-      {
-        id: "n2",
-        text: "Plantilla enriquecida de mensaje Slack con botones de acción",
-        completed: true,
-      },
-    ],
-    dueDate: "02 Dic 2026",
-    attachmentsCount: 1,
-  },
-  {
-    id: "card-gamification",
-    projectId: "onboarding",
-    title: "Módulo de Gamificación Avanzada & Ranking Semanal",
-    description:
-      "Propuesta de tablero de posiciones y medallas adicionales por resolución de retos técnicos en tiempo récord para fomentar el compañerismo.",
-    columnId: "backlog",
-    assignees: [
-      { name: "Mariano", avatar: "M", color: "bg-blue-600" },
-      { name: "Valentina", avatar: "V", color: "bg-orange-500" },
-    ],
-    tags: [
-      { label: "Gamificación", bg: "bg-purple-100", text: "text-purple-800" },
-      {
-        label: "Propuesta R&D",
-        bg: "bg-neutral-100",
-        text: "text-neutral-700",
-      },
-    ],
-    checklist: [
-      {
-        id: "gm1",
-        text: "Definir tabla leaderboard en Supabase",
-        completed: false,
-      },
-      {
-        id: "gm2",
-        text: "Componente de podio animado con badges",
-        completed: false,
-      },
-    ],
-    dueDate: "10 Dic 2026",
-  },
-  {
-    id: "card-git-flow",
-    projectId: "onboarding",
-    title: "Arquitectura Git Flow y Políticas de Branching",
-    description:
-      "Estandarización del flujo de ramas (dev, ramas individuales por pasante) y convención semántica de commits para evitar conflictos de código.",
-    columnId: "done",
-    assignees: [
-      { name: "Mariano", avatar: "M", color: "bg-blue-600" },
-      { name: "Valentina", avatar: "V", color: "bg-orange-500" },
-      { name: "Kevin", avatar: "K", color: "bg-purple-600" },
-    ],
-    tags: [
-      { label: "GitHub", bg: "bg-neutral-800", text: "text-white" },
-      { label: "Completado", bg: "bg-emerald-100", text: "text-emerald-800" },
-    ],
-    checklist: [
-      {
-        id: "gf1",
-        text: "Definición de rama dev como tronco de integración",
-        completed: true,
-      },
-      {
-        id: "gf2",
-        text: "Plantilla de Pull Request con checklist obligatoria",
-        completed: true,
-      },
-      {
-        id: "gf3",
-        text: "Aprobación de Pull Request #3 mergeado exitosamente",
-        completed: true,
-      },
-    ],
-    dueDate: "20 Nov 2026",
-  },
-];
+export type TrelloCard = SharedTrelloCard;
 
 const COLUMNS = [
   {
@@ -440,16 +132,7 @@ const COLUMNS = [
   },
 ];
 
-//estructura del proyecto
-type Project = {
-  id: ProjectId;
-  nombre: string;
-  box: string;
-  titulo: string;
-  detalle: string;
-  aviso: string;
-  asignados: { name: string; avatar: string; color: string }[];
-};
+type Project = SharedTrelloProject;
 
 //colores de proyectos
 const PROJECT_PALETTE = [
@@ -475,39 +158,70 @@ const PROJECT_PALETTE = [
   },
 ];
 
-const INITIAL_PROJECTS: Project[] = [
-  {
-    id: "crm",
-    nombre: "CRM",
-    box: "border-blue-100 bg-blue-50/40",
-    titulo: "text-blue-900",
-    detalle: "text-blue-700",
-    aviso: "Ocupado en el proyecto CRM",
-    asignados: [{ name: "Mariano", avatar: "M", color: "bg-blue-600" }],
-  },
-  {
-    id: "onboarding",
-    nombre: "Plataforma de aprendizaje (Onboarding)",
-    box: "border-[#F05A28]/20 bg-[#F05A28]/5",
-    titulo: "text-[#F05A28]",
-    detalle: "text-neutral-700",
-    aviso: "En la creación de la plataforma de aprendizaje (Onboarding)",
-    asignados: [
-      { name: "Valentina", avatar: "V", color: "bg-[#F05A28]" },
-      { name: "Kevin", avatar: "K", color: "bg-purple-600" },
-    ],
-  },
-];
-
 export function TrelloBoardView() {
-  const [cards, setCards] = useState<TrelloCard[]>(INITIAL_CARDS);
-  const [memberFilter, setMemberFilter] = useState<string>("ALL");
+  const [cards, setCards] = useState<TrelloCard[]>(() =>
+    typeof window !== "undefined"
+      ? AdminStateService.getTrelloCards()
+      : INITIAL_TRELLO_CARDS
+  );
   const [selectedCard, setSelectedCard] = useState<TrelloCard | null>(null);
-  const [projects, setProjects] = useState<Project[]>(INITIAL_PROJECTS);
+  const [projects, setProjects] = useState<Project[]>(() =>
+    typeof window !== "undefined"
+      ? AdminStateService.getTrelloProjects()
+      : INITIAL_TRELLO_PROJECTS
+  );
+  const [teamMembers, setTeamMembers] = useState<User[]>([]);
   //Estado Dropdown
   const [selectedProjectId, setSelectedProjectId] = useState<ProjectId>(
-    INITIAL_PROJECTS[0].id,
+    INITIAL_TRELLO_PROJECTS[0].id,
   );
+
+  useEffect(() => {
+    const syncBoard = () => {
+      const nextProjects = AdminStateService.getTrelloProjects();
+      const nextCards = AdminStateService.getTrelloCards();
+      setProjects(nextProjects);
+      setCards(nextCards);
+
+      const liveLeaders = AdminStateService.getLeaders().filter(
+        (l) =>
+          l.status === "activo" &&
+          (isRndDepartment(l.sector) || isAllDepartmentsSector(l.sector))
+      );
+      const livePasantes = AdminStateService.getPasantes().filter(
+        (p) => p.status === "activo" && isRndDepartment(p.department)
+      );
+
+      const seenEmails = new Set<string>();
+      const dynamicUsers: User[] = [];
+      [...liveLeaders, ...livePasantes].forEach((person, idx) => {
+        const cleanEmail = person.email.trim().toLowerCase();
+        if (seenEmails.has(cleanEmail)) return;
+        seenEmails.add(cleanEmail);
+        const displayName = person.name.trim() || cleanEmail.split("@")[0];
+        dynamicUsers.push({
+          id: person.id,
+          name: displayName,
+          avatar: displayName.charAt(0).toUpperCase(),
+          color: MEMBER_COLORS[idx % MEMBER_COLORS.length],
+        });
+      });
+      setTeamMembers(dynamicUsers);
+    };
+
+    const timer = window.setTimeout(syncBoard, 0);
+    const unsub = AdminStateService.subscribeLiveState(syncBoard, 2000);
+    return () => {
+      window.clearTimeout(timer);
+      unsub();
+    };
+  }, []);
+
+  function commitBoard(nextProjects: Project[], nextCards: TrelloCard[]) {
+    setProjects(nextProjects);
+    setCards(nextCards);
+    AdminStateService.saveTrelloBoard(nextProjects, nextCards);
+  }
   const [projectMenuOpen, setProjectMenuOpen] = useState(false);
   const projectMenuRef = useRef<HTMLDivElement>(null);
   const selectedProject =
@@ -583,49 +297,40 @@ export function TrelloBoardView() {
 
   function handleSaveNewProject() {
     const nombre = newProjectName.trim();
-    if (!nombre || newProjectMemberIds.length === 0) return;
+    if (!nombre) return;
 
     const color =
-      PROJECT_PALETTE[(projects.length - 2) % PROJECT_PALETTE.length];
+      PROJECT_PALETTE[Math.max(0, projects.length - 2) % PROJECT_PALETTE.length];
     const newProject: Project = {
       id: `proj-${Date.now()}`,
       nombre,
       ...color,
       aviso: newProjectNotice.trim() || `Trabajando en ${nombre}`,
-      asignados: Usuarios.filter((u) => newProjectMemberIds.includes(u.id)).map(
-        ({ name, avatar, color }) => ({ name, avatar, color }),
-      ),
+      asignados: teamMembers
+        .filter((u) => newProjectMemberIds.includes(u.id))
+        .map(({ name, avatar, color }) => ({ name, avatar, color })),
     };
 
-    setProjects((prev) => [...prev, newProject]);
+    const nextProjects = [...projects, newProject];
+    commitBoard(nextProjects, cards);
     setSelectedProjectId(newProject.id);
     setCreateProjectOpen(false);
   }
 
   // Filtrado de tarjetas
-  const filteredCards = cards
-    .filter((card) => card.projectId === selectedProjectId)
-    .filter((card) => {
-      if (memberFilter === "ALL") return true;
-      if (memberFilter === "MARIANO") {
-        return card.assignees.some((a) => a.name === "Mariano");
-      }
-      if (memberFilter === "VALENTINA_KEVIN") {
-        return card.assignees.some(
-          (a) => a.name === "Valentina" || a.name === "Kevin",
-        );
-      }
-      return true;
-    });
+  const filteredCards = cards.filter(
+    (card) => card.projectId === selectedProjectId
+  );
 
   // Movimiento de tarjeta (cambio de columna)
   function handleMoveCard(
     cardId: string,
     nextColId: "backlog" | "in_progress" | "review" | "done",
   ) {
-    setCards((prev) =>
-      prev.map((c) => (c.id === cardId ? { ...c, columnId: nextColId } : c)),
+    const nextCards = cards.map((c) =>
+      c.id === cardId ? { ...c, columnId: nextColId } : c
     );
+    commitBoard(projects, nextCards);
     if (selectedCard?.id === cardId) {
       setSelectedCard((prev) =>
         prev ? { ...prev, columnId: nextColId } : null,
@@ -677,9 +382,9 @@ export function TrelloBoardView() {
     setNewChecklistItems([]);
     setCurrentTaskInput("");
     setNewCardMemberIds(
-      Usuarios.filter((u) =>
-        selectedProject.asignados.some((a) => a.name === u.name),
-      ).map((u) => u.id),
+      teamMembers
+        .filter((u) => selectedProject.asignados.some((a) => a.name === u.name))
+        .map((u) => u.id),
     );
     setNewTagLabel("R&D");
   }
@@ -703,19 +408,9 @@ export function TrelloBoardView() {
   function handleSaveNewCard() {
     if (!newTitle.trim() || !createModalCol) return;
 
-    const assigneesList: TrelloCard["assignees"] = Usuarios.filter((u) =>
-      newCardMemberIds.includes(u.id),
-    ).map(({ name, avatar, color }) => ({ name, avatar, color }));
-
-    // if (newAssigneeType === "MARIANO") {
-    //   assigneesList = [{ name: "Mariano", avatar: "M", color: "bg-blue-600" }];
-    // } else if (newAssigneeType === "ALL") {
-    //   assigneesList = [
-    //     { name: "Mariano", avatar: "M", color: "bg-blue-600" },
-    //     { name: "Valentina", avatar: "V", color: "bg-orange-500" },
-    //     { name: "Kevin", avatar: "K", color: "bg-purple-600" },
-    //   ];
-    // }
+    const assigneesList: TrelloCard["assignees"] = teamMembers
+      .filter((u) => newCardMemberIds.includes(u.id))
+      .map(({ name, avatar, color }) => ({ name, avatar, color }));
 
     const newCard: TrelloCard = {
       id: `card-${Date.now()}`,
@@ -724,7 +419,7 @@ export function TrelloBoardView() {
       description:
         newDescription.trim() ||
         "Especificación técnica y entregables para esta iniciativa en desarrollo.",
-      columnId: createModalCol as any,
+      columnId: createModalCol as TrelloCard["columnId"],
       assignees: assigneesList,
       tags: [
         {
@@ -750,23 +445,22 @@ export function TrelloBoardView() {
       attachmentsCount: 1,
     };
 
-    setCards((prev) => [newCard, ...prev]);
+    commitBoard(projects, [newCard, ...cards]);
     setCreateModalCol(null);
   }
 
   // Toggle de tarea en tarjeta
   function handleToggleChecklistItem(cardId: string, itemId: string) {
-    setCards((prev) =>
-      prev.map((c) => {
-        if (c.id !== cardId) return c;
-        const updatedChecklist = c.checklist.map((item) =>
-          item.id === itemId ? { ...item, completed: !item.completed } : item,
-        );
-        const updatedCard = { ...c, checklist: updatedChecklist };
-        if (selectedCard?.id === cardId) setSelectedCard(updatedCard);
-        return updatedCard;
-      }),
-    );
+    const nextCards = cards.map((c) => {
+      if (c.id !== cardId) return c;
+      const updatedChecklist = c.checklist.map((item) =>
+        item.id === itemId ? { ...item, completed: !item.completed } : item,
+      );
+      const updatedCard = { ...c, checklist: updatedChecklist };
+      if (selectedCard?.id === cardId) setSelectedCard(updatedCard);
+      return updatedCard;
+    });
+    commitBoard(projects, nextCards);
   }
 
   // Abrir modal de detalle y sincronizar valores de edición
@@ -784,11 +478,10 @@ export function TrelloBoardView() {
   function handleSaveCardTitle() {
     if (!selectedCard || !editTitleVal.trim()) return;
     const updatedTitle = editTitleVal.trim();
-    setCards((prev) =>
-      prev.map((c) =>
-        c.id === selectedCard.id ? { ...c, title: updatedTitle } : c,
-      ),
+    const nextCards = cards.map((c) =>
+      c.id === selectedCard.id ? { ...c, title: updatedTitle } : c
     );
+    commitBoard(projects, nextCards);
     setSelectedCard((prev) => (prev ? { ...prev, title: updatedTitle } : null));
     setIsEditingTitle(false);
   }
@@ -797,11 +490,10 @@ export function TrelloBoardView() {
   function handleSaveCardDesc() {
     if (!selectedCard) return;
     const updatedDesc = editDescVal.trim();
-    setCards((prev) =>
-      prev.map((c) =>
-        c.id === selectedCard.id ? { ...c, description: updatedDesc } : c,
-      ),
+    const nextCards = cards.map((c) =>
+      c.id === selectedCard.id ? { ...c, description: updatedDesc } : c
     );
+    commitBoard(projects, nextCards);
     setSelectedCard((prev) =>
       prev ? { ...prev, description: updatedDesc } : null,
     );
@@ -819,11 +511,10 @@ export function TrelloBoardView() {
     };
 
     const updatedChecklist = [...selectedCard.checklist, newTask];
-    setCards((prev) =>
-      prev.map((c) =>
-        c.id === selectedCard.id ? { ...c, checklist: updatedChecklist } : c,
-      ),
+    const nextCards = cards.map((c) =>
+      c.id === selectedCard.id ? { ...c, checklist: updatedChecklist } : c
     );
+    commitBoard(projects, nextCards);
     setSelectedCard((prev) =>
       prev ? { ...prev, checklist: updatedChecklist } : null,
     );
@@ -836,11 +527,10 @@ export function TrelloBoardView() {
     const updatedChecklist = selectedCard.checklist.filter(
       (i) => i.id !== itemId,
     );
-    setCards((prev) =>
-      prev.map((c) =>
-        c.id === selectedCard.id ? { ...c, checklist: updatedChecklist } : c,
-      ),
+    const nextCards = cards.map((c) =>
+      c.id === selectedCard.id ? { ...c, checklist: updatedChecklist } : c
     );
+    commitBoard(projects, nextCards);
     setSelectedCard((prev) =>
       prev ? { ...prev, checklist: updatedChecklist } : null,
     );
@@ -848,7 +538,8 @@ export function TrelloBoardView() {
 
   // Actualiza una tarjeta en la lista y en el modal de detalle a la vez
   function updateCard(cardId: string, updater: (c: TrelloCard) => TrelloCard) {
-    setCards((prev) => prev.map((c) => (c.id === cardId ? updater(c) : c)));
+    const nextCards = cards.map((c) => (c.id === cardId ? updater(c) : c));
+    commitBoard(projects, nextCards);
     setSelectedCard((prev) =>
       prev && prev.id === cardId ? updater(prev) : prev,
     );
@@ -880,7 +571,10 @@ export function TrelloBoardView() {
 
   // Eliminar tarjeta completa
   function handleDeleteCard(cardId: string) {
-    setCards((prev) => prev.filter((c) => c.id !== cardId));
+    commitBoard(
+      projects,
+      cards.filter((c) => c.id !== cardId)
+    );
     setSelectedCard(null);
     setConfirmDeleteCard(false);
   }
@@ -1075,7 +769,7 @@ export function TrelloBoardView() {
               key={col.id}
               onDragOver={(e) => handleDragOver(e, col.id)}
               onDragLeave={(e) => handleDragLeave(e, col.id)}
-              onDrop={(e) => handleDrop(e, col.id as any)}
+              onDrop={(e) => handleDrop(e, col.id as TrelloCard["columnId"])}
               className={`rounded-3xl border p-4 flex flex-col gap-3 min-h-[540px] transition-all duration-200 ${
                 isOverThisCol
                   ? "border-[#F05A28] bg-[#F05A28]/10 ring-2 ring-[#F05A28]/50 shadow-lg scale-[1.01]"
@@ -1432,25 +1126,31 @@ export function TrelloBoardView() {
                     Asignar miembros
                   </label>
                   <div className="space-y-1.5 rounded-xl border border-neutral-300 p-2">
-                    {Usuarios.map((u) => (
-                      <label
-                        key={u.id}
-                        className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-neutral-800"
-                      >
-                        <input
-                          type="checkbox"
-                          checked={newCardMemberIds.includes(u.id)}
-                          onChange={() => toggleId(setNewCardMemberIds, u.id)}
-                          className="h-3.5 w-3.5 accent-orange-500 cursor-pointer"
-                        />
-                        <span
-                          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white ${u.color}`}
+                    {teamMembers.length === 0 ? (
+                      <p className="text-[11px] text-neutral-400">
+                        Se asignará automáticamente al equipo R&amp;D en Supabase.
+                      </p>
+                    ) : (
+                      teamMembers.map((u) => (
+                        <label
+                          key={u.id}
+                          className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-neutral-800"
                         >
-                          {u.avatar}
-                        </span>
-                        {u.name}
-                      </label>
-                    ))}
+                          <input
+                            type="checkbox"
+                            checked={newCardMemberIds.includes(u.id)}
+                            onChange={() => toggleId(setNewCardMemberIds, u.id)}
+                            className="h-3.5 w-3.5 accent-orange-500 cursor-pointer"
+                          />
+                          <span
+                            className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white ${u.color}`}
+                          >
+                            {u.avatar}
+                          </span>
+                          {u.name}
+                        </label>
+                      ))
+                    )}
                   </div>
                 </div>
 
@@ -1590,7 +1290,10 @@ export function TrelloBoardView() {
               <select
                 value={selectedCard.columnId}
                 onChange={(e) =>
-                  handleMoveCard(selectedCard.id, e.target.value as any)
+                  handleMoveCard(
+                    selectedCard.id,
+                    e.target.value as TrelloCard["columnId"]
+                  )
                 }
                 className="rounded-lg border border-neutral-200 bg-neutral-50 px-2.5 py-1 text-xs font-bold text-neutral-800 outline-none focus:border-orange-500"
               >
@@ -1936,25 +1639,31 @@ export function TrelloBoardView() {
                   Miembros asignados *
                 </span>
                 <div className="space-y-1.5 rounded-xl border border-neutral-300 p-2.5">
-                  {Usuarios.map((m) => (
-                    <label
-                      key={m.id}
-                      className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-neutral-800"
-                    >
-                      <input
-                        type="checkbox"
-                        checked={newProjectMemberIds.includes(m.id)}
-                        onChange={() => toggleId(setNewProjectMemberIds, m.id)}
-                        className="h-3.5 w-3.5 accent-orange-500 cursor-pointer"
-                      />
-                      <span
-                        className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white ${m.color}`}
+                  {teamMembers.length === 0 ? (
+                    <p className="text-[11px] text-neutral-400">
+                      Se creará sincronizado con Research and Developer en Supabase.
+                    </p>
+                  ) : (
+                    teamMembers.map((m) => (
+                      <label
+                        key={m.id}
+                        className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-neutral-800"
                       >
-                        {m.avatar}
-                      </span>
-                      {m.name}
-                    </label>
-                  ))}
+                        <input
+                          type="checkbox"
+                          checked={newProjectMemberIds.includes(m.id)}
+                          onChange={() => toggleId(setNewProjectMemberIds, m.id)}
+                          className="h-3.5 w-3.5 accent-orange-500 cursor-pointer"
+                        />
+                        <span
+                          className={`flex h-5 w-5 items-center justify-center rounded-full text-[10px] font-bold text-white ${m.color}`}
+                        >
+                          {m.avatar}
+                        </span>
+                        {m.name}
+                      </label>
+                    ))
+                  )}
                 </div>
               </div>
 
