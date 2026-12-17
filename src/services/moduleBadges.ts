@@ -69,8 +69,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "30 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
-    shortVideoId: "gybr6VpYQlw",
-    shortVideoTitle: "Introducción a Git y GitHub"
+    shortVideoId: "HKK2-U-g4QU",
+    shortVideoTitle: "¿Qué es Node.js y para qué sirve?"
   },
   "mod-4-supabase-firebase": {
     moduleId: "mod-4-supabase-firebase",
@@ -87,8 +87,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "32 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
-    shortVideoId: "gybr6VpYQlw",
-    shortVideoTitle: "Introducción a Git y GitHub"
+    shortVideoId: "cCioqjOgeJI",
+    shortVideoTitle: "¿Qué es Supabase? Explicación en 60 segundos"
   },
   "mod-5-notion": {
     moduleId: "mod-5-notion",
@@ -105,8 +105,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "20 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
-    shortVideoId: "gybr6VpYQlw",
-    shortVideoTitle: "Introducción a Git y GitHub"
+    shortVideoId: "61yxEOrDHAQ",
+    shortVideoTitle: "Como organizar tus tareas usando Notion (para principiantes)"
   },
   "mod-6-make": {
     moduleId: "mod-6-make",
@@ -141,8 +141,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "30 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
-    shortVideoId: "gybr6VpYQlw",
-    shortVideoTitle: "Introducción a Git y GitHub"
+    shortVideoId: "k3YUGsfPRPg",
+    shortVideoTitle: "Qué es N8n y cómo crear tu primer agente"
   },
   "mod-8-ia-gemini": {
     moduleId: "mod-8-ia-gemini",
@@ -159,8 +159,8 @@ export const MODULE_BADGES: Record<string, ModuleBadgeData> = {
     videoDuration: "17 min",
     instructor: "Academia Técnica R&D",
     criteria: "Lecciones completadas + Masterclass vista + Quiz 3/3 aprobado",
-    shortVideoId: "gybr6VpYQlw",
-    shortVideoTitle: "Introducción a Git y GitHub"
+    shortVideoId: "rb9ns5Xs-bE",
+    shortVideoTitle: "Que es Prompt y como crear un buen Prompt"
   },
 };
 
