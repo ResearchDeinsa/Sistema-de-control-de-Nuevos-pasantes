@@ -84,6 +84,18 @@ export interface PasanteUser {
   id: string;
   name: string;
   email: string;
+  birthdayProfile?: {
+    fullName: string;
+    email: string;
+    birthDate: string;
+    jobTitle: string;
+    department: string;
+    celebrationPreference:
+      | "celebracion_empresa"
+      | "saludo"
+      | "sin_celebracion"
+      | "dia_libre";
+  };
   role: "pasante";
   status: UserStatus;
   department: string;
