@@ -52,6 +52,8 @@ function describeDashboardRoute(pathname: string): string {
     return "Visitó Ranking y logros";
   if (pathname.startsWith("/dashboard/chat"))
     return "Entró a Chat con supervisor";
+  if (pathname.startsWith("/dashboard/cumpleanos-y-seguimiento"))
+    return "Visitó Cumpleaños y seguimiento";
   if (pathname.startsWith("/dashboard/certificado"))
     return "Visitó Certificado final";
   if (pathname.startsWith("/dashboard/ausencias"))
@@ -414,6 +416,14 @@ export function DashboardShell({ children }: DashboardShellProps) {
           icon: "mail",
           active: pathname.startsWith("/dashboard/chat"),
           badge: isLocked ? "Bloqueado" : "En vivo",
+          requiresAssignment: true,
+        },
+        {
+          label: "Cumpleaños y seguimiento",
+          href: "/dashboard/cumpleanos-y-seguimiento",
+          icon: "cake",
+          active: pathname.startsWith("/dashboard/cumpleanos-y-seguimiento"),
+          badge: isLocked ? "Bloqueado" : null,
           requiresAssignment: true,
         },
       ],

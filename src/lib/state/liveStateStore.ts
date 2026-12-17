@@ -768,6 +768,12 @@ async function loadStateFromSupabase(): Promise<LiveAppState | null> {
   return loaded.state;
 }
 
+function toPostgresSafeJson(payload: unknown): string {
+  return JSON.stringify(payload, (_key, value) =>
+    typeof value === "string" ? value.replace(/\u0000/g, "") : value
+  );
+}
+
 async function saveStateToSupabase(
   state: LiveAppState,
   expectedUpdatedAt?: string | null,
@@ -796,7 +802,7 @@ async function saveStateToSupabase(
               "Content-Type": "application/json",
               Prefer: "return=representation",
             },
-            body: JSON.stringify({ state, updated_at: nextUpdatedAt }),
+            body: toPostgresSafeJson({ state, updated_at: nextUpdatedAt }),
             cache: "no-store",
           }
         );
@@ -826,7 +832,7 @@ async function saveStateToSupabase(
               "Content-Type": "application/json",
               Prefer: "resolution=merge-duplicates,return=minimal",
             },
-            body: JSON.stringify([{ id: "global", state, updated_at: nextUpdatedAt }]),
+            body: toPostgresSafeJson([{ id: "global", state, updated_at: nextUpdatedAt }]),
             cache: "no-store",
           }
         );
@@ -902,6 +908,12 @@ export async function resetLiveStateAsync(): Promise<LiveAppState> {
 }
 
 export type LiveStateAction =
+  | {
+    type: "respond_agenda_meeting";
+    eventId: string;
+    participantEmail: string;
+    response: "accepted" | "declined" | "maybe";
+    }
   | { type: "register_pasante"; id?: string; name: string; email: string }
   | {
       type: "ping_presence";
@@ -1326,6 +1338,28 @@ function applyLiveActionOnState(
   action: LiveStateAction
 ): LiveAppState {
   switch (action.type) {
+    case "respond_agenda_meeting": {
+      const event = state.agenda.find((item) => item.id === action.eventId);
+
+      if (!event?.participants) {
+        return state;
+      }
+
+      const participants = event.participants;
+      event.participants = participants.map((participant) =>
+        participant.email.toLowerCase() ===
+        action.participantEmail.toLowerCase()
+          ? {
+              ...participant,
+              response: action.response,
+              respondedAt: Date.now(),
+            }
+          : participant
+      );
+
+      persistState(state);
+      return state;
+    }
     case "register_pasante": {
       const cleanEmail = action.email.trim().toLowerCase();
       if (!cleanEmail || cleanEmail === "pasante@deinsaglobal.com") {

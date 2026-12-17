@@ -1580,75 +1580,815 @@ export async function crearUsuario(): Promise<Usuario> {
       "Encapsular la lógica de negocio en controladores y servicios desacoplados.",
     ],
     lessons: [
-      {
-        id: "ne-l1",
-        title: "Anatomía de un servidor en Node.js y Express",
-        duration: "15 min",
+            {
+        id: "ex-l1",
+        title: "Node.js, npm y tu primer servidor Express",
+        duration: "10 min",
         summary:
-          "Express simplifica la creación de endpoints HTTP sobre Node.js. Una arquitectura limpia separa la inicialización del servidor, las rutas, los middlewares y los controladores.",
+          "Node.js permite ejecutar JavaScript fuera del navegador, por ejemplo en un servidor. Express es un framework minimalista sobre Node que simplifica crear servidores HTTP: defines rutas, le dices qué responder y él se encarga del resto. npm es el gestor de paquetes con el que instalas Express y cualquier otra librería. En esta lección vamos a inicializar un proyecto, instalar Express y levantar un servidor que responde a dos rutas.",
         keyPoints: [
-          "Habilita express.json() para leer cuerpos JSON en las peticiones entrantes.",
-          "Carga puertos y secretos desde variables de entorno (process.env).",
-          "Devuelve siempre códigos HTTP semánticos (200, 201, 400, 401, 404, 500).",
+          "Node.js es el entorno que ejecuta JavaScript en el servidor. Express es una librería que se instala encima, no viene incluida.",
+          "npm init -y crea el package.json, el archivo que describe tu proyecto, sus dependencias y sus scripts. npm install express descarga la librería en node_modules/ y la registra en dependencies.",
+          "Agrega 'type': 'module' en el package.json para usar import/export (ES Modules) en lugar de require().",
+          "Un servidor Express se crea con express(), se le registran rutas (app.get, app.post...) y se pone a escuchar con app.listen(puerto).",
+          "Cada ruta recibe dos objetos: req (la request, con lo que envía el cliente) y res (la response, con la que respondes).",
+          "Los scripts del package.json estandarizan cómo se ejecuta el proyecto: npm start para producción y npm run dev con node --watch para reiniciar el servidor automáticamente al guardar cambios.",
+          "No subas node_modules/ a Git: agrégalo al .gitignore. Cualquiera puede regenerarlo con npm install.",
+          "Esta lección usa Express 5, que requiere Node 18 o superior. Verifica tu versión con node --version.",
         ],
-        codeTitle: "Servidor base con Express",
-        codeLanguage: "ts",
-        codeSnippet: `import express from "express";
-import { internRouter } from "./routes/interns.routes";
-import { errorHandler } from "./middlewares/errorHandler";
+        codeTitle: "Inicializar el proyecto y levantar un servidor",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== En la terminal =====
+// mkdir api-tareas && cd api-tareas
+// npm init -y
+// npm install express
+
+// ===== package.json (fragmento) =====
+// {
+//   "type": "module",
+//   "scripts": {
+//     "start": "node src/server.js",
+//     "dev": "node --watch src/server.js"
+//   },
+//   "dependencies": {
+//     "express": "^5.0.0"
+//   }
+// }
+
+// ===== src/server.js =====
+import express from "express";
 
 const app = express();
+const PORT = 4000;
+
+// Ruta GET a la raíz: responde con texto plano
+app.get("/", (req, res) => {
+  res.send("API de tareas funcionando");
+});
+
+// Ruta GET que responde con JSON
+app.get("/salud", (req, res) => {
+  res.json({ estado: "ok" });
+});
+
+app.listen(PORT, () => {
+  console.log("Servidor escuchando en http://localhost:" + PORT);
+});
+
+// Para probarlo:
+// npm run dev
+// y abre http://localhost:4000/salud en el navegador`,
+      },
+      {
+        id: "ex-l2",
+        title: "Estructura del proyecto por capas",
+        duration: "10 min",
+        summary:
+          "Cuando una API crece, meter todo en un solo archivo la vuelve imposible de mantener. La solución es dividir el código en capas, donde cada una tiene una única responsabilidad: las rutas definen las URLs, los controladores traducen entre HTTP y tu aplicación, y los servicios contienen la lógica de negocio. También separamos la configuración de Express (app.js) del arranque del servidor (server.js). En esta lección vamos a ver la estructura de carpetas y el recorrido de una request por las capas.",
+        keyPoints: [
+          "Capa de rutas (routes/): define qué URL y qué verbo HTTP corresponden a qué controlador. No tiene lógica.",
+          "Capa de controladores (controllers/): lee la request (params, query, body), llama al servicio y arma la response con el código de estado. Conoce HTTP.",
+          "Capa de servicios (services/): contiene las reglas de negocio y el acceso a los datos. No sabe nada de req ni de res, por eso es reutilizable y fácil de probar.",
+          "Middlewares (middlewares/): funciones que se ejecutan antes o después de los controladores (logs, validación, autenticación, errores).",
+          "Separa app.js (crea y configura la app Express y la exporta) de server.js (llama a listen). Así puedes importar la app en los tests sin abrir un puerto.",
+          "El flujo es: request → middlewares → ruta → controlador → servicio → controlador → response.",
+          "La regla de dependencia va en un solo sentido: las rutas conocen a los controladores, los controladores a los servicios y los servicios no conocen a nadie de arriba.",
+          "No hay una estructura única correcta. Lo importante es que el equipo la respete y que cada archivo tenga una sola razón para cambiar.",
+        ],
+        codeTitle: "Estructura de carpetas y separación app / server",
+        codeLanguage: "javascript",
+        codeSnippet: `// Estructura del proyecto:
+// api-tareas/
+// ├── src/
+// │   ├── app.js                      -> configura Express y lo exporta
+// │   ├── server.js                   -> arranca el servidor (listen)
+// │   ├── config/
+// │   │   └── env.js                  -> variables de entorno
+// │   ├── routes/
+// │   │   ├── index.js                -> agrupa todas las rutas
+// │   │   └── tareas.routes.js
+// │   ├── controllers/
+// │   │   └── tareas.controller.js
+// │   ├── services/
+// │   │   └── tareas.service.js
+// │   ├── middlewares/
+// │   │   ├── logger.js
+// │   │   ├── validar.js
+// │   │   ├── autenticar.js
+// │   │   └── errores.js
+// │   └── utils/
+// │       └── errors.js               -> clases de error propias
+// ├── .env
+// ├── .gitignore
+// └── package.json
+
+// Flujo de una request:
+// GET /api/tareas/5
+//   -> middleware logger
+//   -> router: tareas.routes.js
+//   -> controlador: tareas.controller.js (lee el id de la URL)
+//   -> servicio: tareas.service.js (busca la tarea)
+//   -> el controlador responde con res.json(...)
+
+// ===== src/app.js =====
+import express from "express";
+
+const app = express();
+
 app.use(express.json());
 
-app.use("/api/interns", internRouter);
-app.use(errorHandler);
+app.get("/salud", (req, res) => {
+  res.json({ estado: "ok" });
+});
 
-const PORT = process.env.PORT ?? 4000;
-app.listen(PORT, () => console.log(\`Servidor activo en puerto \${PORT}\`));`,
+// Más adelante: app.use("/api", routes) y los middlewares de errores
+
+export default app;
+
+// ===== src/server.js =====
+import app from "./app.js";
+
+const PORT = 4000;
+
+app.listen(PORT, () => {
+  console.log("Servidor escuchando en http://localhost:" + PORT);
+});`,
       },
       {
-        id: "ne-l2",
-        title: "Middlewares: interceptar, validar y proteger peticiones",
-        duration: "20 min",
+        id: "ex-l3",
+        title: "Rutas RESTful y express.Router",
+        duration: "12 min",
         summary:
-          "Un middleware es una función con acceso a req, res y next(). Permite validar payloads, verificar tokens y capturar errores antes de que lleguen al controlador.",
+          "REST es un estilo para diseñar APIs donde cada recurso (tareas, usuarios, productos) tiene su propia URL y el verbo HTTP indica la acción. Una buena API se puede adivinar: si sabes que existe /tareas, ya sabes cómo pedir una tarea, crearla o borrarla. En Express, las rutas de cada recurso se agrupan en un express.Router, un mini-servidor que luego se monta bajo un prefijo. En esta lección vamos a ver cómo diseñar las URLs y cómo organizarlas.",
         keyPoints: [
-          "Llama siempre a next() para pasar el control al siguiente eslabón de la cadena.",
-          "Usa un middleware final de cuatro argumentos (err, req, res, next) para centralizar errores.",
-          "Valida los datos de entrada antes de ejecutar consultas en base de datos.",
+          "Las URLs representan recursos (sustantivos en plural), no acciones: /tareas y /tareas/5, nunca /obtenerTareas ni /borrarTarea.",
+          "El verbo define la acción: GET (leer), POST (crear), PUT (reemplazar completo), PATCH (modificar parcialmente) y DELETE (eliminar).",
+          "GET y DELETE no llevan body. POST, PUT y PATCH reciben los datos en el body.",
+          "PUT reemplaza el recurso entero, por lo que el cliente debe enviar todos los campos. PATCH modifica solo los campos enviados. En la práctica PATCH es lo más habitual para ediciones.",
+          "Las rutas se agrupan con express.Router() en un archivo por recurso y se montan con app.use('/api/tareas', router). Dentro del router las rutas son relativas a ese prefijo.",
+          "Los segmentos variables se declaran con dos puntos (/:id) y los filtros opcionales van en la query string (/tareas?completada=true).",
+          "router.route('/:id') permite encadenar varios verbos sobre la misma URL sin repetirla.",
+          "Versionar la API con un prefijo (/api/v1) facilita hacer cambios incompatibles en el futuro sin romper a los clientes existentes.",
         ],
-        codeTitle: "Middleware de validación de datos",
-        codeLanguage: "ts",
-        codeSnippet: `import { Request, Response, NextFunction } from "express";
+        codeTitle: "Router de tareas con los cinco verbos",
+        codeLanguage: "javascript",
+        codeSnippet: `// Diseño de la API de tareas:
+// GET    /api/tareas          -> lista las tareas (admite ?completada=true)
+// GET    /api/tareas/:id      -> trae una tarea
+// POST   /api/tareas          -> crea una tarea
+// PUT    /api/tareas/:id      -> reemplaza una tarea completa
+// PATCH  /api/tareas/:id      -> modifica algunos campos
+// DELETE /api/tareas/:id      -> elimina una tarea
 
-export function validateInternPayload(req: Request, res: Response, next: NextFunction) {
-  const { name, email } = req.body;
-  if (!name || !email) {
-    return res.status(400).json({ error: "Nombre y correo son obligatorios." });
+// ===== src/routes/tareas.routes.js =====
+import { Router } from "express";
+
+const router = Router();
+
+// Por ahora los handlers son simples; en la lección 5 pasan a controladores
+router.get("/", (req, res) => {
+  res.json({ mensaje: "Listar tareas" });
+});
+
+router.post("/", (req, res) => {
+  res.status(201).json({ mensaje: "Crear tarea" });
+});
+
+// Varias acciones sobre la misma URL con route()
+router
+  .route("/:id")
+  .get((req, res) => res.json({ mensaje: "Obtener tarea " + req.params.id }))
+  .put((req, res) => res.json({ mensaje: "Reemplazar tarea " + req.params.id }))
+  .patch((req, res) => res.json({ mensaje: "Modificar tarea " + req.params.id }))
+  .delete((req, res) => res.status(204).send());
+
+export default router;
+
+// ===== src/routes/index.js =====
+import { Router } from "express";
+import tareasRoutes from "./tareas.routes.js";
+
+const router = Router();
+
+router.use("/tareas", tareasRoutes);
+// router.use("/usuarios", usuariosRoutes);  // futuros recursos
+
+export default router;
+
+// ===== src/app.js (fragmento) =====
+// import routes from "./routes/index.js";
+// app.use("/api", routes);   // todas las rutas quedan bajo /api`,
+      },
+      {
+        id: "ex-l4",
+        title: "Request, Response y códigos de estado",
+        duration: "12 min",
+        summary:
+          "Cada vez que un cliente llama a tu API, Express te entrega un objeto req con todo lo que envió y un objeto res para responderle. Saber de dónde sale cada dato (la URL, la query string o el body) y qué código de estado devolver es lo que distingue una API clara de una confusa. El código de estado es la primera pista que recibe el cliente sobre qué pasó, así que conviene usar los estándar. En esta lección vamos a ver cómo leer la request y cómo responder correctamente.",
+        keyPoints: [
+          "req.params contiene los segmentos de la URL (/tareas/:id). Siempre llegan como string, así que conviértelos con Number() cuando corresponda.",
+          "req.query contiene los parámetros de la query string (?completada=true). También son siempre strings. En Express 5 es de solo lectura: léelo, pero no lo reasignes.",
+          "req.body contiene los datos enviados por POST, PUT o PATCH. Solo existe si registraste el middleware express.json(). En Express 5, sin ese middleware o sin body, req.body es undefined.",
+          "res.json(datos) envía JSON y configura el header Content-Type. res.status(codigo) fija el código y se encadena: res.status(201).json(datos).",
+          "Éxito: 200 OK (lectura o modificación), 201 Created (se creó un recurso), 204 No Content (éxito sin body, típico de DELETE).",
+          "Error del cliente: 400 Bad Request (datos inválidos), 401 Unauthorized (falta autenticarse), 403 Forbidden (autenticado pero sin permiso), 404 Not Found (no existe), 409 Conflict (choca con el estado actual, por ejemplo un email repetido).",
+          "Error del servidor: 500 Internal Server Error. Indica que falló algo inesperado en tu código, no que el cliente se equivocó.",
+          "Mantén un formato de error consistente en toda la API, por ejemplo { error: 'mensaje' }, para que los clientes puedan manejarlo siempre igual.",
+        ],
+        codeTitle: "Leer la request y responder con el código correcto",
+        codeLanguage: "javascript",
+        codeSnippet: `import { Router } from "express";
+
+const router = Router();
+
+let tareas = [
+  { id: 1, titulo: "Aprender Express", completada: false },
+  { id: 2, titulo: "Armar mi primera API", completada: true },
+];
+let siguienteId = 3;
+
+// GET /api/tareas?completada=true -> usa req.query
+router.get("/", (req, res) => {
+  const { completada } = req.query; // siempre es string o undefined
+
+  if (completada === undefined) {
+    return res.status(200).json(tareas);
   }
-  next();
-}`,
+
+  const filtradas = tareas.filter((t) => t.completada === (completada === "true"));
+  res.json(filtradas);
+});
+
+// GET /api/tareas/:id -> usa req.params
+router.get("/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const tarea = tareas.find((t) => t.id === id);
+
+  if (!tarea) {
+    return res.status(404).json({ error: "Tarea no encontrada" });
+  }
+  res.json(tarea);
+});
+
+// POST /api/tareas -> usa req.body (requiere express.json())
+router.post("/", (req, res) => {
+  const { titulo } = req.body ?? {};
+
+  if (!titulo) {
+    return res.status(400).json({ error: "El título es obligatorio" });
+  }
+
+  const nueva = { id: siguienteId++, titulo, completada: false };
+  tareas.push(nueva);
+  res.status(201).json(nueva); // 201: se creó un recurso
+});
+
+// DELETE /api/tareas/:id -> 204 sin body
+router.delete("/:id", (req, res) => {
+  const id = Number(req.params.id);
+  const existe = tareas.some((t) => t.id === id);
+
+  if (!existe) {
+    return res.status(404).json({ error: "Tarea no encontrada" });
+  }
+
+  tareas = tareas.filter((t) => t.id !== id);
+  res.status(204).send();
+});
+
+export default router;`,
       },
       {
-        id: "ne-l3",
-        title: "Controladores y diseño de rutas REST",
-        duration: "25 min",
+        id: "ex-l5",
+        title: "Controladores y servicios desacoplados",
+        duration: "12 min",
         summary:
-          "Las rutas definen qué URL atiende cada operación, mientras los controladores coordinan la respuesta y delegan el acceso a datos a la capa de servicios.",
+          "En la lección anterior, cada handler mezclaba tres cosas: leer la request, aplicar la lógica y armar la response. Eso funciona al principio, pero cuando la lógica crece se vuelve difícil de probar y de reutilizar. La solución es repartir las responsabilidades: el controlador se ocupa de HTTP y el servicio de la lógica de negocio. El servicio no importa Express, no conoce req ni res, y por eso puede usarse desde una API, un script o un test. En esta lección vamos a refactorizar las tareas en dos capas.",
         keyPoints: [
-          "Usa sustantivos en plural para recursos (/api/modules, /api/practices).",
-          "Mantén los controladores cortos y enfocados en HTTP (leer params/body y responder).",
-          "Prueba tus endpoints con Thunder Client, Postman o curl antes de integrarlos al frontend.",
+          "Controlador: lee req.params, req.query y req.body, llama al servicio, y decide el código de estado y el formato de la response. Es la única capa que habla HTTP.",
+          "Servicio: recibe datos simples (números, strings, objetos), aplica las reglas de negocio y devuelve resultados. No importa Express ni usa req/res.",
+          "Un servicio desacoplado se puede probar llamando a la función directamente, sin levantar un servidor ni simular requests.",
+          "El controlador debe ser delgado: si tiene muchos if con reglas del negocio, esa lógica pertenece al servicio.",
+          "Con esta separación, cambiar la fuente de datos (de un array en memoria a una base de datos) solo afecta al servicio. Los controladores y las rutas no se tocan.",
+          "Para que el servicio informe que algo no existe, por ahora devuelve null o undefined y el controlador lo traduce a un 404. En la lección 9 lo reemplazamos por errores propios.",
+          "Con ES Modules, exporta cada función con export y las importas juntas con import * as tareasService.",
+          "Las rutas quedan limpias: solo conectan verbo y URL con una función del controlador.",
         ],
+        codeTitle: "Servicio, controlador y ruta de tareas",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== src/services/tareas.service.js =====
+// Lógica de negocio y datos. No importa express: no conoce req ni res.
+
+let tareas = [
+  { id: 1, titulo: "Aprender Express", completada: false },
+  { id: 2, titulo: "Armar mi primera API", completada: true },
+];
+let siguienteId = 3;
+
+export function listar({ completada } = {}) {
+  if (completada === undefined) return tareas;
+  return tareas.filter((t) => t.completada === completada);
+}
+
+export function obtenerPorId(id) {
+  return tareas.find((t) => t.id === id) ?? null;
+}
+
+export function crear({ titulo, completada = false }) {
+  const nueva = { id: siguienteId++, titulo, completada };
+  tareas.push(nueva);
+  return nueva;
+}
+
+export function actualizar(id, cambios) {
+  const tarea = obtenerPorId(id);
+  if (!tarea) return null;
+  Object.assign(tarea, cambios);
+  return tarea;
+}
+
+export function eliminar(id) {
+  const existe = tareas.some((t) => t.id === id);
+  tareas = tareas.filter((t) => t.id !== id);
+  return existe; // true si había algo para borrar
+}
+
+// ===== src/controllers/tareas.controller.js =====
+// Traduce entre HTTP y el servicio. Es la única capa que usa req y res.
+import * as tareasService from "../services/tareas.service.js";
+
+export function listar(req, res) {
+  const { completada } = req.query;
+  const filtro = completada === undefined ? {} : { completada: completada === "true" };
+  res.json(tareasService.listar(filtro));
+}
+
+export function obtener(req, res) {
+  const tarea = tareasService.obtenerPorId(Number(req.params.id));
+  if (!tarea) return res.status(404).json({ error: "Tarea no encontrada" });
+  res.json(tarea);
+}
+
+export function crear(req, res) {
+  const nueva = tareasService.crear(req.body);
+  res.status(201).json(nueva);
+}
+
+export function actualizar(req, res) {
+  const tarea = tareasService.actualizar(Number(req.params.id), req.body);
+  if (!tarea) return res.status(404).json({ error: "Tarea no encontrada" });
+  res.json(tarea);
+}
+
+export function eliminar(req, res) {
+  const existia = tareasService.eliminar(Number(req.params.id));
+  if (!existia) return res.status(404).json({ error: "Tarea no encontrada" });
+  res.status(204).send();
+}
+
+// ===== src/routes/tareas.routes.js =====
+// Solo conecta verbo + URL con una función del controlador.
+import { Router } from "express";
+import * as controller from "../controllers/tareas.controller.js";
+
+const router = Router();
+
+router.get("/", controller.listar);
+router.get("/:id", controller.obtener);
+router.post("/", controller.crear);
+router.patch("/:id", controller.actualizar);
+router.delete("/:id", controller.eliminar);
+
+export default router;`,
+      },
+      {
+        id: "ex-l6",
+        title: "Middlewares: concepto y registro de logs",
+        duration: "12 min",
+        summary:
+          "Un middleware es una función que se ejecuta en el medio del camino entre la request y la response. Recibe req, res y next, y puede leer o modificar la request, cortar el flujo respondiendo ella misma, o pasarle el control al siguiente middleware llamando a next(). Con ellos resolvemos tareas transversales (registrar logs, validar, autenticar, manejar errores) sin repetir código en cada ruta. Ya usaste uno sin saberlo: express.json(). En esta lección vamos a ver cómo funcionan y cómo escribir uno propio para registrar logs.",
+        keyPoints: [
+          "Un middleware es una función (req, res, next). Si no responde, debe llamar a next(); si no lo hace, la request queda colgada.",
+          "Se ejecutan en el orden en que se registran. Por eso express.json() y el logger van antes de las rutas.",
+          "Alcance: a nivel de aplicación (app.use(mw)), a nivel de router (router.use(mw)) o en una ruta puntual (router.get('/ruta', mw, controlador)).",
+          "Un middleware puede cortar el flujo respondiendo directamente (por ejemplo con un 401). En ese caso no llama a next().",
+          "Un middleware puede agregar datos a req (por ejemplo req.usuario) para que los usen los middlewares y controladores siguientes.",
+          "Para el log de cada request, escucha el evento 'finish' de res: se dispara cuando la respuesta ya se envió, y ahí conoces el código de estado y el tiempo total.",
+          "En proyectos reales se suele usar la librería morgan, que hace esto mismo con formatos listos. Escribir uno propio ayuda a entender cómo funciona.",
+          "No registres datos sensibles en los logs: contraseñas, tokens ni el body completo de un login.",
+        ],
+        codeTitle: "Un middleware de logs y cómo registrarlo",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== src/middlewares/logger.js =====
+export function logger(req, res, next) {
+  const inicio = Date.now();
+
+  // 'finish' se dispara cuando la respuesta ya se envió al cliente
+  res.on("finish", () => {
+    const ms = Date.now() - inicio;
+    console.log(
+      new Date().toISOString() + " " +
+      req.method + " " +
+      req.originalUrl + " -> " +
+      res.statusCode + " (" + ms + " ms)"
+    );
+  });
+
+  next(); // pasa el control al siguiente middleware o ruta
+}
+
+// ===== src/app.js =====
+import express from "express";
+import { logger } from "./middlewares/logger.js";
+import routes from "./routes/index.js";
+
+const app = express();
+
+// El orden importa: se ejecutan de arriba hacia abajo
+app.use(logger);          // 1. registra todas las requests
+app.use(express.json());  // 2. parsea el body JSON
+app.use("/api", routes);  // 3. las rutas
+
+export default app;
+
+// Ejemplo de salida en la consola:
+// 2026-12-11T15:30:12.345Z GET /api/tareas -> 200 (3 ms)
+// 2026-12-11T15:30:15.801Z POST /api/tareas -> 201 (2 ms)
+
+// ===== Middleware a nivel de ruta (solo para algunas rutas) =====
+// function soloEnDesarrollo(req, res, next) {
+//   if (process.env.NODE_ENV === "production") {
+//     return res.status(404).json({ error: "No disponible" }); // corta el flujo
+//   }
+//   next();
+// }
+// router.get("/debug", soloEnDesarrollo, controladorDebug);
+
+// ===== Alternativa con librería =====
+// npm install morgan
+// import morgan from "morgan";
+// app.use(morgan("dev"));`,
+      },
+      {
+        id: "ex-l7",
+        title: "Validación de entradas con middlewares",
+        duration: "12 min",
+        summary:
+          "Nunca hay que confiar en lo que llega desde afuera: el cliente puede enviar un título vacío, un número donde esperabas un texto o un body que ni siquiera existe. Validar en cada controlador llena el código de if repetidos. La solución es un middleware de validación reutilizable: recibe un esquema, revisa el body y, si es inválido, responde 400 sin llegar nunca al controlador. Usaremos Zod, la misma librería que vimos para validar datos de una API, ahora aplicada del lado del servidor.",
+        keyPoints: [
+          "Valida en el borde: apenas la request entra a la aplicación. Así el controlador y el servicio pueden asumir que los datos son correctos.",
+          "Instala Zod con npm install zod y define un esquema por cada operación: uno para crear y otro (parcial) para modificar.",
+          "schema.safeParse(datos) no lanza excepciones: devuelve { success: true, data } o { success: false, error }. error.issues detalla qué campo falló y por qué.",
+          "Un middleware factory es una función que recibe un esquema y devuelve el middleware: validar(esquema). Así se reutiliza con cualquier recurso.",
+          "Si la validación falla, responde 400 con el detalle y no llames a next(). Si pasa, reemplaza req.body por los datos limpios (data) y llama a next().",
+          "Zod descarta por defecto las propiedades que no están en el esquema, lo que evita que alguien envíe campos que no debería (por ejemplo id o rol).",
+          "schema.partial() convierte todos los campos en opcionales, ideal para PATCH. Para PUT usa el esquema completo.",
+          "Valida también req.params cuando importe (por ejemplo, que id sea un número). Evita reasignar req.query, que en Express 5 es de solo lectura.",
+        ],
+        codeTitle: "Middleware de validación reutilizable con Zod",
+        codeLanguage: "javascript",
+        codeSnippet: `// npm install zod
+
+// ===== src/schemas/tareas.schema.js =====
+import { z } from "zod";
+
+export const crearTareaSchema = z.object({
+  titulo: z.string().min(3, "El título debe tener al menos 3 caracteres"),
+  completada: z.boolean().optional(),
+});
+
+// PATCH: todos los campos pasan a ser opcionales
+export const actualizarTareaSchema = crearTareaSchema.partial();
+
+// ===== src/middlewares/validar.js =====
+// Middleware factory: recibe un esquema y devuelve el middleware
+export function validar(esquema) {
+  return (req, res, next) => {
+    const resultado = esquema.safeParse(req.body);
+
+    if (!resultado.success) {
+      return res.status(400).json({
+        error: "Datos inválidos",
+        detalles: resultado.error.issues.map((i) => ({
+          campo: i.path.join("."),
+          mensaje: i.message,
+        })),
+      });
+    }
+
+    req.body = resultado.data; // datos ya validados y limpios
+    next();
+  };
+}
+
+// ===== src/routes/tareas.routes.js =====
+import { Router } from "express";
+import * as controller from "../controllers/tareas.controller.js";
+import { validar } from "../middlewares/validar.js";
+import {
+  crearTareaSchema,
+  actualizarTareaSchema,
+} from "../schemas/tareas.schema.js";
+
+const router = Router();
+
+router.get("/", controller.listar);
+router.get("/:id", controller.obtener);
+router.post("/", validar(crearTareaSchema), controller.crear);
+router.patch("/:id", validar(actualizarTareaSchema), controller.actualizar);
+router.delete("/:id", controller.eliminar);
+
+export default router;
+
+// Ejemplo: POST /api/tareas con { "titulo": "ab" } responde 400:
+// {
+//   "error": "Datos inválidos",
+//   "detalles": [
+//     { "campo": "titulo", "mensaje": "El título debe tener al menos 3 caracteres" }
+//   ]
+// }`,
+      },
+      {
+        id: "ex-l8",
+        title: "Autenticación con JWT",
+        duration: "15 min",
+        summary:
+          "La autenticación responde a la pregunta 'quién eres'. Una forma muy usada en APIs REST es el JWT (JSON Web Token): el usuario envía sus credenciales una vez a una ruta de login, el servidor verifica la contraseña y le devuelve un token firmado. A partir de ahí, el cliente envía ese token en el header Authorization de cada request y un middleware lo verifica antes de dejar pasar. En esta lección vamos a armar el login y el middleware que protege las rutas.",
+        keyPoints: [
+          "Las contraseñas nunca se guardan en texto plano: se guardan hasheadas con bcrypt (bcrypt.hash al registrar, bcrypt.compare al hacer login).",
+          "Un JWT es un token firmado con una clave secreta del servidor. Contiene datos (por ejemplo el id del usuario) y una fecha de expiración. Cualquiera puede leerlo, pero nadie puede modificarlo sin invalidar la firma.",
+          "No guardes información sensible dentro del token (contraseñas, datos personales): su contenido es legible.",
+          "El cliente envía el token en el header Authorization con el formato Bearer <token>.",
+          "El middleware de autenticación lee el header, verifica el token con jwt.verify y, si es válido, agrega los datos a req.usuario y llama a next(). Si no, responde 401.",
+          "Diferencia entre 401 y 403: 401 significa que no estás autenticado (token ausente o inválido). 403 significa que estás autenticado pero no tienes permiso para esa acción.",
+          "En el login responde con el mismo mensaje genérico tanto si el usuario no existe como si la contraseña es incorrecta, para no revelar qué emails están registrados.",
+          "La clave secreta (JWT_SECRET) vive en una variable de entorno, nunca escrita en el código ni subida a Git.",
+        ],
+        codeTitle: "Login con JWT y middleware que protege rutas",
+        codeLanguage: "javascript",
+        codeSnippet: `// npm install jsonwebtoken bcrypt
+
+// ===== src/services/auth.service.js =====
+import jwt from "jsonwebtoken";
+import bcrypt from "bcrypt";
+
+// Usuarios en memoria (luego irán a una base de datos).
+// La contraseña se guarda como hash, nunca en texto plano.
+// El hash se genera así: await bcrypt.hash("secreto123", 10)
+const usuarios = [
+  { id: 1, email: "deinsa@example.com", passwordHash: "<hash generado con bcrypt>" },
+];
+
+export async function login(email, password) {
+  const usuario = usuarios.find((u) => u.email === email);
+  if (!usuario) return null;
+
+  const coincide = await bcrypt.compare(password, usuario.passwordHash);
+  if (!coincide) return null;
+
+  // sub (subject) es el nombre estándar para el id del usuario
+  return jwt.sign({ sub: usuario.id, email: usuario.email }, process.env.JWT_SECRET, {
+    expiresIn: "1h",
+  });
+}
+
+// ===== src/controllers/auth.controller.js =====
+import * as authService from "../services/auth.service.js";
+
+export async function login(req, res) {
+  const { email, password } = req.body;
+  const token = await authService.login(email, password);
+
+  if (!token) {
+    // mismo mensaje si falla el email o la contraseña
+    return res.status(401).json({ error: "Credenciales inválidas" });
+  }
+  res.json({ token });
+}
+
+// ===== src/middlewares/autenticar.js =====
+import jwt from "jsonwebtoken";
+
+export function autenticar(req, res, next) {
+  const header = req.headers.authorization; // "Bearer eyJhbGciOi..."
+
+  if (!header || !header.startsWith("Bearer ")) {
+    return res.status(401).json({ error: "Falta el token de autenticación" });
+  }
+
+  const token = header.slice("Bearer ".length);
+
+  try {
+    const payload = jwt.verify(token, process.env.JWT_SECRET);
+    req.usuario = { id: payload.sub, email: payload.email }; // disponible más adelante
+    next();
+  } catch {
+    // token vencido, alterado o malformado
+    return res.status(401).json({ error: "Token inválido o vencido" });
+  }
+}
+
+// ===== src/routes/index.js =====
+import { Router } from "express";
+import tareasRoutes from "./tareas.routes.js";
+import authRoutes from "./auth.routes.js"; // POST /auth/login
+import { autenticar } from "../middlewares/autenticar.js";
+
+const router = Router();
+
+router.use("/auth", authRoutes);               // pública
+router.use("/tareas", autenticar, tareasRoutes); // protegida: exige token
+
+export default router;
+
+// Uso desde el cliente:
+// 1. POST /api/auth/login  con { email, password }  -> { token }
+// 2. GET  /api/tareas  con el header  Authorization: Bearer <token>`,
+      },
+      {
+        id: "ex-l9",
+        title: "Manejo centralizado de errores",
+        duration: "12 min",
+        summary:
+          "Hasta ahora cada controlador respondía sus propios errores, con el mismo código repetido en muchos lugares. Express permite concentrar todo en un único middleware de errores, que recibe cuatro parámetros (err, req, res, next) y se registra al final. Cualquier parte de la aplicación puede lanzar un error y este middleware lo convierte en una respuesta JSON consistente, con el código de estado adecuado. Además, un error inesperado se registra en el servidor pero nunca expone detalles internos al cliente. En esta lección vamos a armar ese sistema.",
+        keyPoints: [
+          "Un middleware de errores se reconoce por tener exactamente cuatro parámetros: (err, req, res, next). Aunque no uses next, debes declararlo, o Express no lo tratará como manejador de errores.",
+          "Se registra después de todas las rutas y los demás middlewares, porque Express lo busca hacia adelante en la cadena.",
+          "Crea una clase propia (AppError) que extienda Error y guarde un código de estado. Los servicios lanzan AppError y el middleware lo traduce a la response.",
+          "Los errores inesperados (bugs, caída de la base de datos) llegan al middleware sin ser AppError: se registran con console.error y se responde un 500 genérico, sin mostrar el stack ni el mensaje interno.",
+          "Express 5 captura automáticamente las excepciones de los handlers async y las envía al middleware de errores. En Express 4 hay que usar try/catch con next(err) o un wrapper.",
+          "Agrega un middleware 404 antes del de errores para las rutas que no existen. Es un middleware común, sin el parámetro err.",
+          "Los errores de body-parser (por ejemplo un JSON mal formado) llegan con err.type igual a 'entity.parse.failed': tradúcelos a 400.",
+          "Con este esquema los controladores se simplifican: ya no hacen if (!tarea) return res.status(404)..., sino que el servicio lanza el error y listo.",
+        ],
+        codeTitle: "AppError, middleware de errores y 404",
+        codeLanguage: "javascript",
+        codeSnippet: `// ===== src/utils/errors.js =====
+export class AppError extends Error {
+  constructor(mensaje, status = 500) {
+    super(mensaje);
+    this.name = "AppError";
+    this.status = status;
+  }
+}
+
+export const noEncontrado = (mensaje = "Recurso no encontrado") =>
+  new AppError(mensaje, 404);
+
+// ===== src/services/tareas.service.js (ahora lanza errores) =====
+import { noEncontrado } from "../utils/errors.js";
+
+let tareas = [{ id: 1, titulo: "Aprender Express", completada: false }];
+
+export function obtenerPorId(id) {
+  const tarea = tareas.find((t) => t.id === id);
+  if (!tarea) throw noEncontrado("Tarea no encontrada");
+  return tarea;
+}
+
+// ===== src/controllers/tareas.controller.js (más simple) =====
+import * as tareasService from "../services/tareas.service.js";
+
+export function obtener(req, res) {
+  // si no existe, el servicio lanza AppError y el error llega al middleware
+  const tarea = tareasService.obtenerPorId(Number(req.params.id));
+  res.json(tarea);
+}
+
+// ===== src/middlewares/errores.js =====
+import { AppError } from "../utils/errors.js";
+
+// Rutas que no existen
+export function rutaNoEncontrada(req, res) {
+  res.status(404).json({
+    error: "Ruta no encontrada: " + req.method + " " + req.originalUrl,
+  });
+}
+
+// Manejador central: DEBE tener 4 parámetros
+export function manejarErrores(err, req, res, next) {
+  // Errores esperados, lanzados por nosotros
+  if (err instanceof AppError) {
+    return res.status(err.status).json({ error: err.message });
+  }
+
+  // JSON mal formado en el body
+  if (err.type === "entity.parse.failed") {
+    return res.status(400).json({ error: "El body no es un JSON válido" });
+  }
+
+  // Errores inesperados: se registran, pero no se exponen detalles
+  console.error(err);
+  res.status(500).json({ error: "Error interno del servidor" });
+}
+
+// ===== src/app.js (el orden es clave) =====
+// import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
+//
+// app.use(logger);
+// app.use(express.json());
+// app.use("/api", routes);
+//
+// app.use(rutaNoEncontrada);   // 1. si ninguna ruta respondió -> 404
+// app.use(manejarErrores);     // 2. siempre al final
+
+// En Express 4 un handler async necesitaría try/catch + next(err).
+// En Express 5 alcanza con lanzar el error.`,
+      },
+      {
+        id: "ex-l10",
+        title: "Configuración y seguridad básica",
+        duration: "10 min",
+        summary:
+          "Una API robusta no solo funciona: se configura sin tocar el código y se protege de los problemas más comunes. Los valores que cambian según el entorno (el puerto, la clave del JWT, la URL de la base de datos) se guardan en variables de entorno, y los secretos nunca se suben a Git. Además, dos librerías pequeñas aportan una base de seguridad con muy poco esfuerzo: helmet agrega headers HTTP de protección y cors controla qué sitios web pueden llamar a tu API desde el navegador. En esta lección vamos a ver cómo armarlo y cómo dejar el proyecto listo para integrarlo con el frontend.",
+        keyPoints: [
+          "Las variables de entorno viven en un archivo .env que no se sube a Git (agrégalo al .gitignore). Se sube un .env.example con los nombres de las variables y valores de ejemplo, sin secretos.",
+          "Desde Node 20.6 puedes cargar el archivo con el flag --env-file=.env, sin instalar dotenv. Luego lees los valores con process.env.NOMBRE. Todos llegan como string.",
+          "Centraliza la lectura en un único archivo config/env.js y valídalo con Zod: si falta una variable obligatoria, la app falla al arrancar con un mensaje claro, en lugar de romperse más tarde.",
+          "helmet agrega headers de seguridad estándar con una sola línea: app.use(helmet()).",
+          "CORS: los navegadores bloquean por defecto las llamadas entre orígenes distintos (por ejemplo, tu frontend en localhost:3000 llamando a la API en localhost:4000). Con cors indicas qué orígenes están permitidos. Evita dejarlo abierto a todos en producción.",
+          "Registra helmet y cors al principio de la cadena, antes de las rutas.",
+          "Otras buenas prácticas: limitar el tamaño del body con express.json({ limit: '1mb' }), usar rate limiting (express-rate-limit) para frenar abusos y no devolver nunca el stack de un error al cliente.",
+          "Antes de dar por terminada la API, pruébala con herramientas como Postman o Thunder Client, y para tests automáticos importa app.js en un test con supertest.",
+        ],
+        codeTitle: "Variables de entorno validadas, helmet y cors",
+        codeLanguage: "javascript",
+        codeSnippet: `// npm install helmet cors
+
+// ===== .env (NO se sube a Git) =====
+// PORT=4000
+// JWT_SECRET=una-clave-larga-y-aleatoria-de-al-menos-32-caracteres
+// FRONTEND_URL=http://localhost:3000
+
+// ===== .env.example (SÍ se sube a Git, sin secretos reales) =====
+// PORT=4000
+// JWT_SECRET=cambia-esto
+// FRONTEND_URL=http://localhost:3000
+
+// ===== .gitignore =====
+// node_modules/
+// .env
+
+// ===== package.json (scripts) =====
+// "scripts": {
+//   "start": "node --env-file=.env src/server.js",
+//   "dev": "node --watch --env-file=.env src/server.js"
+// }
+
+// ===== src/config/env.js =====
+import { z } from "zod";
+
+const esquema = z.object({
+  PORT: z.coerce.number().default(4000), // coerce: de string a number
+  JWT_SECRET: z.string().min(16, "JWT_SECRET debe tener al menos 16 caracteres"),
+  FRONTEND_URL: z.string().url(),
+});
+
+// Si falta algo o es inválido, lanza un error claro al arrancar
+export const env = esquema.parse(process.env);
+
+// ===== src/app.js =====
+import express from "express";
+import helmet from "helmet";
+import cors from "cors";
+import { env } from "./config/env.js";
+import { logger } from "./middlewares/logger.js";
+import routes from "./routes/index.js";
+import { rutaNoEncontrada, manejarErrores } from "./middlewares/errores.js";
+
+const app = express();
+
+app.use(helmet());                                  // headers de seguridad
+app.use(cors({ origin: env.FRONTEND_URL }));        // solo tu frontend
+app.use(logger);
+app.use(express.json({ limit: "1mb" }));
+
+app.use("/api", routes);
+
+app.use(rutaNoEncontrada);
+app.use(manejarErrores);
+
+export default app;
+
+// ===== src/server.js =====
+import app from "./app.js";
+import { env } from "./config/env.js";
+
+app.listen(env.PORT, () => {
+  console.log("API escuchando en http://localhost:" + env.PORT);
+});`,
       },
     ],
-    practiceTitle: "Construcción de API REST propia con Express",
+      practiceTitle: "Reto: API de tareas con autenticación y manejo de errores",
     practiceDescription:
-      "Implementa una API REST en Node.js + Express con al menos 4 endpoints (GET, POST, PATCH, DELETE) organizados en rutas, controladores y un middleware de validación.",
+      "Construye una API REST con Node.js y Express para gestionar tareas (en memoria). Organiza el código en rutas, controladores y servicios, y expone GET, POST, PATCH y DELETE sobre /api/tareas. Agrega un middleware de logs, un middleware que valida el body con Zod, un login que devuelva un JWT (POST /api/auth/login) y un middleware que proteja las rutas de tareas. Centraliza los errores con una clase AppError, un middleware 404 y un manejador final. Lee la configuración desde variables de entorno y prueba todos los endpoints con Postman o Thunder Client.",
     practiceChecklist: [
-      "Estructuré el proyecto separando routes, controllers y middlewares.",
-      "Implementé un middleware que valida el cuerpo de las solicitudes POST.",
-      "Probé todos los endpoints y verifiqué los códigos de estado HTTP.",
+      "Separa el proyecto en routes, controllers, services y middlewares, y divide app.js de server.js.",
+      "Implementa GET, POST, PATCH y DELETE bajo /api/tareas, con los códigos 200, 201, 204 y 404 según corresponda.",
+      "Valida el body de POST y PATCH con un middleware basado en Zod que responde 400 con el detalle de los errores.",
+      "Crea el login con JWT y un middleware que responde 401 si el token falta o es inválido.",
+      "Centraliza los errores con AppError, un middleware 404 y un manejador final que no expone detalles internos en los 500.",
+      "Guarda el puerto y el JWT_SECRET en variables de entorno, con un .env.example y el .env fuera de Git.",
     ],
     evidencePlaceholder: "Enlace al repositorio de tu API en Express o colección de pruebas",
     quiz: [
@@ -1680,6 +2420,193 @@ export function validateInternPayload(req: Request, res: Response, next: NextFun
         ],
         correctIndex: 0,
         explanation: "La separación de responsabilidades evita archivos monolíticos y facilita el mantenimiento.",
+      },
+            {
+        id: "ne-q4",
+        question: "¿Cuál es la diferencia entre Node.js y Express?",
+        options: [
+          "Express es el entorno que ejecuta JavaScript en el servidor y Node.js es una librería que se instala encima.",
+          "Node.js es el entorno que ejecuta JavaScript fuera del navegador y Express es un framework que se instala sobre Node para crear servidores HTTP más fácilmente.",
+          "Son dos nombres distintos para exactamente la misma herramienta.",
+        ],
+        correctIndex: 1,
+        explanation: "Node.js ejecuta JavaScript en el servidor. Express no viene incluido: se instala con npm y simplifica la creación de rutas, middlewares y respuestas.",
+      },
+      {
+        id: "ne-q5",
+        question: "Estás desarrollando tu API y quieres que el servidor se reinicie solo cada vez que guardas un cambio. ¿Qué script conviene definir en el package.json?",
+        options: [
+          "\"dev\": \"node src/server.js --restart\"",
+          "\"dev\": \"npm install --watch\"",
+          "\"dev\": \"node --watch src/server.js\"",
+        ],
+        correctIndex: 2,
+        explanation: "El flag --watch de Node vuelve a ejecutar el archivo cada vez que detecta cambios, sin instalar nada extra. Se ejecuta con npm run dev.",
+      },
+      {
+        id: "ne-q6",
+        question: "En una API con separación por capas, ¿cuál de estas capas NO debería conocer los objetos req ni res?",
+        options: [
+          "Los controladores.",
+          "Los servicios.",
+          "Las rutas.",
+        ],
+        correctIndex: 1,
+        explanation: "El servicio contiene la lógica de negocio y recibe datos simples. Al no depender de HTTP, se puede reutilizar y probar sin levantar un servidor.",
+      },
+      {
+        id: "ne-q7",
+        question: "¿Por qué se recomienda separar app.js (configuración de Express) de server.js (donde se llama a listen)?",
+        options: [
+          "Porque Express no permite llamar a listen en el mismo archivo donde se crea la app.",
+          "Para que cada request se procese más rápido.",
+          "Para poder importar la app en los tests sin abrir un puerto.",
+        ],
+        correctIndex: 2,
+        explanation: "Al exportar la app desde app.js, un test puede importarla y simular requests sin ocupar un puerto. server.js solo se encarga de arrancar el servidor.",
+      },
+      {
+        id: "ne-q8",
+        question: "¿Cuál de estas rutas sigue mejor las convenciones de una API RESTful para eliminar la tarea con id 5?",
+        options: [
+          "GET /borrarTarea/5",
+          "POST /tareas/eliminar?id=5",
+          "DELETE /tareas/5",
+        ],
+        correctIndex: 2,
+        explanation: "En REST la URL representa el recurso (sustantivo en plural) y el verbo HTTP indica la acción. DELETE /tareas/5 se entiende sin documentación.",
+      },
+      {
+        id: "ne-q9",
+        question: "Un cliente solo quiere marcar una tarea como completada, sin reenviar el título ni los demás campos. ¿Qué verbo conviene usar?",
+        options: [
+          "PATCH, porque modifica solo los campos enviados.",
+          "PUT, porque siempre es el verbo para editar.",
+          "POST, porque envía datos en el body.",
+        ],
+        correctIndex: 0,
+        explanation: "PUT reemplaza el recurso completo, por lo que exige todos los campos. PATCH modifica solo los que se envían, ideal para ediciones parciales.",
+      },
+      {
+        id: "ne-q10",
+        question: "Un cliente llama a GET /api/tareas?completada=true. ¿Dónde encuentras el valor 'true' dentro del controlador?",
+        options: [
+          "En req.params.completada, como booleano.",
+          "En req.query.completada, como string.",
+          "En req.body.completada, como booleano.",
+        ],
+        correctIndex: 1,
+        explanation: "Los parámetros de la query string llegan en req.query y siempre son strings, así que hay que comparar con 'true' o convertirlos.",
+      },
+      {
+        id: "ne-q11",
+        question: "Un cliente pide GET /api/tareas/999 y esa tarea no existe. ¿Qué código de estado corresponde?",
+        options: [
+          "200 OK, con un body vacío.",
+          "500 Internal Server Error.",
+          "404 Not Found.",
+        ],
+        correctIndex: 2,
+        explanation: "404 indica que el recurso solicitado no existe. Un 500 se reserva para fallos inesperados del servidor, y un 200 daría a entender que todo salió bien.",
+      },
+      {
+        id: "ne-q12",
+        question: "Tienes la regla de negocio 'una tarea no puede tener el mismo título que otra ya existente'. ¿En qué capa debería implementarse?",
+        options: [
+          "En el servicio, porque las reglas de negocio no dependen de HTTP.",
+          "En el controlador, porque es el que recibe la request.",
+          "En el archivo de rutas, antes de llamar al controlador.",
+        ],
+        correctIndex: 0,
+        explanation: "Los controladores deben ser delgados. Las reglas del negocio van en el servicio, así se reutilizan y se prueban sin simular requests.",
+      },
+      {
+        id: "ne-q13",
+        question: "Quieres registrar en consola el método, la URL, el código de estado y el tiempo de cada request. ¿Cómo obtienes el código de estado dentro de un middleware de logs?",
+        options: [
+          "Leyendo req.statusCode apenas entra la request.",
+          "Escuchando el evento 'finish' de res, que se dispara cuando la respuesta ya se envió.",
+          "Llamando a next() dos veces seguidas.",
+        ],
+        correctIndex: 1,
+        explanation: "Cuando el middleware se ejecuta, la respuesta todavía no existe. Con res.on('finish') se espera a que se envíe y recién ahí se conocen el status final y la duración total.",
+      },
+      {
+        id: "ne-q14",
+        question: "Un cliente envía POST /api/tareas con un título de solo dos caracteres y tu middleware de validación detecta que es inválido. ¿Qué debe hacer ese middleware?",
+        options: [
+          "Llamar a next() igual y que el controlador decida qué hacer.",
+          "Guardar la tarea y avisar después por consola.",
+          "Responder 400 con el detalle del error y no llamar a next().",
+        ],
+        correctIndex: 2,
+        explanation: "Validar en el borde permite que el controlador asuma datos correctos. Si son inválidos, se responde 400 y la request nunca llega al controlador.",
+      },
+      {
+        id: "ne-q15",
+        question: "Ya tienes un esquema de Zod para crear tareas. ¿Cómo obtienes fácilmente un esquema para PATCH, donde todos los campos son opcionales?",
+        options: [
+          "Con crearTareaSchema.partial().",
+          "Escribiendo un middleware nuevo que ignore la validación.",
+          "Usando el mismo esquema, porque PATCH exige todos los campos.",
+        ],
+        correctIndex: 0,
+        explanation: "schema.partial() convierte todos los campos en opcionales, justo lo que necesita PATCH. PUT, en cambio, usa el esquema completo.",
+      },
+      {
+        id: "ne-q16",
+        question: "Un usuario inició sesión correctamente, pero intenta borrar una tarea que solo pueden borrar los administradores. ¿Qué código corresponde?",
+        options: [
+          "403 Forbidden: está autenticado, pero no tiene permiso.",
+          "401 Unauthorized: porque no tiene permiso.",
+          "404 Not Found: para ocultar que la acción existe.",
+        ],
+        correctIndex: 0,
+        explanation: "401 significa que no estás autenticado (falta el token o es inválido). 403 significa que sabemos quién eres, pero no tienes permiso para esa acción.",
+      },
+      {
+        id: "ne-q17",
+        question: "Al armar el JWT de un usuario, ¿qué información NO deberías incluir en su payload?",
+        options: [
+          "El id del usuario.",
+          "La fecha de expiración del token.",
+          "La contraseña o datos personales sensibles.",
+        ],
+        correctIndex: 2,
+        explanation: "El contenido de un JWT está firmado pero no cifrado: cualquiera puede leerlo. Solo se incluyen datos mínimos, como el id, y nunca información sensible.",
+      },
+      {
+        id: "ne-q18",
+        question: "Escribiste un middleware de errores con la forma function manejarErrores(err, req, res), pero Express nunca lo ejecuta cuando hay un error. ¿Cuál es la causa más probable?",
+        options: [
+          "Le falta el cuarto parámetro: Express solo reconoce un manejador de errores si declara (err, req, res, next).",
+          "Los middlewares de errores no pueden usar res.json().",
+          "Debería registrarse antes que las rutas con app.use().",
+        ],
+        correctIndex: 0,
+        explanation: "Express identifica los manejadores de errores por tener exactamente cuatro parámetros, aunque next no se use. Además, deben registrarse después de las rutas.",
+      },
+      {
+        id: "ne-q19",
+        question: "Dentro de un servicio ocurre un error inesperado (por ejemplo, un bug que lanza una excepción). ¿Qué debe hacer el middleware de errores centralizado?",
+        options: [
+          "Responder con el mensaje y el stack del error para ayudar a quien consume la API.",
+          "Registrar el error en el servidor y responder un 500 genérico, sin exponer detalles internos.",
+          "Responder siempre 400, porque el error vino de una request.",
+        ],
+        correctIndex: 1,
+        explanation: "Los errores inesperados se registran con console.error (o un logger) para investigarlos, pero al cliente solo se le devuelve un mensaje genérico para no filtrar información interna.",
+      },
+      {
+        id: "ne-q20",
+        question: "Tu frontend en http://localhost:3000 llama a tu API en http://localhost:4000 y el navegador bloquea la petición por una política de CORS. ¿Qué haces?",
+        options: [
+          "Desactivar el navegador del usuario para que no aplique CORS.",
+          "Cambiar el verbo de la request de GET a POST.",
+          "Instalar el middleware cors y permitir únicamente el origen del frontend, por ejemplo cors({ origin: env.FRONTEND_URL }).",
+        ],
+        correctIndex: 2,
+        explanation: "CORS lo aplica el navegador y se resuelve del lado del servidor indicando qué orígenes están permitidos. Conviene no dejarlo abierto a todos los orígenes en producción.",
       },
     ],
     resources: [
@@ -2047,76 +2974,533 @@ Descripción breve del problema que resuelve.
     lessons: [
       {
         id: "n8n-l1",
-        title: "Arquitectura de nodos y estructura de datos en n8n",
-        duration: "20 min",
+        title: "¿Qué es n8n y qué es un flujo de automatización?",
+        duration: "8 min",
         summary:
-          "En n8n, cada nodo recibe y emite un arreglo de ítems JSON. Entender esta estructura te permite encadenar nodos sin errores y usar expresiones dinámicas.",
+          "Automatizar es lograr que las tareas repetitivas se hagan solas. Por ejemplo, cuando llega un formulario, se guarda el dato, se avisa a alguien y se actualiza una planilla, sin que nadie toque nada. n8n es una herramienta low-code para armar esas automatizaciones de forma visual: en lugar de programar todo desde cero, conectas bloques llamados nodos en un lienzo, y cada conjunto de nodos conectados forma un flujo (workflow). Puedes usar la versión en la nube o instalarla en tu propia máquina o servidor. En esta lección vamos a ver qué problema resuelve, cómo piensa un flujo y en qué se diferencia de escribir una API a mano.",
         keyPoints: [
-          "Cada ítem viaja como { json: { ... } } entre nodos consecutivos.",
-          "Usa el nodo Edit Fields (Set) para limpiar y renombrar propiedades antes de enviarlas a otra API.",
-          "Aprovecha la vista de esquema y JSON en cada nodo para arrastrar expresiones exactas.",
+          "Un flujo de automatización siempre responde a la misma estructura: un evento que lo dispara (trigger), uno o más pasos que procesan la información y una acción final (guardar, enviar, responder).",
+          "n8n es visual y low-code: arrastras nodos, los conectas y configuras sus campos. Cuando hace falta, puedes escribir JavaScript en un nodo Code.",
+          "Cada flujo se compone de nodos conectados. La información viaja de nodo en nodo, de izquierda a derecha, y cada nodo recibe lo que produjo el anterior.",
+          "Tiene cientos de integraciones listas (Google Sheets, Slack, Gmail, Telegram, bases de datos) y un nodo HTTP Request para conectarte con cualquier API que no tenga integración propia.",
+          "Se puede usar en n8n Cloud (hospedado, sin instalar nada) o auto-hospedado (self-hosted) con Docker o npm, donde tú controlas dónde viven tus datos.",
+          "Cuándo conviene: tareas repetitivas que conectan varios servicios (notificaciones, sincronización de datos, procesamiento de formularios)",
+          "Se complementa con lo que ya conoces: tu API de Express puede disparar un flujo de n8n mediante un webhook, o un flujo puede llamar a tu API con un HTTP Request.",
         ],
+        codeTitle: "Anatomía de un flujo: de un evento a una acción",
+        codeLanguage: "text",
+        codeSnippet: `Ejemplo: avisar y registrar cada vez que alguien completa un formulario de contacto
+
+  [Trigger]            [Procesar]            [Decidir]           [Acción]
+  Webhook      ->    Edit Fields     ->       IF          ->    Google Sheets
+  (llega un          (ordenar los         (¿el email es         (guarda una fila)
+   formulario)        datos)               válido?)                  |
+                                                |                    v
+                                                +--- no --->   Respond to Webhook
+                                                              
+Todo flujo tiene:
+  1. Un TRIGGER: lo que lo pone en marcha (un webhook, un horario, un mensaje nuevo)
+  2. NODOS intermedios: transforman, filtran o consultan datos
+  3. Una ACCIÓN final: lo que se quiere lograr (guardar, enviar, responder)
+
+Los datos viajan así: cada nodo recibe lo del anterior, lo procesa y se lo pasa al siguiente.`,
       },
       {
         id: "n8n-l2",
-        title: "Webhooks, nodo IF y peticiones HTTP Request",
-        duration: "35 min",
+        title: "Instalación e interfaz de n8n",
+        duration: "10 min",
         summary:
-          "Los webhooks convierten tu flujo de n8n en un microservicio automatizado capaz de recibir eventos desde tu aplicación Next.js o Supabase y ejecutar integraciones complejas.",
+          "Antes de armar flujos hay que tener n8n funcionando. Hay tres caminos: usar n8n Cloud (cuenta en la web, sin instalar), correrlo con Docker o ejecutarlo con npx. Para practicar en tu computadora, Docker es la opción más prolija porque guarda tus flujos en un volumen y no ensucia tu sistema. En esta lección vamos a levantar n8n en local, crear la cuenta de propietario y recorrer las partes de la interfaz que vas a usar todo el tiempo: el lienzo, el panel de nodos y la ejecución manual.",
         keyPoints: [
-          "Diferencia la Test URL (solo activa al pulsar Listen) de la Production URL (requiere flujo activo).",
-          "Agrega validación con un nodo IF antes de escribir en sistemas externos.",
-          "Usa el nodo Respond to Webhook para devolver un JSON estructurado al cliente que llamó el flujo.",
+          "n8n Cloud: creas una cuenta en n8n.io y empiezas sin instalar nada. Suele ofrecer un período de prueba, así que revisa las condiciones vigentes.",
+          "Con Docker: un solo comando levanta n8n en el puerto 5678. El volumen n8n_data conserva tus flujos y credenciales aunque detengas el contenedor.",
+          "Con npx: npx n8n lo ejecuta sin instalar nada de forma permanente. Requiere una versión de Node compatible, que figura en la documentación oficial.",
+          "La primera vez que abres http://localhost:5678, n8n te pide crear la cuenta de propietario (email y contraseña). Es una cuenta local: no se comparte con nadie.",
+          "Interfaz: el lienzo (canvas) donde conectas los nodos, el botón + para agregar nodos, el botón Execute workflow para probar el flujo completo y el panel de cada nodo, donde ves los datos de entrada (Input) y salida (Output).",
+          "Ejecutar un nodo individual (Execute step) permite probar el flujo paso a paso y ver exactamente qué datos produce cada uno.",
+          "Cada flujo se guarda con su nombre y puede estar activo o inactivo. Solo los flujos activos responden a eventos reales; los inactivos se prueban a mano.",
         ],
-        codeTitle: "Ejemplo de expresión y transformación en nodo Code de n8n",
-        codeLanguage: "js",
-        codeSnippet: `// Transformación de ítems en nodo Code de n8n
-return $input.all().map((item) => {
-  const { firstName, lastName, moduleName } = item.json.body;
-  return {
-    json: {
-      internFullName: \`\${firstName} \${lastName}\`.trim(),
-      completedModule: moduleName,
-      processedAt: new Date().toISOString(),
-    },
-  };
-});`,
+        codeTitle: "Levantar n8n en local con Docker o npx",
+        codeLanguage: "bash",
+        codeSnippet: `# ===== Opción 1: Docker (recomendada) =====
+# Crea un volumen para conservar flujos y credenciales
+  > docker volume create n8n_data
+
+# Levanta n8n en el puerto 5678
+  > docker run -it --rm --name n8n -p 5678:5678 -v n8n_data:/home/node/.n8n docker.n8n.io/n8nio/n8n
+
+# ===== Opción 2: npx (sin instalar nada de forma permanente) =====
+  > npx n8n
+
+# ===== Luego =====
+  # 1. Abre http://localhost:5678 en el navegador
+  # 2. Crea la cuenta de propietario (email y contraseña)
+  # 3. Crea un flujo nuevo con el botón "Create workflow"
+
+# Para detener n8n: Ctrl + C en la terminal
+# (con el volumen de Docker, tus flujos siguen ahí la próxima vez)`,
+      },
+      {
+        id: "n8n-l3",
+        title: "Nodos: triggers, acciones y lógica",
+        duration: "12 min",
+        summary:
+          "Los nodos son los bloques con los que armas cada flujo. Cada uno hace una sola cosa: recibir un evento, consultar una API, transformar datos, tomar una decisión o enviar un mensaje. Se agrupan en tres familias que conviene distinguir: los triggers, que inician el flujo, los nodos de acción, que hacen algo con un servicio, y los nodos de lógica y transformación, que controlan el camino de los datos. En esta lección vamos a ver los más usados y cómo se conectan entre sí.",
+        keyPoints: [
+          "Trigger: inicia el flujo. Todo flujo tiene al menos uno. Ejemplos: Webhook (llega una request HTTP), Schedule Trigger (cada cierto horario), Manual Trigger (lo ejecutas tú con un clic) y triggers de servicios (por ejemplo, un mensaje nuevo en Telegram).",
+          "Nodos de acción: interactúan con un servicio externo (Gmail, Slack, Google Sheets, una base de datos) para leer, crear o modificar información.",
+          "HTTP Request: permite llamar a cualquier API REST con el método, los headers y el body que necesites.",
+          "Edit Fields (Set): crea o renombra campos y descarta los que sobran. Sirve para dejar los datos ordenados antes de enviarlos a otro nodo.",
+          "IF: divide el flujo en dos caminos (true y false) según una condición. Switch lo hace con más de dos caminos. Merge junta dos ramas en una sola.",
+          "Code: permite escribir JavaScript cuando los nodos ya hechos no alcanzan. Tiene dos modos: Run Once for All Items (procesa todos los items juntos) y Run Once for Each Item (uno por uno).",
+          "Las conexiones definen el orden: un nodo solo se ejecuta cuando le llegan datos del anterior. Si una rama del IF no se activa, los nodos de esa rama no corren.",
+          "Cuando conectes dos nodos, ponles nombres descriptivos (por ejemplo 'Validar email' en lugar de 'IF'). Después, al referirte a ellos en expresiones, el flujo será mucho más legible.",
+        ],
+      },
+       {
+        id: "n8n-l4",
+        title: "Datos en n8n: items, JSON y expresiones",
+        duration: "12 min",
+        summary:
+          "Lo que viaja de un nodo a otro son los datos, y entender cómo están organizados es la clave para que tus flujos funcionen. En n8n todo se representa como una lista de items, y cada item es un objeto JSON. Para usar un dato de un nodo anterior dentro de otro nodo, se escriben expresiones entre llaves dobles, con un formato que se parece mucho a JavaScript. En esta lección vamos a ver cómo se estructuran los items.",
+        keyPoints: [
+          "Los datos entre nodos son una lista (array) de items. Cada item contiene un objeto json con los campos reales. Aunque haya un solo dato, igual viaja dentro de una lista de un elemento.",
+          "Por defecto, cada nodo se ejecuta una vez por cada item que recibe. Si llegan 5 items a un nodo, se ejecutan 5 veces.",
+          "Una expresión se escribe entre dobles llaves: {{ ... }}. Dentro puedes usar JavaScript. En el panel de un campo, cambia a modo Expression para activarlas.",
+          "$json representa los datos del item actual: {{ $json.email }}. Para campos anidados, usa puntos: {{ $json.usuario.nombre }}.",
+          "Para leer datos de un nodo anterior, no solo del inmediato: {{ $('Nombre del nodo').item.json.campo }}. Sirve cuando necesitas un dato que se perdió en el camino.",
+          "El nodo Webhook entrega los datos en cuatro grupos: body (el JSON enviado), headers, query (parámetros de la URL) y params. Por eso el título de una tarea se lee con {{ $json.body.titulo }}, no con {{ $json.titulo }}.",
+          "En el panel de cada nodo puedes arrastrar un campo desde la pestaña Input hacia el campo a completar, y n8n escribe la expresión por ti.",
+          "Si un campo puede no existir, usa el operador de encadenamiento opcional y un valor por defecto: {{ $json.body?.telefono ?? 'sin teléfono' }}. Evita que el flujo se detenga por un dato faltante.",
+          "También hay variables útiles: $now (fecha y hora actuales), $today y $itemIndex (posición del item). Sirven, por ejemplo, para agregar una marca de tiempo a cada registro.",
+        ],
+        codeTitle: "Estructura de un item y expresiones habituales",
+        codeLanguage: "text",
+        codeSnippet: `===== Lo que entrega un nodo Webhook (un item) =====
+[
+  {
+    "headers": { "content-type": "application/json" },
+    "params": {},
+    "query": { "origen": "web" },
+    "body": {
+      "titulo": "Preparar la clase",
+      "email": "nico@example.com"
+    }
+  }
+]
+  
+===== Expresiones para leer esos datos en el nodo siguiente =====
+{{ $json.body.titulo }}                    -> "Preparar la clase"
+{{ $json.body.email }}                     -> "nico@example.com"
+{{ $json.query.origen }}                   -> "web"
+
+===== Usar JavaScript dentro de una expresión =====
+{{ $json.body.titulo.toUpperCase() }}      -> "PREPARAR LA CLASE"
+{{ $json.body.titulo.length > 3 }}         -> true
+{{ $json.body?.telefono ?? "sin teléfono" }}  -> "sin teléfono"
+
+===== Leer un dato de un nodo anterior específico =====
+{{ $('Webhook').item.json.body.email }}
+
+===== Variables de fecha =====
+{{ $now.toISO() }}                         -> fecha y hora actuales en formato ISO
+
+===== Ejemplo de Edit Fields (Set) para ordenar los datos =====
+Campo "titulo"     ->  {{ $json.body.titulo }}
+Campo "email"      ->  {{ $json.body.email }}
+Campo "creadoEn"   ->  {{ $now.toISO() }}`,
+      },
+      {
+        id: "n8n-l5",
+        title: "Conectarse a APIs: HTTP Request y credenciales",
+        duration: "12 min",
+        summary:
+          "La mayoría de las automatizaciones útiles necesitan hablar con otros servicios. Para eso n8n ofrece nodos específicos de cada aplicación y, para todo lo demás, el nodo HTTP Request, que te permite llamar a cualquier API REST, como las que construiste con Express. Cuando una API requiere autenticarse, no escribes las claves dentro del nodo: las guardas como credenciales, que n8n almacena cifradas y reutiliza entre flujos. En esta lección vamos a configurar un HTTP Request y a manejar credenciales de forma segura.",
+        keyPoints: [
+          "El nodo HTTP Request se configura con los mismos elementos que ya conoces: método (GET, POST, PATCH, DELETE), URL, headers, query params y body.",
+          "Para enviar JSON, activa Send Body, elige el formato JSON y completa los campos o escribe el JSON completo con expresiones.",
+          "La respuesta de la API se convierte en el item de salida del nodo. Si devuelve una lista, normalmente se divide en varios items, uno por elemento.",
+          "Credenciales: se crean una sola vez desde el propio nodo (o desde el menú Credentials) y se reutilizan en cualquier flujo. n8n las guarda cifradas.",
+          "Nunca escribas tokens ni contraseñas directamente en un campo del flujo: quedarían visibles en el flujo y en las exportaciones. Usa siempre credenciales.",
+          "Tipos de autenticación habituales en el HTTP Request: Header Auth (por ejemplo Authorization: Bearer <token>), Basic Auth y OAuth2. Es el mismo Bearer token que usaste en la API con JWT.",
+          "Si la API devuelve un error (4xx o 5xx), el nodo falla y detiene el flujo por defecto. En la configuración del nodo puedes elegir continuar igual o enviar el error por otra salida.",
+          "Si n8n corre en Docker y tu API en tu computadora, localhost dentro del contenedor no apunta a tu máquina. Usa host.docker.internal en lugar de localhost para llegar a tu API local.",
+          "Antes de probar con datos reales, usa una API de práctica como jsonplaceholder.typicode.com: es pública y no requiere credenciales.",
+        ],
+      },
+      {
+        id: "n8n-l6",
+        title: "Webhooks: recibir eventos desde afuera",
+        duration: "12 min",
+        summary:
+          "Un webhook es una URL que tu flujo deja abierta para que otros sistemas le avisen cuando pasa algo: un formulario enviado, un pago aprobado, un commit en GitHub o una llamada desde tu propia aplicación. Es la forma más habitual de iniciar un flujo desde el exterior. Es como crear un endpoint de API sin escribir código. En esta lección vamos a ver cómo configurar el nodo Webhook, la diferencia entre la URL de prueba y la de producción y cómo responder al que llamó.",
+        keyPoints: [
+          "El nodo Webhook crea una URL que, al recibir una request HTTP, dispara el flujo y entrega los datos recibidos (body, headers, query y params) a los nodos siguientes.",
+          "Se configura con el método HTTP (GET, POST, etc.) y un path personalizado, por ejemplo nueva-tarea. Por defecto el método es GET, así que para recibir un JSON hay que cambiarlo a POST.",
+          "Cada webhook tiene dos URLs: la de prueba (/webhook-test/...) y la de producción (/webhook/...). Son distintas y es una fuente habitual de confusión.",
+          "URL de prueba: solo funciona mientras el nodo está escuchando. Se activa con el botón Listen for test event, recibe una sola request y muestra los datos en el editor. Úsala para desarrollar.",
+          "URL de producción: solo funciona cuando el flujo está activo (interruptor Active). Las ejecuciones aparecen en el historial de Executions, no en el lienzo.",
+          "Responder al que llama: Respond controla cuándo se contesta. Immediately responde al instante con un mensaje fijo, When Last Node Finishes responde con el resultado final y Using 'Respond to Webhook' Node te permite controlar el cuerpo y el código de estado.",
+          "El nodo Respond to Webhook permite devolver JSON y elegir el código de estado (200, 201, 400...), igual que hacías con res.status().json() en Express.",
+          "Seguridad: un webhook público puede ser llamado por cualquiera que conozca la URL. En el nodo, la opción Authentication permite exigir Basic Auth, un header propio o JWT.",
+          "Para que un servicio externo (GitHub, Stripe, un formulario) llame a tu n8n local, necesita una URL pública. Para pruebas se suelen usar túneles; para producción, un servidor con dominio propio.",
+        ],
+        codeTitle: "Probar un webhook con curl",
+        codeLanguage: "bash",
+        codeSnippet: `# ===== Configuración del nodo Webhook =====
+# HTTP Method:  POST
+# Path:         nueva-tarea
+# Respond:      Using 'Respond to Webhook' Node
+#
+# URLs resultantes (n8n en local):
+#   Prueba:       http://localhost:5678/webhook-test/nueva-tarea
+#   Producción:   http://localhost:5678/webhook/nueva-tarea
+
+# ===== Paso 1: probar en modo de prueba =====
+# En n8n, haz clic en "Listen for test event" y luego ejecuta:
+curl -X POST http://localhost:5678/webhook-test/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "Preparar la clase", "email": "nico@example.com"}'
+
+# El editor muestra los datos recibidos:
+# {
+#   "headers": { ... },
+#   "params": {},
+#   "query": {},
+#   "body": { "titulo": "Preparar la clase", "email": "nico@example.com" }
+# }
+
+# ===== Paso 2: probar en producción =====
+# 1. Activa el flujo con el interruptor "Active"
+# 2. Usa la URL /webhook/ (sin "-test"):
+curl -X POST http://localhost:5678/webhook/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "Preparar la clase", "email": "nico@example.com"}'
+
+# ===== Nodo "Respond to Webhook" =====
+# Respond With:   JSON
+# Response Body:  { "ok": true, "mensaje": "Tarea recibida" }
+# Options -> Response Code:  201
+
+# ===== Llamar a un webhook desde tu API de Express =====
+# await fetch("http://localhost:5678/webhook/nueva-tarea", {
+#   method: "POST",
+#   headers: { "Content-Type": "application/json" },
+#   body: JSON.stringify({ titulo: "Nueva tarea", email: "nico@example.com" }),
+# });`,
+      },
+      {
+        id: "n8n-l7",
+        title: "Tu primer flujo funcional",
+        duration: "15 min",
+        summary:
+          "Ahora juntamos todo lo anterior en un flujo completo que funciona de punta a punta: recibe una tarea por webhook, valida los datos, la envía a una API y le responde al que llamó. El flujo tiene un trigger, un nodo de ordenamiento de datos, una decisión con dos caminos, una llamada a una API y dos respuestas posibles (éxito y error). Lo vamos a armar paso a paso y a probarlo con curl, primero con la URL de prueba y después con el flujo activado.",
+        keyPoints: [
+          "Objetivo del flujo: recibir un POST con un título, validarlo, crear la tarea en una API y responder con el resultado. Si el título es inválido, responder 400 sin llamar a la API.",
+          "Estructura: Webhook -> IF -> (true) HTTP Request -> Respond to Webhook (201) y (false) Respond to Webhook (400).",
+          "Primero construye y prueba cada nodo por separado con Execute step. Es mucho más fácil encontrar un error cuando sabes qué nodo lo produce.",
+          "El IF valida que el título exista y tenga al menos 3 caracteres, el mismo criterio que usabas en el middleware de validación de Express.",
+          "El HTTP Request usa el título del webhook mediante la expresión {{ $json.body.titulo }}.",
+          "Al HTTP Request llega lo que salió del IF, y la respuesta de la API reemplaza esos datos. Si después necesitas algo que venía del webhook, léelo con {{ $('Webhook').item.json.body.email }}.",
+          "Cada rama del IF necesita su propio nodo Respond to Webhook: uno con código 201 y los datos de la tarea creada, y otro con código 400 y un mensaje de error.",
+          "Antes de activar el flujo, pruébalo con la URL de prueba. Cuando funcione, activa el interruptor Active y repite la prueba con la URL de producción.",
+          "Siguiente nivel: agrega un nodo después de crear la tarea para avisar por email o por Telegram, o guarda el registro en Google Sheets.",
+        ],
+        codeTitle: "Primer flujo: recibir, validar, crear y responder",
+        codeLanguage: "text",
+        codeSnippet: `===== El flujo completo =====
+
+  Webhook  ->  IF (título válido)  --true-->   HTTP Request  ->  Respond 201
+                    |
+                    +-------------false-->   Respond 400
+
+===== Nodo 1: Webhook =====
+HTTP Method:  POST
+Path:         nueva-tarea
+Respond:      Using 'Respond to Webhook' Node
+
+===== Nodo 2: IF  (renómbralo "Título válido") =====
+Condición 1 (todas deben cumplirse, operador AND):
+  Valor 1:  {{ $json.body.titulo }}      Operador: String -> is not empty
+  Valor 2:  {{ $json.body.titulo.length }}   Operador: Number -> is greater than or equal to   Valor: 3
+
+===== Nodo 3 (rama true): HTTP Request  (renómbralo "Crear tarea") =====
+Method:  POST
+URL:     https://jsonplaceholder.typicode.com/todos
+Send Body: activado   |   Body Content Type: JSON
+JSON Body:
+{
+  "title": "{{ $('Webhook').item.json.body.titulo }}",
+  "completed": false,
+  "userId": 1
+}
+
+===== Nodo 4 (después de Crear tarea): Respond to Webhook =====
+Respond With:  JSON
+Response Body:
+{
+  "ok": true,
+  "tarea": {{ JSON.stringify($json) }}
+}
+Options -> Response Code: 201
+
+===== Nodo 5 (rama false del IF): Respond to Webhook =====
+Respond With:  JSON
+Response Body:
+{
+  "ok": false,
+  "error": "El título es obligatorio y debe tener al menos 3 caracteres"
+}
+Options -> Response Code: 400
+
+===== Pruebas con curl (después de "Listen for test event") =====
+
+# Caso válido -> responde 201 con la tarea creada
+curl -i -X POST http://localhost:5678/webhook-test/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "Preparar la clase"}'
+
+# Caso inválido -> responde 400
+curl -i -X POST http://localhost:5678/webhook-test/nueva-tarea \\
+  -H "Content-Type: application/json" \\
+  -d '{"titulo": "ab"}'
+
+# Para producción: activa el flujo y cambia /webhook-test/ por /webhook/`,
       },
     ],
-    practiceTitle: "Primer flujo funcional con Webhook en n8n",
+        practiceTitle: "Reto: tu primer flujo funcional en n8n",
     practiceDescription:
-      "Construye un flujo en n8n que reciba un JSON por Webhook, valide los campos con un nodo IF, transforme el contenido y responda con un mensaje estructurado o lo envíe a una API/base de datos.",
+      "Arma en n8n un flujo que reciba una tarea por webhook (POST /webhook/reto-tareas con los campos titulo y prioridad), la valide y la cree en una API. El IF debe exigir un título de al menos 3 caracteres y una prioridad válida (alta, media o baja). Si los datos son válidos, usa Edit Fields para ordenar los campos y agregar creadoEn con la fecha actual, crea la tarea con un HTTP Request a https://jsonplaceholder.typicode.com/todos y responde 201 con un JSON que incluya la tarea creada. Si no son válidos, responde 400 con un mensaje de error, sin llamar a la API. Activa el flujo y pruébalo con curl contra la URL de producción, con un caso válido y uno inválido.",
     practiceChecklist: [
-      "Configuré un nodo Webhook POST y probé el envío de un JSON de prueba.",
-      "Añadí lógica condicional con un nodo IF y transformación con Set o Code.",
-      "Verifiqué la ejecución completa sin errores en el canvas de n8n.",
+      "Configura el nodo Webhook con método POST, el path reto-tareas y la opción Respond to Webhook.",
+      "Valida con un IF que el título tenga al menos 3 caracteres y que la prioridad sea alta, media o baja.",
+      "Usa Edit Fields para dejar titulo, prioridad y creadoEn (con $now) antes de llamar a la API.",
+      "Crea la tarea con un HTTP Request (POST con body JSON) leyendo los datos con expresiones como {{ $json.body.titulo }}.",
+      "Responda 201 con la tarea creada en la rama válida y 400 con un mensaje de error en la rama inválida.",
+      "Activa el flujo y prueba con curl la URL /webhook/ (producción) con un caso válido y uno inválido.",
+      "Revisa la pestaña Executions y comprueba que las dos ejecuciones aparecen con el resultado esperado.",
     ],
     evidencePlaceholder: "Enlace a archivo JSON exportado del flujo n8n o captura de ejecución",
     quiz: [
-      {
+            {
         id: "n8n-q1",
-        question: "¿Cuál es la diferencia entre Test URL y Production URL en un nodo Webhook de n8n?",
+        question: "¿Qué es n8n?",
         options: [
-          "La Test URL escucha una sola ejecución en modo edición; la Production URL opera continuamente cuando el flujo está activado.",
-          "La Production URL no acepta peticiones POST.",
-          "La Test URL borra las credenciales guardadas.",
+          "Un framework de JavaScript para programar servidores HTTP.",
+          "Una herramienta low-code para automatizar tareas conectando nodos en un flujo visual.",
+          "Una base de datos para guardar los datos de las automatizaciones.",
         ],
-        correctIndex: 0,
-        explanation: "Durante desarrollo pruebas con Test URL y al publicar el flujo activado consumes la Production URL.",
+        correctIndex: 1,
+        explanation: "n8n permite armar automatizaciones arrastrando y conectando nodos en un lienzo. Cuando hace falta, también admite código JavaScript en un nodo Code.",
       },
       {
         id: "n8n-q2",
-        question: "¿Cómo accedes al campo 'email' del JSON entrante dentro de una expresión de n8n?",
-        options: ["{{ $json.email }}", "SELECT email FROM n8n", "css(email)"],
+        question: "¿Qué estructura tiene todo flujo de automatización?",
+        options: [
+          "Un trigger que lo inicia, nodos intermedios que procesan los datos y una acción final.",
+          "Un servidor propio, una base de datos y un frontend.",
+          "Solo un bloque de código JavaScript que hace todo.",
+        ],
         correctIndex: 0,
-        explanation: "n8n utiliza expresiones entre dobles llaves con $json para referenciar propiedades del ítem actual.",
+        explanation: "Un evento dispara el flujo (trigger), los nodos intermedios transforman o deciden, y la acción final guarda, envía o responde.",
       },
       {
         id: "n8n-q3",
-        question: "¿Qué nodo de n8n permite conectarse a cualquier API REST aunque no tenga una integración nativa?",
-        options: ["HTTP Request", "Sticky Note", "No Operation"],
+        question: "Tu aplicación necesita una regla de negocio compleja y crítica, como calcular permisos y cobros. ¿Dónde conviene implementarla?",
+        options: [
+          "En un flujo de n8n con muchos nodos IF encadenados.",
+          "En un nodo Code gigante dentro de un flujo de n8n.",
+          "En tu propio backend, y usar n8n para las tareas que conectan servicios, como avisos o sincronizaciones.",
+        ],
+        correctIndex: 2,
+        explanation: "n8n brilla en tareas repetitivas que conectan servicios. La lógica compleja y crítica de una aplicación sigue siendo mejor programarla y probarla en tu propio backend.",
+      },
+      {
+        id: "n8n-q4",
+        question: "Quieres probar n8n sin instalar ni ejecutar nada en tu computadora. ¿Qué opción eliges?",
+        options: [
+          "Docker, porque no hace falta instalar nada más.",
+          "npx n8n, porque no deja nada instalado.",
+          "n8n Cloud, creando una cuenta en la web.",
+        ],
+        correctIndex: 2,
+        explanation: "n8n Cloud es la versión hospedada. Docker y npx corren en tu máquina: npx, además, requiere una versión de Node compatible.",
+      },
+      {
+        id: "n8n-q5",
+        question: "Levantaste n8n con Docker, creaste varios flujos y detuviste el contenedor. Al volver a iniciarlo, tus flujos desaparecieron. ¿Qué te faltó?",
+        options: [
+          "Montar un volumen (por ejemplo -v n8n_data:/home/node/.n8n) para conservar los datos.",
+          "Cambiar el puerto 5678 por otro.",
+          "Activar el interruptor Active en cada flujo.",
+        ],
         correctIndex: 0,
-        explanation: "El nodo HTTP Request permite consumir cualquier endpoint REST con encabezados, métodos y autenticación.",
+        explanation: "Sin un volumen, los datos viven dentro del contenedor y se pierden al eliminarlo. El volumen conserva flujos y credenciales entre reinicios.",
+      },
+      {
+        id: "n8n-q6",
+        question: "Quieres que un flujo se ejecute automáticamente todos los días a las 9:00. ¿Qué nodo trigger usas?",
+        options: [
+          "Webhook.",
+          "Schedule Trigger.",
+          "IF.",
+        ],
+        correctIndex: 1,
+        explanation: "Schedule Trigger inicia el flujo en los horarios que definas. Webhook espera una request externa e IF no es un trigger, sino un nodo de lógica.",
+      },
+      {
+        id: "n8n-q7",
+        question: "Clasificas tareas como urgente, normal o baja y quieres un camino distinto para cada una. ¿Qué nodo corresponde?",
+        options: [
+          "IF, porque permite crear todas las ramas que necesites.",
+          "Merge, porque separa los datos en varias salidas.",
+          "Switch, porque permite más de dos caminos.",
+        ],
+        correctIndex: 2,
+        explanation: "IF divide el flujo en dos caminos (true y false). Switch lo hace con varios. Merge hace lo contrario: junta ramas en una sola.",
+      },
+      {
+        id: "n8n-q8",
+        question: "¿Cuándo conviene usar el nodo Code?",
+        options: [
+          "Cuando los nodos nativos no alcanzan para una transformación y necesitas escribir JavaScript.",
+          "Siempre, como primera opción, porque es más rápido que los demás.",
+          "Para guardar contraseñas y tokens de forma segura.",
+        ],
+        correctIndex: 0,
+        explanation: "Conviene usar primero los nodos nativos, que son más fáciles de leer para todo el equipo. El Code es para lo que no se pueda resolver de otra forma. Los secretos van en credenciales.",
+      },
+      {
+        id: "n8n-q9",
+        question: "¿Cómo viajan los datos de un nodo al siguiente en n8n?",
+        options: [
+          "Como una lista de items, donde cada item contiene un objeto json con los campos.",
+          "Como un único texto plano.",
+          "Como archivos CSV temporales.",
+        ],
+        correctIndex: 0,
+        explanation: "Todo se representa como una lista de items. Por defecto, cada nodo se ejecuta una vez por cada item que recibe.",
+      },
+      {
+        id: "n8n-q10",
+        question: "Un nodo Webhook recibe un POST con el body {\"titulo\": \"Preparar la clase\"}. ¿Qué expresión lees en el nodo siguiente para obtener el título?",
+        options: [
+          "{{ $json.titulo }}",
+          "{{ $json.query.titulo }}",
+          "{{ $json.body.titulo }}",
+        ],
+        correctIndex: 2,
+        explanation: "El nodo Webhook entrega los datos en cuatro grupos: body, headers, query y params. El JSON enviado está dentro de body.",
+      },
+      {
+        id: "n8n-q11",
+        question: "Estás en un nodo lejano del flujo y necesitas el email que llegó en el nodo Webhook. ¿Qué expresión usas?",
+        options: [
+          "{{ $json.Webhook.email }}",
+          "{{ $('Webhook').item.json.body.email }}",
+          "{{ $now.email }}",
+        ],
+        correctIndex: 1,
+        explanation: "$('Nombre del nodo') permite leer los datos de cualquier nodo anterior, no solo del inmediato. Por eso conviene ponerles nombres claros.",
+      },
+      {
+        id: "n8n-q12",
+        question: "Tu HTTP Request llama a una API que exige un token Bearer. ¿Cómo lo configuras de forma segura?",
+        options: [
+          "Escribiendo el token directamente en el campo del header, dentro del flujo.",
+          "Guardándolo en una credencial (por ejemplo Header Auth) y seleccionándola en el nodo.",
+          "Incluyéndolo en el nombre del nodo para no olvidarlo.",
+        ],
+        correctIndex: 1,
+        explanation: "Las credenciales se guardan cifradas y se reutilizan entre flujos. Un token escrito en el flujo queda visible, incluso al exportarlo.",
+      },
+      {
+        id: "n8n-q13",
+        question: "n8n corre en Docker y tu API de Express corre en tu computadora, en el puerto 4000. Tu HTTP Request a http://localhost:4000 falla. ¿Qué haces?",
+        options: [
+          "Usar http://host.docker.internal:4000 en lugar de localhost.",
+          "Cambiar el método de la request de GET a POST.",
+          "Desactivar el flujo y volver a activarlo.",
+        ],
+        correctIndex: 0,
+        explanation: "Dentro del contenedor, localhost apunta al propio contenedor y no a tu computadora. host.docker.internal permite llegar a tu máquina (en Linux hay que agregar un parámetro extra al docker run).",
+      },
+      {
+        id: "n8n-q14",
+        question: "¿Para qué sirve el nodo HTTP Request?",
+        options: [
+          "Solo para llamar a APIs hechas con Express.",
+          "Para recibir requests de otros sistemas e iniciar el flujo.",
+          "Para llamar a cualquier API REST que no tenga un nodo específico, indicando método, URL, headers y body.",
+        ],
+        correctIndex: 2,
+        explanation: "Es el nodo comodín para conectarte con cualquier API. Recibir requests externas es tarea del nodo Webhook.",
+      },
+      {
+        id: "n8n-q15",
+        question: "Estás en el editor con el nodo Webhook en modo Listen for test event, pero tu curl a /webhook/nueva-tarea no dispara nada. ¿Cuál es la causa?",
+        options: [
+          "El verbo del curl debe ser DELETE para el modo de prueba.",
+          "Hay que reiniciar n8n para que escuche.",
+          "En modo de prueba la URL es /webhook-test/...; la URL /webhook/... solo funciona con el flujo activo.",
+        ],
+        correctIndex: 2,
+        explanation: "Cada webhook tiene dos URLs distintas. La de prueba funciona mientras el nodo escucha y la de producción solo cuando el flujo está activo.",
+      },
+      {
+        id: "n8n-q16",
+        question: "Creaste un webhook y tu aplicación le envía un POST con JSON, pero el webhook no responde. Todo lo demás parece correcto. ¿Qué revisas primero?",
+        options: [
+          "El color y la posición del nodo en el lienzo.",
+          "El método HTTP configurado en el nodo, que por defecto es GET.",
+          "Que el nombre del flujo coincida con el path.",
+        ],
+        correctIndex: 1,
+        explanation: "El nodo Webhook viene configurado con GET por defecto. Para recibir un POST con JSON hay que cambiar el método.",
+      },
+      {
+        id: "n8n-q17",
+        question: "Quieres que tu webhook devuelva un JSON propio con código 201. ¿Cómo lo configuras?",
+        options: [
+          "En el nodo Webhook eliges Respond: Using 'Respond to Webhook' Node y agregas ese nodo con Response Code 201.",
+          "Con la opción Respond: Immediately, que permite elegir el código de estado.",
+          "No es posible: n8n siempre responde 200.",
+        ],
+        correctIndex: 0,
+        explanation: "El nodo Respond to Webhook permite elegir el cuerpo y el código de estado, igual que res.status(201).json() en Express.",
+      },
+      {
+        id: "n8n-q18",
+        question: "Tu webhook es público y no quieres que cualquiera con la URL pueda llamarlo. ¿Qué haces?",
+        options: [
+          "Confiar en que nadie va a descubrir la URL.",
+          "Cambiar el método a GET, que es más seguro.",
+          "Configurar la opción Authentication del nodo (Basic Auth, header propio o JWT).",
+        ],
+        correctIndex: 2,
+        explanation: "Un webhook sin autenticación puede ser llamado por cualquiera que conozca la URL. El nodo ofrece varios tipos de autenticación para exigir credenciales.",
+      },
+      {
+        id: "n8n-q19",
+        question: "En el primer flujo (Webhook -> IF -> HTTP Request -> Respond), alguien envía el título \"ab\". ¿Qué debe ocurrir?",
+        options: [
+          "El flujo llama igual a la API y devuelve 201.",
+          "El flujo sigue por la rama false del IF y responde 400 sin llamar a la API.",
+          "El flujo falla con un error 500 en el Webhook.",
+        ],
+        correctIndex: 1,
+        explanation: "El IF exige un título con al menos 3 caracteres. Si no se cumple, la rama false responde con un 400 antes de llegar al HTTP Request.",
+      },
+      {
+        id: "n8n-q20",
+        question: "Después del HTTP Request que crea la tarea necesitas el email que venía en el webhook. ¿Cómo lo obtienes?",
+        options: [
+          "Con {{ $('Webhook').item.json.body.email }}, porque la respuesta de la API reemplazó los datos anteriores.",
+          "Con {{ $json.body.email }}, porque los datos del webhook se conservan siempre.",
+          "Volviendo a llamar al webhook desde el nodo.",
+        ],
+        correctIndex: 0,
+        explanation: "La salida del HTTP Request es la respuesta de la API, así que $json ya no tiene el body original. Para recuperar datos anteriores se usa $('Nombre del nodo').",
       },
     ],
     resources: [
@@ -2133,109 +3517,577 @@ return $input.all().map((item) => {
     category: "Inteligencia Artificial",
     icon: "auto_awesome",
     accentColor: "#D97706",
-    estimatedTime: "55 min",
+    estimatedTime: "75 min",
     whatInternLearns: "Prompting, integración de IA en proyectos, buenas prácticas",
     suggestedFormat: "Tutorial + ejercicio de integración",
     overview:
-      "Integra modelos generativos de Google Gemini de manera responsable y efectiva en productos reales. Aprenderás ingeniería de prompts estructurada, llamadas seguras desde el servidor (Route Handlers) y buenas prácticas de seguridad, latencia y evaluación.",
+      "Aprende a usar Gemini desde Google AI Studio para escribir prompts efectivos, prototipar ideas e integrar IA en tus proyectos de forma segura. Dominarás el ciclo completo: diseñar un prompt, probarlo en AI Studio, convertirlo en código con la API de Gemini desde un Route Handler de Next.js y aplicar buenas prácticas de seguridad, validación y privacidad de datos.",
     objectives: [
-      "Diseñar prompts claros con rol, contexto, restricciones y formato de salida esperado.",
-      "Prototipar y ajustar parámetros (temperatura, instrucciones de sistema) en Google AI Studio.",
-      "Integrar la API de Gemini exclusivamente desde el backend para proteger la API Key.",
-      "Aplicar buenas prácticas: validación de salida, manejo de límites y privacidad de datos.",
+      "Explicar qué es un modelo de IA generativa y cuáles son sus capacidades y límites.",
+      "Diseñar prompts claros con rol, contexto, restricciones, formato de salida y ejemplos.",
+      "Probar y ajustar prompts en Google AI Studio (instrucciones de sistema, temperatura, salida en JSON).",
+      "Integrar la API de Gemini desde el servidor, protegiendo la API key y validando la respuesta.",
+      "Aplicar buenas prácticas: verificación de resultados, privacidad de datos y manejo de errores.",
     ],
     lessons: [
       {
         id: "ai-l1",
-        title: "Ingeniería de Prompting estructurada en Gemini Studio",
-        duration: "20 min",
+        title: "¿Qué es la IA generativa y qué es Gemini?",
+        duration: "6 min",
         summary:
-          "Un buen prompt reduce ambigüedad y mejora la consistencia del modelo. Separa las instrucciones del sistema (System Instructions) de los datos variables del usuario.",
+          "La IA generativa es un tipo de inteligencia artificial que produce contenido nuevo (texto, código, imágenes, audio) a partir de una instrucción que tú escribes, llamada prompt. Gemini es la familia de modelos de Google, y varios de sus modelos son multimodales: pueden trabajar con texto, imágenes, audio, video y documentos. Un modelo no sabe cosas como una persona: predice la respuesta más probable según los patrones que aprendió. Por eso puede ser muy útil y, a la vez, equivocarse con total seguridad.",
         keyPoints: [
-          "Define cuatro pilares: Rol, Tarea concreta, Contexto/Restricciones y Formato de salida.",
-          "Usa temperatura baja (0.1 - 0.3) para tareas deterministas como clasificación o revisión técnica.",
-          "Proporciona 1 o 2 ejemplos (few-shot) cuando necesites un formato JSON estricto.",
+          "Sirve para ACELERAR tareas repetitivas: resumir, redactar, clasificar, traducir, explicar errores o código.",
+          "Actúa como ASISTENTE, no como fuente de verdad. Siempre hay que revisar lo que produce.",
+          "Puede equivocarse o inventar datos (alucinaciones) y no conoce el contexto interno de tu empresa a menos que se lo des.",
+          "TIP: en tu pasantía úsala para aprender más rápido (pídele que te explique un error o un concepto), no para entregar su respuesta sin entenderla.",
         ],
       },
       {
         id: "ai-l2",
-        title: "Integración segura en Next.js (Route Handlers) y buenas prácticas",
-        duration: "35 min",
+        title: "Conociendo Google AI Studio",
+        duration: "8 min",
         summary:
-          "Nunca expongas tu clave de Gemini en el navegador con prefijo NEXT_PUBLIC_. Crea un Route Handler en src/app/api/gemini/route.ts que valide la solicitud del usuario antes de llamar al modelo.",
+          "Google AI Studio es la herramienta web de Google para experimentar con Gemini sin escribir código y para obtener tu API key. Se entra con una cuenta de Google en aistudio.google.com. Antes de pasar a código, el flujo habitual es prototipar el prompt ahí, ajustarlo con varios ejemplos y recién entonces llevarlo a tu proyecto.",
         keyPoints: [
-          "Almacena GEMINI_API_KEY únicamente en variables de entorno de servidor.",
-          "Sanitiza entradas, limita longitud máxima y nunca envíes secretos o datos sensibles innecesarios.",
-          "Trata la respuesta de la IA como sugerencia verificable: valida el JSON antes de renderizarlo.",
+          "Prompt / Chat: espacio para conversar con el modelo y probar prompts, con un panel lateral para elegir el modelo y ajustar parámetros.",
+          "System instructions: campo para escribir las reglas permanentes del modelo (rol, tono, restricciones). Se mantienen durante toda la sesión.",
+          "Temperatura: controla qué tan predecible o creativa es la respuesta.",
+          "Salida estructurada: permite pedir que la respuesta salga como JSON para que tu código la pueda leer.",
+          "Get code: genera un punto de partida en código con la configuración que probaste.",
+          "Get API key: crea la clave que te permite usar Gemini desde tu proyecto. Trátala como una contraseña.",
+          "Build: modo para crear prototipos de aplicaciones a partir de una descripción en lenguaje natural. Es ideal para validar ideas rápido, pero para tus entregables en el equipo seguirás el flujo de código que vemos en este módulo.",
+          "IMPORTANTE: los nombres de los modelos, los límites del nivel gratuito y las opciones del menú cambian con frecuencia. Confirma siempre en el selector de modelos de AI Studio y en la documentación oficial (ai.google.dev) cuál es el modelo vigente.",
+          "Confirma con tu mentor qué cuenta debes usar (personal o de la empresa) y qué datos puedes ingresar, porque las políticas de privacidad cambian según el tipo de cuenta y plan.",
         ],
-        codeTitle: "Patrón seguro de integración en Route Handler",
+      },
+      {
+        id: "ai-l3",
+        title: "Términos importantes de IA",
+        duration: "8 min",
+        summary:
+          "A continuación, vamos a repasar la terminología que vas a escuchar todo el tiempo cuando trabajes con modelos de IA.",
+        keyPoints: [
+          "Prompt: la instrucción o pregunta que le das al modelo.",
+          "Token: unidad en que el modelo divide el texto (una palabra o parte de ella). Se usa para medir el tamaño de la entrada y la salida, y suele determinar el costo y los límites.",
+          "Ventana de contexto: cantidad máxima de texto (en tokens) que el modelo puede considerar a la vez.",
+          "System instructions: reglas permanentes que definen el rol, el tono y las restricciones del modelo.",
+          "Few-shot: incluir uno o varios ejemplos de entrada y salida dentro del prompt para mostrar el resultado esperado.",
+          "Temperatura: parámetro de variabilidad. Valores bajos dan respuestas más predecibles; valores altos, más creativas.",
+          "Alucinación: respuesta inventada pero que suena convincente.",
+          "Salida estructurada: pedir que la respuesta siga un formato fijo, por ejemplo JSON, para que un programa pueda procesarla.",
+          "Function calling: permite que el modelo solicite ejecutar funciones de tu código (consultar una base de datos, llamar a una API) y use el resultado.",
+          "API key: clave secreta que identifica a tu proyecto ante la API. Nunca se comparte ni se sube a Git.",
+          "SDK: librería oficial que simplifica llamar a la API desde un lenguaje, por ejemplo @google/genai para JavaScript y TypeScript.",
+        ],
+      },
+      {
+        id: "ai-l4",
+        title: "Anatomía de un buen prompt",
+        duration: "8 min",
+        summary:
+          "Un prompt efectivo le da al modelo toda la información que necesita para no tener que adivinar. Una estructura sencilla y confiable tiene cuatro pilares: rol, tarea, contexto con restricciones y formato de salida. Mientras más específico seas, más consistente será el resultado.",
+        keyPoints: [
+          "Rol: quién debe ser el modelo (por ejemplo, un mentor técnico para pasantes sin experiencia).",
+          "Tarea: qué debe hacer, en una instrucción concreta. Si es compleja, divídela en pasos.",
+          "Contexto y restricciones: los datos sobre los que trabaja, y qué sí y qué no (longitud, tono, qué evitar).",
+          "Formato de salida: lista, tabla, JSON, número de párrafos. No dejes que el modelo adivine la estructura.",
+          "Evita instrucciones contradictorias o redundantes: revisa que ninguna parte del prompt contradiga a otra.",
+          "Itera: cambia una sola cosa a la vez y compara resultados. Un buen prompt casi nunca sale a la primera.",
+        ],
+        codeTitle: "De un prompt débil a un prompt estructurado",
+        codeLanguage: "text",
+        codeSnippet: `PROMPT DÉBIL
+Explícame qué es una rama en Git.
+
+PROMPT MEJORADO
+Rol: Eres un mentor técnico que explica a pasantes sin experiencia.
+Tarea: Explica qué es una rama (branch) en Git.
+Contexto: La persona ya sabe qué es un commit, pero nunca ha trabajado en equipo.
+Restricciones: Máximo 120 palabras. Sin jerga innecesaria. Usa una analogía cotidiana.
+Formato de salida: Un párrafo y, debajo, un bloque con un comando de ejemplo.
+
+POR QUÉ FUNCIONA MEJOR
+- El rol fija el tono y el nivel de la explicación.
+- El contexto evita que explique lo que ya sabe.
+- Las restricciones controlan la longitud y el estilo.
+- El formato de salida hace la respuesta predecible.`,
+      },
+      {
+        id: "ai-l5",
+        title: "Técnicas de prompting que debes dominar",
+        duration: "8 min",
+        summary:
+          "Además de la estructura básica, existen técnicas que mejoran mucho los resultados. Las más útiles para empezar son las instrucciones de sistema, los ejemplos (few-shot), dividir tareas complejas y ajustar la temperatura según el tipo de tarea.",
+        keyPoints: [
+          "System instructions para lo fijo, mensaje del usuario para lo variable: así separas las reglas del dato que cambia en cada llamada.",
+          "Few-shot: uno o dos ejemplos de entrada y salida suelen mejorar el formato más que agregar más texto de instrucciones. Procura que los ejemplos sean coherentes con las instrucciones.",
+          "Divide las tareas complejas en pasos: primero resume, luego clasifica, luego redacta. Cada paso es más fácil de probar y corregir.",
+          "Temperatura baja (cerca de 0.1 a 0.3) para tareas deterministas como clasificar, extraer datos o revisar código. Más alta para lluvia de ideas o textos creativos.",
+          "Pide razonamiento solo cuando haga falta (problemas de lógica o cálculo). Para tareas simples no es necesario.",
+          "Pide que no invente: añadir «si no tienes la información, indícalo» reduce las alucinaciones.",
+          "Si tu programa va a leer la respuesta, usa la salida estructurada de la API (JSON) en lugar de confiar solo en que el modelo «escriba JSON».",
+          "Guarda tus mejores prompts en el repositorio, versionados con Git, igual que el código.",
+        ],
+        codeTitle: "System instructions y un ejemplo few-shot",
+        codeLanguage: "text",
+        codeSnippet: `# SYSTEM INSTRUCTIONS (reglas fijas)
+Eres un revisor técnico que ayuda a pasantes.
+Recibirás la descripción de un entregable y debes devolver un JSON con las claves
+resumen (texto), fortalezas (lista) y mejoras (lista).
+No inventes información que no esté en el texto. Si falta información, indícalo en mejoras.
+Tono respetuoso y constructivo.
+
+# EJEMPLO (few-shot) incluido en el prompt
+Entrada:
+"Creé un repositorio con README y abrí un Pull Request, pero no escribí descripción."
+
+Salida esperada:
+{
+  "resumen": "El pasante creó el repositorio y abrió un PR.",
+  "fortalezas": ["Repositorio con README", "Uso de Pull Request"],
+  "mejoras": ["Agregar una descripción al PR explicando qué cambió y por qué"]
+}
+
+# ENTRADA REAL (cambia en cada llamada)
+"Construí una API con Express con las rutas GET y POST de tareas..."`,
+      },
+      {
+        id: "ai-l6",
+        title: "Llamar a Gemini desde código con el SDK",
+        duration: "10 min",
+        summary:
+          "Cuando tu prompt ya funciona en AI Studio, el siguiente paso es llamarlo desde tu proyecto. Google ofrece un SDK oficial para JavaScript y TypeScript, @google/genai, que simplifica la llamada. Necesitas tres cosas: la API key, el identificador del modelo y tu prompt con su configuración. Esta lección usa la forma clásica de llamada (generateContent), que sigue soportada. Para proyectos nuevos Google también promueve su Interactions API, así que consulta en la documentación oficial cuál es la recomendada al momento de empezar.",
+        keyPoints: [
+          "Instala el SDK con npm install @google/genai y guarda la clave en una variable de entorno (GEMINI_API_KEY). Nunca la escribas en el código.",
+          "Guarda también el modelo en una variable (GEMINI_MODEL). Los modelos cambian con frecuencia y así actualizarlo no requiere tocar el código. Copia el identificador vigente desde AI Studio.",
+          "El método ai.models.generateContent recibe el modelo, el contenido (contents) y una configuración (config).",
+          "En config defines las instrucciones de sistema (systemInstruction), la temperatura y el límite de tokens de salida (maxOutputTokens).",
+          "Para obtener JSON, agrega responseMimeType: 'application/json' en la configuración. Aun así, valida el resultado: el formato mejora, pero no garantiza que el contenido sea correcto.",
+          "El texto de la respuesta está en response.text. Puede venir vacío o bloqueado, así que maneja ese caso.",
+          "La llamada es asíncrona (await) y puede fallar por red, límite de uso o contenido bloqueado. Envuélvela en try/catch.",
+          "El botón Get code de AI Studio genera un punto de partida con la configuración que probaste. Revísalo y adáptalo a tu proyecto.",
+        ],
+        codeTitle: "Primera llamada a Gemini con @google/genai",
         codeLanguage: "ts",
-        codeSnippet: `// src/app/api/gemini/route.ts (ejemplo de referencia)
+        codeSnippet: `// ===== En la terminal =====
+// npm install @google/genai
+
+// ===== .env.local (NO se sube a Git) =====
+// GEMINI_API_KEY=tu_clave_aqui
+// GEMINI_MODEL=ID-DEL-MODELO   (cópialo del selector de modelos de AI Studio)
+
+// ===== src/lib/gemini.ts =====
+import { GoogleGenAI } from "@google/genai";
+
+const apiKey = process.env.GEMINI_API_KEY;
+const modelo = process.env.GEMINI_MODEL;
+
+if (!apiKey || !modelo) {
+  throw new Error("Faltan GEMINI_API_KEY o GEMINI_MODEL en las variables de entorno");
+}
+
+const MODELO: string = modelo; // ya validado: ahora TypeScript sabe que es un string
+const ai = new GoogleGenAI({ apiKey });
+
+export async function generarTexto(entrada: string, instrucciones: string): Promise<string> {
+  const response = await ai.models.generateContent({
+    model: MODELO,
+    contents: entrada,
+    config: {
+      systemInstruction: instrucciones,
+      temperature: 0.3,       // baja: respuestas más predecibles
+      maxOutputTokens: 500,   // limita la longitud (y el costo)
+    },
+  });
+
+  return response.text ?? "";
+}
+
+// ===== Uso =====
+// const texto = await generarTexto(
+//   "Explica qué es un Pull Request en 3 líneas.",
+//   "Eres un mentor técnico para pasantes sin experiencia."
+// );`,
+      },
+      {
+        id: "ai-l7",
+        title: "Integración en Next.js: un Route Handler seguro",
+        duration: "15 min",
+        summary:
+          "Ahora conectamos todo con el stack del equipo. Cualquier cosa que viva en el navegador es visible para quien lo abra, así que la llamada a Gemini siempre debe hacerse desde el servidor. En Next.js lo resolvemos con un Route Handler: un endpoint (por ejemplo /api/feedback-ai) que recibe la petición del frontend, valida la entrada con Zod, llama a Gemini con la clave guardada en el servidor, valida la respuesta del modelo y devuelve un resultado limpio. Es el mismo patrón de validación en el borde que viste en Express.",
+        keyPoints: [
+          "Nunca uses el prefijo NEXT_PUBLIC_ con la API key: ese prefijo expone la variable al navegador.",
+          "El Route Handler vive en src/app/api/feedback-ai/route.ts y exporta una función POST que recibe un Request.",
+          "Valida la entrada antes de llamar al modelo: tipo, longitud mínima y máxima. Así evitas gastar cuota con peticiones inválidas o enormes.",
+          "Trata la respuesta de la IA como dato no confiable: conviértela con JSON.parse dentro de un try/catch y valídala con un esquema Zod antes de enviarla al frontend.",
+          "Si falla Gemini, registra el error en el servidor con console.error y responde un mensaje genérico con un código adecuado (502). No expongas el error interno ni el stack.",
+          "En el proyecto real, verifica la sesión del usuario (por ejemplo con Supabase Auth) antes de llamar al modelo, para que nadie ajeno gaste tu cuota. Considera también un límite de peticiones por usuario.",
+          "El frontend solo llama a tu endpoint con fetch('/api/feedback-ai', ...). Nunca sabe nada de Gemini ni de la clave.",
+          "Si guardas el resultado en la tabla feedback_ai, hazlo desde el servidor y con las políticas RLS que viste en el módulo de Supabase.",
+        ],
+        codeTitle: "Route Handler con validación de entrada y salida",
+        codeLanguage: "ts",
+        codeSnippet: `// src/app/api/feedback-ai/route.ts
 import { NextResponse } from "next/server";
+import { GoogleGenAI } from "@google/genai";
+import { z } from "zod";
+
+const entradaSchema = z.object({
+  entregable: z.string().min(20, "Describe tu entregable con más detalle").max(4000),
+});
+
+const salidaSchema = z.object({
+  resumen: z.string(),
+  fortalezas: z.array(z.string()),
+  mejoras: z.array(z.string()),
+});
+
+const INSTRUCCIONES =
+  "Eres un revisor técnico que ayuda a pasantes. " +
+  "Devuelve solo un JSON con las claves resumen (texto), fortalezas (lista) y mejoras (lista). " +
+  "No inventes información que no esté en el texto. Tono respetuoso y constructivo.";
 
 export async function POST(request: Request) {
-  const { prompt } = await request.json();
-  if (!prompt || typeof prompt !== "string") {
-    return NextResponse.json({ error: "Prompt inválido" }, { status: 400 });
-  }
-
   const apiKey = process.env.GEMINI_API_KEY;
-  if (!apiKey) {
-    return NextResponse.json({ error: "API Key no configurada" }, { status: 500 });
+  const model = process.env.GEMINI_MODEL;
+
+  if (!apiKey || !model) {
+    return NextResponse.json({ error: "Servicio de IA no configurado" }, { status: 500 });
   }
 
-  // Llamada segura desde servidor hacia la API de Gemini
-  return NextResponse.json({ ok: true });
-}`,
+  // 1. Validar la entrada (en producción, verifica antes la sesión del usuario)
+  const cuerpo = await request.json().catch(() => null);
+  const entrada = entradaSchema.safeParse(cuerpo);
+
+  if (!entrada.success) {
+    return NextResponse.json({ error: "Datos inválidos" }, { status: 400 });
+  }
+
+  try {
+    // 2. Llamar a Gemini desde el servidor
+    const ai = new GoogleGenAI({ apiKey });
+    const response = await ai.models.generateContent({
+      model,
+      contents: entrada.data.entregable,
+      config: {
+        systemInstruction: INSTRUCCIONES,
+        temperature: 0.3,
+        maxOutputTokens: 800,
+        responseMimeType: "application/json",
+      },
+    });
+
+    // 3. Validar la salida: la IA es una sugerencia, no una garantía
+    const crudo: unknown = JSON.parse(response.text ?? "");
+    const salida = salidaSchema.safeParse(crudo);
+
+    if (!salida.success) {
+      return NextResponse.json({ error: "Respuesta de IA no válida" }, { status: 502 });
+    }
+
+    return NextResponse.json(salida.data);
+  } catch (error) {
+    console.error("Error al llamar a Gemini:", error); // detalle solo en el servidor
+    return NextResponse.json({ error: "No se pudo generar el feedback" }, { status: 502 });
+  }
+}
+
+// ===== Desde el frontend (Client Component) =====
+// const res = await fetch("/api/feedback-ai", {
+//   method: "POST",
+//   headers: { "Content-Type": "application/json" },
+//   body: JSON.stringify({ entregable: texto }),
+// });
+// const datos = await res.json();`,
+      },
+      {
+        id: "ai-l8",
+        title: "Buenas prácticas y uso responsable de la IA",
+        duration: "10 min",
+        summary:
+          "Integrar IA no es solo que funcione: también tiene que ser segura, confiable y responsable. Estas prácticas te ayudan a proteger la clave, los datos de las personas y la calidad de lo que entregas. Aplican igual si pruebas un prompt en AI Studio que si lo tienes en producción.",
+        keyPoints: [
+          "Protege tu API key: variable de entorno, archivo .env en el .gitignore y nunca en el código ni en el frontend. Si se filtra, revócala y crea otra de inmediato.",
+          "No compartas datos sensibles en un prompt: contraseñas, tokens, datos personales de clientes o leads, información confidencial de la empresa. Envía solo lo mínimo necesario.",
+          "Revisa las políticas de datos de tu cuenta y plan antes de ingresar información de la empresa, porque cambian según el tipo de cuenta.",
+          "Verifica siempre: contrasta datos, ejecuta y prueba el código generado, y revisa las fuentes. La responsabilidad del resultado es tuya.",
+          "Si no puedes explicar el código que generó la IA, no lo subas.",
+          "Controla costos y límites: limita la longitud de la entrada y de la salida y respeta los límites de uso de tu plan.",
+          "Maneja los errores: fallos de red, límite excedido, respuestas vacías o bloqueadas. La app no debe romperse si la IA falla.",
+          "Evalúa con un conjunto de pruebas: guarda de 5 a 10 casos de ejemplo y vuelve a probarlos cada vez que cambies el prompt o el modelo.",
+          "Cuida el sesgo: los modelos pueden reflejar sesgos. Revisa con especial cuidado los textos que afecten a personas, como el feedback sobre un pasante.",
+          "Sé transparente: indica en tu equipo cuándo y cómo usaste IA, y deja que un humano apruebe lo que se muestra como evaluación oficial.",
+        ],
+        codeTitle: "Checklist de seguridad antes de hacer commit",
+        codeLanguage: "text",
+        codeSnippet: `===== .gitignore =====
+node_modules/
+.env
+.env.local
+
+===== .env.example (SÍ se sube a Git, sin secretos reales) =====
+GEMINI_API_KEY=pega_aqui_tu_clave_de_AI_Studio
+# Ejemplo de modelo: gemini-3.7-flash (confirma el vigente en AI Studio)
+GEMINI_MODEL=pega_aqui_el_ID_del_modelo
+
+===== Revisión antes de subir tu código =====
+[ ] La API key no aparece en ningún archivo del proyecto
+[ ] Ninguna variable de Gemini usa el prefijo NEXT_PUBLIC_
+[ ] El archivo .env.local está en el .gitignore
+[ ] La llamada a Gemini se hace solo desde el servidor
+[ ] La entrada se valida (tipo y longitud máxima) antes de llamar al modelo
+[ ] La respuesta de la IA se valida antes de mostrarla o guardarla
+[ ] Los errores se registran en el servidor y el usuario recibe un mensaje genérico
+[ ] No se envían datos sensibles ni innecesarios en el prompt
+[ ] Probé el prompt con al menos 5 casos distintos, incluido uno difícil
+
+===== Si subiste una clave por error =====
+1. Revócala de inmediato en Google AI Studio y crea una nueva
+2. Actualiza tu .env.local con la clave nueva
+3. Avisa a tu mentor
+(Borrar el commit no alcanza: la clave queda en el historial de Git)`,
       },
     ],
-    practiceTitle: "Ejercicio de integración con Gemini Studio",
+    practiceTitle: "Reto: asistente de feedback con Gemini",
     practiceDescription:
-      "Prototipa un prompt con System Instructions en Google AI Studio para generar retroalimentación técnica estructurada y documenta cómo integrarlo de forma segura desde un endpoint de servidor.",
+      "Construye un endpoint en Next.js que reciba la descripción de un entregable (por ejemplo, el de otro módulo) y devuelva retroalimentación estructurada generada con Gemini. Prototipa primero el prompt en Google AI Studio con instrucciones de sistema y pruébalo con al menos 5 entradas distintas. Luego impleméntalo en un Route Handler (POST /api/feedback-ai) que valide la entrada y la salida con Zod, mantenga la API key solo en el servidor y maneje los errores. Agrega una pequeña interfaz con un formulario controlado que muestre el resumen, las fortalezas y las mejoras, con estados de carga y error. Finalmente, documenta tu prompt y las limitaciones que encontraste en el README.",
     practiceChecklist: [
-      "Diseñé un prompt con rol, contexto, restricciones y salida estructurada en Gemini Studio.",
-      "Verifiqué que la API Key se mantenga exclusivamente en el servidor y fuera de Git.",
-      "Documenté casos borde y buenas prácticas de validación de respuestas de IA.",
+      "Prototipe el prompt en Google AI Studio con instrucciones de sistema, formato de salida en JSON y al menos 5 entradas de prueba distintas.",
+      "Cree la API key, guárdela en .env.local junto con GEMINI_MODEL, y compruebe que el .env.local esté en el .gitignore y que no use el prefijo NEXT_PUBLIC_.",
+      "Implemente el Route Handler POST /api/feedback-ai que llame a Gemini solo desde el servidor con el SDK @google/genai.",
+      "Valide la entrada con Zod (tipo y longitud) y responda 400 si es inválida.",
+      "Valide la respuesta del modelo con un esquema Zod y responda 502 con un mensaje genérico si falla, registrando el detalle solo en el servidor.",
+      "Cree un formulario controlado que llame al endpoint y muestre resumen, fortalezas y mejoras, con estados de carga y de error.",
+      "Documente en el README el prompt final, cómo ejecutar el proyecto y al menos dos limitaciones o casos borde encontrados.",
     ],
-    evidencePlaceholder: "Enlace a tu ejercicio de integración o resumen del prompt validado en Gemini Studio",
+    evidencePlaceholder: "Enlace al repositorio con tu endpoint y el README con el prompt documentado",
     quiz: [
       {
         id: "ai-q1",
-        question: "¿Dónde debe almacenarse y utilizarse la GEMINI_API_KEY en un proyecto Next.js?",
+        question: "¿Qué es un prompt?",
         options: [
-          "En código cliente con NEXT_PUBLIC_GEMINI_API_KEY.",
-          "Exclusivamente en variables de entorno del servidor (Route Handlers / Server Actions) y nunca en Git.",
-          "Escrita directamente en un botón del componente Login.",
+          "Una clave secreta de la API.",
+          "La instrucción o entrada que se le da al modelo para que genere una respuesta.",
+          "Un tipo de modelo de Google.",
         ],
         correctIndex: 1,
-        explanation: "Mantener la API key solo en el servidor evita que terceros extraigan y abusen de tu cuota.",
+        explanation: "El prompt es lo que le pides al modelo. La calidad de la respuesta depende en gran parte de qué tan claro y completo sea.",
       },
       {
         id: "ai-q2",
-        question: "¿Qué práctica mejora más la consistencia de respuestas técnicas en Gemini Studio?",
+        question: "¿Para qué sirve principalmente Google AI Studio?",
         options: [
-          "Escribir prompts de una sola palabra sin contexto.",
-          "Usar System Instructions claras, ejemplos de formato esperado y temperatura baja.",
-          "Subir la temperatura al máximo para obtener respuestas aleatorias.",
+          "Para experimentar con Gemini, ajustar prompts y obtener una API key.",
+          "Para alojar bases de datos relacionales.",
+          "Para reemplazar el control de versiones con Git.",
         ],
-        correctIndex: 1,
-        explanation: "Instrucciones estructuradas y baja temperatura producen salidas predecibles y útiles.",
+        correctIndex: 0,
+        explanation: "AI Studio es el espacio web para probar prompts y parámetros sin escribir código, y desde donde se genera la API key.",
       },
       {
         id: "ai-q3",
-        question: "¿Qué precaución debes tener con los datos antes de enviarlos a un modelo de IA?",
+        question: "¿Qué es una alucinación en un modelo de IA?",
         options: [
-          "No incluir contraseñas, tokens privados ni información confidencial innecesaria y validar siempre la salida.",
-          "Enviar toda la base de datos de producción en cada prompt.",
-          "Confiar en la respuesta sin revisarla ni validar tipos.",
+          "Un error de conexión a internet.",
+          "Una respuesta inventada que suena convincente.",
+          "Una respuesta demasiado corta.",
+        ],
+        correctIndex: 1,
+        explanation: "Los modelos predicen texto probable, no verifican hechos, por eso pueden inventar datos con total seguridad. De ahí la importancia de verificar.",
+      },
+      {
+        id: "ai-q4",
+        question: "¿Qué función cumplen las system instructions?",
+        options: [
+          "Borran el historial de la conversación.",
+          "Definen reglas persistentes como el rol, el tono y las restricciones del modelo.",
+          "Aumentan la velocidad de la conexión.",
+        ],
+        correctIndex: 1,
+        explanation: "Las instrucciones de sistema separan las reglas fijas del dato variable de cada llamada y se mantienen durante toda la sesión.",
+      },
+      {
+        id: "ai-q5",
+        question: "Vas a usar el modelo para clasificar tickets en categorías. ¿Qué temperatura conviene?",
+        options: [
+          "Baja, porque se busca una respuesta predecible y consistente.",
+          "Alta, para que cada clasificación sea más creativa.",
+          "Da igual: la temperatura no afecta las respuestas.",
         ],
         correctIndex: 0,
-        explanation: "Proteger la privacidad de datos y validar las respuestas son pilares de buenas prácticas con IA.",
+        explanation: "En tareas deterministas como clasificar o extraer datos conviene una temperatura baja. La alta se reserva para tareas creativas.",
+      },
+      {
+        id: "ai-q6",
+        question: "¿Qué es un token?",
+        options: [
+          "Una contraseña de usuario.",
+          "Un comando de Git.",
+          "Una unidad de texto que procesa el modelo y que suele determinar el costo y los límites.",
+        ],
+        correctIndex: 2,
+        explanation: "El modelo divide el texto en tokens. Se usan para medir la entrada y la salida, y por eso conviene limitar su longitud.",
+      },
+      {
+        id: "ai-q7",
+        question: "¿Qué es un prompt few-shot?",
+        options: [
+          "Uno que incluye ejemplos de entrada y salida para mostrar el resultado esperado.",
+          "Uno de menos de cinco palabras.",
+          "Uno que se envía varias veces seguidas.",
+        ],
+        correctIndex: 0,
+        explanation: "Dar uno o dos ejemplos suele mejorar la consistencia del formato más que agregar más texto de instrucciones.",
+      },
+      {
+        id: "ai-q8",
+        question: "¿Cuál de estos prompts es mejor?",
+        options: [
+          "Hazme un texto de marketing.",
+          "Eres redactor de marketing. Escribe 3 asuntos de correo, de máximo 50 caracteres, para lanzar una app de finanzas. Devuélvelos en una lista.",
+          "Escribe correos.",
+        ],
+        correctIndex: 1,
+        explanation: "El segundo define rol, tarea, restricciones y formato de salida, así que el modelo no tiene que adivinar nada.",
+      },
+      {
+        id: "ai-q9",
+        question: "¿Por qué conviene pedir un formato de salida explícito?",
+        options: [
+          "Para que el modelo no tenga que adivinar la estructura y tu código pueda procesar la respuesta.",
+          "Para que la respuesta sea más lenta.",
+          "Porque el modelo no entiende texto libre.",
+        ],
+        correctIndex: 0,
+        explanation: "Un formato definido hace la respuesta predecible, lo que es clave cuando otro programa va a leerla.",
+      },
+      {
+        id: "ai-q10",
+        question: "Necesitas resumir un texto, clasificarlo y redactar una respuesta. ¿Qué estrategia ayuda más?",
+        options: [
+          "Escribir todo el prompt en mayúsculas.",
+          "Hacerlo en un solo mensaje vago.",
+          "Dividir la tarea en pasos o prompts encadenados que puedas probar por separado.",
+        ],
+        correctIndex: 2,
+        explanation: "Las tareas complejas se resuelven mejor en pasos pequeños, que además son más fáciles de probar y corregir.",
+      },
+      {
+        id: "ai-q11",
+        question: "¿Dónde debe guardarse y usarse la GEMINI_API_KEY en un proyecto Next.js?",
+        options: [
+          "En una variable con el prefijo NEXT_PUBLIC_ para que el frontend pueda usarla.",
+          "Escrita directamente en un componente del frontend.",
+          "En una variable de entorno de servidor, usada solo en Route Handlers o Server Actions, y nunca en Git.",
+        ],
+        correctIndex: 2,
+        explanation: "El prefijo NEXT_PUBLIC_ expone la variable al navegador. La clave debe vivir únicamente en el servidor.",
+      },
+      {
+        id: "ai-q12",
+        question: "Subiste tu API key por accidente a un repositorio público. ¿Qué haces primero?",
+        options: [
+          "Borrar el commit y no hacer nada más.",
+          "Revocar la clave y generar una nueva.",
+          "Esperar a ver si alguien la usa.",
+        ],
+        correctIndex: 1,
+        explanation: "Aunque borres el commit, la clave queda en el historial y puede haber sido copiada. Hay que revocarla y crear otra de inmediato.",
+      },
+      {
+        id: "ai-q13",
+        question: "¿Por qué la llamada a Gemini debe hacerse desde el backend y no desde el navegador?",
+        options: [
+          "Porque el navegador no soporta fetch.",
+          "Porque todo lo que corre en el navegador es visible, así que expondrías la clave y tu cuota.",
+          "Para que la respuesta del modelo llegue más rápido.",
+        ],
+        correctIndex: 1,
+        explanation: "Cualquier persona puede inspeccionar el código y las peticiones del navegador. Si la clave está ahí, puede ser copiada y usada.",
+      },
+      {
+        id: "ai-q14",
+        question: "¿Cuál de estos datos NO debes enviar en un prompt?",
+        options: [
+          "Una pregunta general sobre un concepto.",
+          "Un fragmento de código público de ejemplo.",
+          "Contraseñas, tokens o datos personales de clientes.",
+        ],
+        correctIndex: 2,
+        explanation: "Envía solo lo mínimo necesario. Los datos sensibles y la información confidencial no deben salir de tus sistemas sin autorización.",
+      },
+      {
+        id: "ai-q15",
+        question: "Tu endpoint recibe un JSON generado por el modelo. ¿Qué haces con él antes de usarlo?",
+        options: [
+          "Mostrarlo directamente: el modelo siempre respeta el formato.",
+          "Parsearlo y validarlo con un esquema (por ejemplo Zod), manejando el caso en que sea inválido.",
+          "Ignorar los errores y mostrar lo que haya.",
+        ],
+        correctIndex: 1,
+        explanation: "La IA es una sugerencia, no una garantía. Aunque se pida JSON, el contenido puede venir incompleto o con otra forma, así que se valida igual que cualquier entrada externa.",
+      },
+      {
+        id: "ai-q16",
+        question: "¿Qué configuras en la llamada a la API para pedir que la respuesta salga como JSON?",
+        options: [
+          "responseMimeType con el valor application/json en la configuración.",
+          "Cambiar el método de la petición a PATCH.",
+          "Subir la temperatura al máximo.",
+        ],
+        correctIndex: 0,
+        explanation: "La salida estructurada mejora el formato, pero sigue siendo necesario validar el contenido de la respuesta.",
+      },
+      {
+        id: "ai-q17",
+        question: "La llamada a Gemini falla o se excede el límite de uso. ¿Cómo debe responder tu endpoint?",
+        options: [
+          "Enviando al usuario el error completo con el stack.",
+          "Registrando el detalle en el servidor y devolviendo un mensaje genérico con un código de error adecuado.",
+          "Dejando la petición colgada sin responder.",
+        ],
+        correctIndex: 1,
+        explanation: "El detalle interno solo sirve al equipo. Al usuario se le da un mensaje genérico para no filtrar información y para que la app no se rompa.",
+      },
+      {
+        id: "ai-q18",
+        question: "Cambiaste el prompt y quieres saber si mejoró. ¿Qué haces?",
+        options: [
+          "Probarlo con un conjunto fijo de casos de ejemplo y comparar los resultados.",
+          "Confiar en tu intuición con una sola prueba.",
+          "Borrar los casos anteriores para no confundirte.",
+        ],
+        correctIndex: 0,
+        explanation: "Un conjunto fijo de casos permite comparar de forma objetiva antes y después de cada cambio, y detectar si algo que funcionaba dejó de funcionar.",
+      },
+      {
+        id: "ai-q19",
+        question: "La IA generó código para tu tarea. ¿Qué haces antes de entregarlo?",
+        options: [
+          "Subirlo directamente: la IA no se equivoca.",
+          "Borrar los comentarios para que parezca tuyo.",
+          "Entenderlo, ejecutarlo y probarlo.",
+        ],
+        correctIndex: 2,
+        explanation: "La responsabilidad del resultado es tuya. Si no puedes explicar el código, no debes subirlo.",
+      },
+      {
+        id: "ai-q20",
+        question: "¿Cuál es la mejor actitud al usar IA en tu pasantía?",
+        options: [
+          "Ocultar que la usaste.",
+          "Usarla como asistente, verificar sus resultados y ser transparente sobre su uso.",
+          "Aceptar siempre la primera respuesta.",
+        ],
+        correctIndex: 1,
+        explanation: "La IA acelera tu trabajo, pero no reemplaza tu criterio. Verifica, entiende lo que entregas y comunica con transparencia cuándo la usaste.",
       },
     ],
     resources: [
       { label: "Google AI Studio", url: "https://aistudio.google.com/", type: "Referencia" },
-      { label: "Documentación de Gemini API", url: "https://ai.google.dev/gemini-api/docs", type: "Documentación" },
+      { label: "Documentación oficial de la API de Gemini", url: "https://ai.google.dev/gemini-api/docs", type: "Documentación" },
+      { label: "Guía de inicio rápido de la API de Gemini", url: "https://ai.google.dev/gemini-api/docs/quickstart", type: "Guía" },
     ],
   },
 ];

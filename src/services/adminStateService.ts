@@ -658,6 +658,41 @@ export const AdminStateService = {
     };
   },
 
+  respondAgendaMeeting(
+    eventId: string,
+    participantEmail: string,
+    response: "accepted" | "declined" | "maybe"
+  ): void {
+    const agenda = this.getAgenda();
+
+    const next = agenda.map((event) => {
+      if (event.id !== eventId || !event.participants) {
+        return event;
+      }
+
+      return {
+        ...event,
+        participants: event.participants.map((participant) =>
+          participant.email.toLowerCase() === participantEmail.toLowerCase()
+            ? {
+                ...participant,
+                response,
+                respondedAt: Date.now(),
+              }
+            : participant
+        ),
+      };
+    });
+
+    safeSet(STORAGE_KEYS.AGENDA, next);
+    void postLiveAction({
+      type: "respond_agenda_meeting",
+      eventId,
+      participantEmail,
+      response,
+    });
+  },
+
   // Departamentos fijos configurados
   getDepartments(): string[] {
     return [...INITIAL_DEPARTMENTS];

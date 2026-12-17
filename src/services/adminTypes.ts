@@ -84,6 +84,18 @@ export interface PasanteUser {
   id: string;
   name: string;
   email: string;
+  birthdayProfile?: {
+    fullName: string;
+    email: string;
+    birthDate: string;
+    jobTitle: string;
+    department: string;
+    celebrationPreference:
+      | "celebracion_empresa"
+      | "saludo"
+      | "sin_celebracion"
+      | "dia_libre";
+  };
   role: "pasante";
   status: UserStatus;
   department: string;
@@ -275,7 +287,7 @@ export interface AgendaEvent {
   time: string;
   title: string;
   description?: string;
-  type: "actividad" | "entrega" | "mentoria" | "equipo";
+  type: "actividad" | "entrega" | "mentoria" | "equipo" | "reunion";
   department: string;
   authorName: string;
   authorEmail: string;
@@ -283,6 +295,24 @@ export interface AgendaEvent {
   targetPasanteEmail?: string; // "all" o correo específico del pasante
   completed?: boolean;
   createdAt?: number;
+  meeting?: MeetingDetails;
+  participants?: MeetingParticipant[];
+}
+
+type MeetingResponse = "pending" | "accepted" | "declined" | "maybe";
+
+interface MeetingParticipant {
+  email: string;
+  name: string;
+  response: MeetingResponse;
+  respondedAt?: number;
+}
+
+interface MeetingDetails {
+  location?: string;
+  meetingUrl?: string;
+  durationMinutes?: number;
+  reminderMinutes?: number[];
 }
 
 export interface RankingEntry {
