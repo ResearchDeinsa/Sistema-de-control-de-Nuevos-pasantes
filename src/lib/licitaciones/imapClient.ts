@@ -285,7 +285,8 @@ export async function syncWebmailReadOnly(params: {
       spamCount: 0,
       newLicitaciones: [],
       newSeenKeys: [],
-      error: "El servicio de monitoreo de correo está pendiente de inicialización en el servidor.",
+      error:
+        "Faltan las variables WEBMAIL_IMAP_USER y WEBMAIL_IMAP_PASS en Vercel (Settings -> Environment Variables).",
     };
   }
 
