@@ -23,7 +23,7 @@ export default function PasanteChatPage() {
   const [resolvedEmail, setResolvedEmail] = useState("");
   const [resolvedName, setResolvedName] = useState("");
   const ensuredRef = useRef(false);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const resolveIdentity = () => {
@@ -131,8 +131,14 @@ export default function PasanteChatPage() {
     ) {
       return true;
     }
-    // Compatibilidad con mensajes anteriores enviados al supervisor global
-    if (isAllDepartmentsSector(leader.sector) && m.receiverId === "lider-carlos") {
+    // Compatibilidad con mensajes enviados al supervisor global o desde Super Admin
+    if (
+      isAllDepartmentsSector(leader.sector) &&
+      (m.receiverId === "lider-carlos" ||
+        sEmail === "superadmin@gmail.com" ||
+        rEmail === "superadmin@gmail.com" ||
+        m.senderRole === "superadmin")
+    ) {
       return true;
     }
     return false;
@@ -156,7 +162,10 @@ export default function PasanteChatPage() {
   }, [messages, myId, myEmail, selectedLeader]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = messagesScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [threadMessages.length, selectedLeader?.id]);
 
   const handleSend = (e: React.FormEvent) => {
@@ -198,7 +207,7 @@ export default function PasanteChatPage() {
 
   return (
     <div className="mx-auto flex h-[calc(100vh-140px)] max-w-4xl flex-col overflow-hidden rounded-3xl border border-[#EAE5DB] bg-white shadow-sm">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE5DB] bg-[#FAF7F2] px-6 py-4">
+      <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-[#EAE5DB] bg-[#FAF7F2] px-6 py-4">
         <div className="flex items-center gap-3">
           <div className="flex h-11 w-11 items-center justify-center rounded-2xl bg-[#111827] text-white font-bold shadow-xs">
             {(selectedLeader?.name || "L").charAt(0).toUpperCase()}
@@ -233,7 +242,7 @@ export default function PasanteChatPage() {
       </div>
 
       {/* Selector de líderes reales del departamento (1, 2, 3 o más) */}
-      <div className="flex flex-wrap items-center gap-2 border-b border-[#EAE5DB] bg-white px-6 py-2.5">
+      <div className="shrink-0 flex flex-wrap items-center gap-2 border-b border-[#EAE5DB] bg-white px-6 py-2.5">
         <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#6C707A]">
           Líderes disponibles:
         </span>
@@ -284,7 +293,10 @@ export default function PasanteChatPage() {
         )}
       </div>
 
-      <div className="flex-1 overflow-y-auto bg-[#FAF8F5]/60 p-6 space-y-4">
+      <div
+        ref={messagesScrollRef}
+        className="min-h-0 flex-1 overflow-y-auto bg-[#FAF8F5]/60 p-6 space-y-4"
+      >
         {!selectedLeader ? (
           <div className="flex h-full flex-col items-center justify-center text-center">
             <MaterialIcon name="group" size={32} className="text-[#F05A28]" />
@@ -355,12 +367,11 @@ export default function PasanteChatPage() {
             );
           })
         )}
-        <div ref={bottomRef} />
       </div>
 
       <form
         onSubmit={handleSend}
-        className="flex items-center gap-3 border-t border-[#EAE5DB] bg-white p-4"
+        className="shrink-0 flex items-center gap-3 border-t border-[#EAE5DB] bg-white p-4"
       >
         <input
           type="text"

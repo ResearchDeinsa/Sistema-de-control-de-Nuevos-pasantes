@@ -19,7 +19,7 @@ export default function LiderChatPage() {
   const [filter, setFilter] = useState<ChatFilter>("Todos");
   const [search, setSearch] = useState("");
   const [draft, setDraft] = useState("");
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const messagesScrollRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     const params =
@@ -115,7 +115,10 @@ export default function LiderChatPage() {
   }, [messages, selectedPasante]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: "smooth" });
+    const el = messagesScrollRef.current;
+    if (el) {
+      el.scrollTop = el.scrollHeight;
+    }
   }, [conversation.length, selectedPasante?.id]);
 
   const handleSend = (e: React.FormEvent) => {
@@ -167,9 +170,9 @@ export default function LiderChatPage() {
         </span>
       </div>
 
-      <div className="grid h-[calc(100vh-220px)] min-h-[540px] grid-cols-1 overflow-hidden rounded-3xl border border-[#E5DDD5] bg-white shadow-sm lg:grid-cols-12">
-        <aside className="flex flex-col border-b border-[#E5DDD5] bg-[#FAF8F5] lg:col-span-4 lg:border-b-0 lg:border-r">
-          <div className="space-y-3 border-b border-[#E5DDD5] p-4">
+      <div className="grid h-[calc(100vh-220px)] min-h-[540px] max-h-[760px] grid-cols-1 grid-rows-[minmax(0,240px)_minmax(0,1fr)] lg:grid-rows-[minmax(0,1fr)] overflow-hidden rounded-3xl border border-[#E5DDD5] bg-white shadow-sm lg:grid-cols-12">
+        <aside className="flex min-h-0 h-full flex-col overflow-hidden border-b border-[#E5DDD5] bg-[#FAF8F5] lg:col-span-4 lg:border-b-0 lg:border-r">
+          <div className="shrink-0 space-y-3 border-b border-[#E5DDD5] p-4">
             <div className="relative">
               <MaterialIcon
                 name="search"
@@ -203,7 +206,7 @@ export default function LiderChatPage() {
             </div>
           </div>
 
-          <div className="flex-1 overflow-y-auto p-3 space-y-2">
+          <div className="min-h-0 flex-1 overflow-y-auto p-3 space-y-2">
             {filteredPasantes.length === 0 ? (
               <div className="rounded-2xl border border-dashed border-[#D6CFC7] p-6 text-center text-xs text-[#6B7280]">
                 No hay usuarios registrados en este filtro todavía.
@@ -266,7 +269,7 @@ export default function LiderChatPage() {
           </div>
         </aside>
 
-        <section className="flex flex-col bg-white lg:col-span-8">
+        <section className="flex min-h-0 h-full flex-col overflow-hidden bg-white lg:col-span-8">
           {!selectedPasante ? (
             <div className="flex flex-1 flex-col items-center justify-center p-8 text-center">
               <MaterialIcon name="chat" size={36} className="text-[#FF5400]" />
@@ -279,7 +282,7 @@ export default function LiderChatPage() {
             </div>
           ) : (
             <>
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD5] px-6 py-4">
+              <div className="shrink-0 flex flex-wrap items-center justify-between gap-3 border-b border-[#E5DDD5] px-6 py-4">
                 <div>
                   <div className="flex items-center gap-2">
                     <h2 className="text-base font-extrabold text-[#111827]">
@@ -340,7 +343,10 @@ export default function LiderChatPage() {
                 )}
               </div>
 
-              <div className="flex-1 overflow-y-auto bg-[#FAF8F5]/60 p-6 space-y-4">
+              <div
+                ref={messagesScrollRef}
+                className="min-h-0 flex-1 overflow-y-auto bg-[#FAF8F5]/60 p-6 space-y-4"
+              >
                 {conversation.length === 0 ? (
                   <div className="flex h-full flex-col items-center justify-center text-center">
                     <p className="text-sm font-bold text-[#111827]">
@@ -394,12 +400,11 @@ export default function LiderChatPage() {
                     );
                   })
                 )}
-                <div ref={bottomRef} />
               </div>
 
               <form
                 onSubmit={handleSend}
-                className="flex items-center gap-3 border-t border-[#E5DDD5] bg-white p-4"
+                className="shrink-0 flex items-center gap-3 border-t border-[#E5DDD5] bg-white p-4"
               >
                 <input
                   type="text"
