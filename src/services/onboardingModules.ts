@@ -2615,237 +2615,1398 @@ app.listen(env.PORT, () => {
     ],
   },
   {
-    id: "mod-4-supabase-firebase",
-    order: 4,
-    slug: "supabase-firebase",
-    technology: "Supabase / Firebase",
-    shortTitle: "Supabase / Firebase",
-    category: "Datos y Seguridad",
-    icon: "database",
-    accentColor: "#059669",
-    estimatedTime: "65 min",
-    whatInternLearns: "Base de datos, autenticación, reglas de seguridad (RLS / Firestore rules)",
-    suggestedFormat: "Tutorial + práctica de CRUD",
-    overview:
-      "Conecta tus aplicaciones a bases de datos reales en entornos de staging con Supabase (PostgreSQL + Auth + RLS) y comprende el modelo equivalente en Firebase (Firestore + Auth + Security Rules).",
-    objectives: [
-      "Modelar tablas relacionales y relaciones clave foránea en Supabase PostgreSQL.",
-      "Implementar flujos de autenticación de usuarios y lectura de sesión en servidor y cliente.",
-      "Configurar políticas Row Level Security (RLS) o reglas de Firestore para proteger cada fila.",
-      "Ejecutar operaciones CRUD completas con manejo de errores.",
-    ],
-    lessons: [
-      {
-        id: "sf-l1",
-        title: "Modelado de datos y operaciones CRUD en Supabase",
-        duration: "20 min",
-        summary:
-          "Supabase expone tu base PostgreSQL mediante un cliente tipado. Aprende a leer, insertar, actualizar y eliminar registros manejando siempre la propiedad error.",
-        keyPoints: [
-          "Trabaja siempre en un entorno de staging durante el onboarding, nunca contra producción.",
-          "Selecciona únicamente las columnas que necesitas con .select('id, name, status').",
-          "Revisa siempre el objeto error devuelto por cada consulta.",
-        ],
-        codeTitle: "Operaciones CRUD con el cliente de Supabase",
-        codeLanguage: "ts",
-        codeSnippet: `const supabase = await createClient();
+  id: "mod-4-supabase-firebase",
+  order: 4,
+  slug: "supabase-firebase",
+  technology: "Supabase / Firebase",
+  shortTitle: "Supabase / Firebase",
+  category: "Datos y Seguridad",
+  icon: "database",
+  accentColor: "#059669",
+  estimatedTime: "90 min",
+  whatInternLearns: "Base de datos, autenticación, reglas de seguridad (RLS / Firestore rules) con TypeScript",
+  suggestedFormat: "Tutorial interactivo + mini proyecto integrador (CRUD con autenticación)",
+  overview:
+    "Aprende a construir el backend de una aplicación sin montar tu propio servidor, usando Supabase (PostgreSQL) y Firebase (Cloud Firestore). Construirás de forma progresiva un gestor de tareas con autenticación de usuarios, operaciones CRUD tipadas con TypeScript y reglas de seguridad reales que garantizan que cada usuario solo pueda leer y modificar sus propios datos.",
+  objectives: [
+    "Distinguir el modelo relacional de Supabase (PostgreSQL) del modelo documental de Firebase (Cloud Firestore).",
+    "Configurar proyectos, SDKs y variables de entorno sin exponer claves secretas.",
+    "Implementar registro, inicio y cierre de sesión, y leer la sesión del usuario autenticado.",
+    "Ejecutar operaciones CRUD tipadas con TypeScript en Supabase y en Firebase.",
+    "Proteger los datos con Row Level Security (Supabase) o Firestore Security Rules (Firebase) y comprobarlo con pruebas.",
+  ],
+  lessons: [
+    {
+      id: "sf-l1",
+      title: "Fundamentos de BaaS y TypeScript (Supabase vs. Firebase)",
+      duration: "8 min",
+      summary:
+        "Para que una aplicación guarde datos, identifique usuarios y proteja la información, normalmente hace falta un backend: un servidor, una base de datos y mucho código de seguridad. Un BaaS (Backend-as-a-Service) te entrega todo eso como servicio y lo usas desde tu frontend con un SDK. Supabase y Firebase son dos de las plataformas más usadas. Las dos resuelven el mismo problema, pero con enfoques distintos: Supabase se apoya en una base de datos relacional (PostgreSQL) y Firebase en una base de datos de documentos (Cloud Firestore). En esta lección vamos a ver qué ofrece cada una, cuándo conviene elegir cada una y qué aporta TypeScript.",
+      keyPoints: [
+        "BaaS (Backend-as-a-Service): plataforma que ofrece base de datos, autenticación, almacenamiento de archivos y funciones listas para usar, sin construir ni mantener tu propio servidor.",
+        "Supabase: plataforma de código abierto construida sobre PostgreSQL. Incluye base de datos relacional, Auth, Storage, Realtime y Edge Functions. Se puede usar en la nube o auto-hospedar.",
+        "Firebase: plataforma de Google. Incluye Cloud Firestore (base NoSQL de documentos), Authentication, Storage, Cloud Functions y Hosting.",
+        "Diferencia clave: en Supabase los datos viven en tablas con filas y columnas, y puedes relacionarlas con claves foráneas y consultarlas con SQL. En Firebase los datos viven en documentos dentro de colecciones, con una estructura más flexible.",
+        "En ambas plataformas tu frontend se comunica directamente con la base de datos desde el navegador. Por eso la seguridad NO puede depender solo del frontend: se define en la propia base de datos con RLS (Supabase) o Security Rules (Firebase).",
+        "TypeScript aporta tipos para tus modelos de datos, las sesiones de usuario y las respuestas de los SDK. Te avisa de errores mientras programas, pero los tipos solo existen en desarrollo: no reemplazan la validación de datos ni las reglas de seguridad.",
+        "Criterio práctico: si tus datos tienen muchas relaciones y necesitas consultas flexibles, Supabase suele encajar mejor. Si tu modelo es simple, jerárquico o necesitas sincronización en tiempo real y soporte móvil muy maduro, Firebase es una excelente opción.",
+        "En este módulo construirás el mismo gestor de tareas con ambas plataformas. Elige una para tu proyecto final y usa la otra para comparar.",
+      ],
+      codeTitle: "Comparativa rápida y un modelo tipado con TypeScript",
+      codeLanguage: "ts",
+      codeSnippet: `// ===== Comparativa rápida =====
+//
+//                  Supabase                      Firebase
+//  Base de datos   PostgreSQL (relacional)       Cloud Firestore (NoSQL documental)
+//  Unidad de dato  Fila en una tabla             Documento en una colección
+//  Consultas       SQL / cliente supabase-js     Cliente firebase (query, where...)
+//  Relaciones      Claves foráneas y JOIN        Se desnormaliza o se usan referencias
+//  Seguridad       Row Level Security (RLS)      Firestore Security Rules
+//  Código abierto  Sí                            No
+//
+// ===== Un modelo tipado con TypeScript =====
+// Describe la forma de una tarea. Lo usaremos en todo el módulo.
+export interface Tarea {
+  id: string;
+  titulo: string;
+  descripcion?: string;
+  completada: boolean;
+  creadaEn: string; // fecha en formato ISO
+}
 
-// Leer progreso del usuario autenticado
-const { data, error } = await supabase
-  .from("onboarding_progress")
-  .select("module_id, status, updated_at")
-  .eq("user_id", user.id);
+// Los tipos ayudan en desarrollo: el editor te avisa de este error
+const tarea: Tarea = {
+  id: "1",
+  titulo: "Aprender RLS",
+  completada: "no", // Error: 'string' no es asignable a 'boolean'
+  creadaEn: new Date().toISOString(),
+};
 
-if (error) throw new Error(error.message);`,
-      },
-      {
-        id: "sf-l2",
-        title: "Autenticación y gestión de sesiones",
-        duration: "20 min",
-        summary:
-          "Usa Supabase Auth o Firebase Auth para gestionar registros, inicios de sesión, actualización de perfil y cierre de sesión sin construir criptografía desde cero.",
-        keyPoints: [
-          "En Next.js App Router, valida la sesión en servidor con createServerClient y cookies.",
-          "Actualiza metadatos del usuario con supabase.auth.updateUser({ data }).",
-          "Al cerrar sesión con supabase.auth.signOut(), redirige y refresca el enrutador.",
-        ],
-      },
-      {
-        id: "sf-l3",
-        title: "Reglas de seguridad: RLS en Supabase y Firestore Rules",
-        duration: "25 min",
-        summary:
-          "La seguridad real vive en la base de datos, no solo en el frontend. Con Row Level Security (RLS) garantizas que un pasante únicamente vea y edite su propio progreso.",
-        keyPoints: [
-          "Activa ENABLE ROW LEVEL SECURITY en todas las tablas con datos de usuario.",
-          "Usa auth.uid() = user_id en políticas SELECT y UPDATE para usuarios pasantes.",
-          "En Firebase Firestore, aplica reglas equivalentes comparando request.auth.uid con el propietario del documento.",
-        ],
-        codeTitle: "Política RLS en PostgreSQL (Supabase)",
-        codeLanguage: "sql",
-        codeSnippet: `ALTER TABLE onboarding_progress ENABLE ROW LEVEL SECURITY;
+// Pero ojo: los tipos NO existen en producción.
+// Un cliente externo puede enviar cualquier cosa directamente a la base de datos.
+// Por eso hacen falta también validación y reglas de seguridad.`,
+    },
+    {
+      id: "sf-l2",
+      title: "Modelos de datos: SQL relacional vs. NoSQL documental",
+      duration: "10 min",
+      summary:
+        "Antes de escribir código hay que decidir cómo se guardan los datos. En un modelo relacional (PostgreSQL) defines tablas con columnas fijas y cada fila representa un registro. En un modelo documental (Cloud Firestore) guardas documentos con campos flexibles dentro de colecciones. No hay uno mejor que otro: cambian la forma de modelar, de consultar y de aplicar la seguridad. En esta lección vamos a modelar la misma tarea en ambos mundos para que veas las diferencias.",
+      keyPoints: [
+        "Modelo relacional: una tabla tiene columnas con tipo definido (uuid, text, boolean, timestamptz). Cada fila es un registro. Una clave primaria (PRIMARY KEY) identifica cada fila y una clave foránea (REFERENCES) la relaciona con otra tabla.",
+        "En Supabase, los usuarios autenticados viven en la tabla auth.users. Tu tabla de tareas guarda una columna user_id que apunta al id del usuario dueño de la tarea.",
+        "Modelo documental: una colección es un contenedor de documentos organizados jerárquicamente (por ejemplo, la colección tareas). Cada documento tiene un docId y campos. Un documento puede tener subcolecciones.",
+        "En Firestore no hay esquema fijo: dos documentos de la misma colección pueden tener campos distintos. Eso da flexibilidad, pero te obliga a ser disciplinado y a validar la estructura (con reglas y con código).",
+        "Firestore no tiene JOIN. Si necesitas datos de dos entidades, guardas una copia de lo que necesitas dentro del documento (desnormalización) o haces dos consultas.",
+        "Vincula siempre cada registro con su dueño: user_id en Supabase y ownerId en Firebase. Esa propiedad es la base de toda la seguridad por usuario.",
+        "Convención útil: en SQL se acostumbra usar snake_case (user_id, creada_en) y en Firestore camelCase (ownerId, creadaEn). Lo importante es que el equipo sea consistente.",
+        "Las consultas de Firestore deben filtrar sobre una colección y algunas combinaciones requieren un índice compuesto. Si falta, el error en la consola incluye un enlace para crearlo con un clic.",
+      ],
+      codeTitle: "La misma tarea en PostgreSQL y en Firestore",
+      codeLanguage: "sql",
+      codeSnippet: `-- ===== SUPABASE: tabla relacional (SQL Editor de Supabase) =====
+create table public.tareas (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null default auth.uid()
+              references auth.users (id) on delete cascade,
+  titulo      text not null check (char_length(titulo) >= 3),
+  descripcion text,
+  completada  boolean not null default false,
+  creada_en   timestamptz not null default now()
+);
 
-CREATE POLICY "Pasante lee su propio progreso"
-ON onboarding_progress
-FOR SELECT
-USING (auth.uid() = user_id);`,
-      },
-    ],
-    practiceTitle: "Práctica de CRUD seguro con RLS",
-    practiceDescription:
-      "Crea una tabla de práctica en tu proyecto de staging en Supabase (o colección en Firebase), habilita RLS/Security Rules y ejecuta un CRUD completo verificado para el usuario autenticado.",
-    practiceChecklist: [
-      "Creé el esquema de datos en entorno staging con claves primarias claras.",
-      "Habilité RLS / reglas de seguridad restringiendo el acceso por auth.uid().",
-      "Probé operaciones de lectura, creación, actualización y borrado con manejo de errores.",
-    ],
-    evidencePlaceholder: "Enlace al repositorio con tu código CRUD o captura de políticas RLS",
-    quiz: [
-      {
-        id: "sf-q1",
-        question: "¿Qué garantiza Row Level Security (RLS) en Supabase?",
-        options: [
-          "Que el sitio cargue fuentes de Google más rápido.",
-          "Que cada consulta a la base de datos valide a nivel de fila qué registros puede leer o modificar el usuario.",
-          "Que cualquier visitante anónimo pueda borrar tablas.",
-        ],
-        correctIndex: 1,
-        explanation: "RLS aplica control de acceso directamente en PostgreSQL para cada operación SQL.",
-      },
-      {
-        id: "sf-q2",
-        question: "¿Qué función devuelve el identificador del usuario autenticado dentro de una política RLS en Supabase?",
-        options: ["auth.uid()", "window.userId", "process.env.USER"],
-        correctIndex: 0,
-        explanation: "auth.uid() extrae el UUID del token JWT del usuario autenticado en la sesión actual.",
-      },
-      {
-        id: "sf-q3",
-        question: "¿Sobre qué entorno debes realizar las prácticas de conexión a base de datos durante el onboarding?",
-        options: [
-          "Directamente en la base de datos de producción con clientes reales.",
-          "Siempre en un entorno de staging o pruebas aislado.",
-          "En un archivo de texto sin respaldo.",
-        ],
-        correctIndex: 1,
-        explanation: "Nunca se realizan pruebas de onboarding sobre datos de producción; siempre se usa staging.",
-      },
-    ],
-    resources: [
-      { label: "Documentación de Supabase RLS", url: "https://supabase.com/docs/guides/database/postgres/row-level-security", type: "Documentación" },
-      { label: "Reglas de seguridad de Firebase Firestore", url: "https://firebase.google.com/docs/firestore/security/get-started", type: "Documentación" },
-    ],
+-- Una fila de ejemplo:
+-- id: 7c1a...  | user_id: 3f9b... | titulo: Estudiar RLS | completada: false
+
+-- ===== FIREBASE: colección "tareas" en Cloud Firestore =====
+-- Cada documento tiene un docId automático y estos campos (formato JSON):
+--
+-- tareas/ (colección)
+--   └── aB3xK9... (documento)
+--         {
+--           "ownerId": "uid-del-usuario-autenticado",
+--           "titulo": "Estudiar Security Rules",
+--           "descripcion": "Repasar request.auth",
+--           "completada": false,
+--           "creadaEn": <Timestamp del servidor>
+--         }
+--
+-- Una subcolección sería: tareas/aB3xK9.../comentarios/{comentarioId}`,
+    },
+    {
+      id: "sf-l3",
+      title: "Configuración de proyectos, SDKs y variables de entorno",
+      duration: "10 min",
+      summary:
+        "Para conectar tu aplicación con Supabase o Firebase necesitas tres cosas: un proyecto creado en la plataforma, el SDK instalado en tu código y las credenciales guardadas como variables de entorno. Lo más importante es distinguir qué claves pueden estar en el navegador y cuáles son secretas y jamás deben salir del servidor. En esta lección vamos a configurar ambos proyectos de práctica en un entorno de pruebas (staging), nunca en producción.",
+      keyPoints: [
+        "Durante el onboarding trabaja siempre con proyectos de prueba o staging, nunca con datos de producción.",
+        "Supabase: crea un proyecto desde el Dashboard. Para el cliente del navegador usa la URL del proyecto y la clave publishable (sb_publishable_...), que tiene privilegios bajos y está pensada para estar en el frontend.",
+        "Supabase también tiene una clave secret (sb_secret_...) con acceso total que ignora las políticas RLS. Solo se usa en servidores que controlas y jamás con prefijo NEXT_PUBLIC_ ni dentro del código del cliente. Los proyectos más antiguos usan los nombres anon (equivale a publishable) y service_role (equivale a secret), que están siendo reemplazados por las nuevas claves.",
+        "Firebase: crea un proyecto en la consola, registra una app web y copia el objeto de configuración (firebaseConfig). Esos valores NO son secretos: identifican tu proyecto, y lo que protege tus datos son las Security Rules.",
+        "En Next.js, solo las variables con prefijo NEXT_PUBLIC_ llegan al navegador. Todo lo que no tenga ese prefijo se queda en el servidor.",
+        "Guarda las variables en .env.local, agrega ese archivo al .gitignore y sube un .env.example con los nombres de las variables y valores de ejemplo, sin secretos reales.",
+        "Crea el cliente una sola vez en un archivo (por ejemplo lib/supabase.ts) y reutilízalo en toda la aplicación, en vez de crear uno nuevo en cada componente.",
+        "Con la CLI de Supabase puedes generar los tipos de TypeScript a partir de tu esquema real (supabase gen types typescript) y pasarlos al cliente con createClient<Database>, para que cada consulta quede tipada.",
+      ],
+      codeTitle: "Instalación, variables de entorno y clientes tipados",
+      codeLanguage: "ts",
+      codeSnippet: `// ===== En la terminal =====
+// npm install @supabase/supabase-js
+// npm install firebase
+//
+// Generar los tipos de Supabase a partir de tu esquema (requiere la CLI de Supabase):
+// npx supabase gen types typescript --project-id TU_PROJECT_REF > types/database.ts
+
+// ===== .env.local (NO se sube a Git) =====
+// NEXT_PUBLIC_SUPABASE_URL=https://tu-proyecto.supabase.co
+// NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_xxxxxxxx
+//
+// NEXT_PUBLIC_FIREBASE_API_KEY=xxxxxxxx
+// NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN=tu-proyecto.firebaseapp.com
+// NEXT_PUBLIC_FIREBASE_PROJECT_ID=tu-proyecto
+// NEXT_PUBLIC_FIREBASE_APP_ID=xxxxxxxx
+//
+// # Solo servidor (sin NEXT_PUBLIC_). Úsala únicamente en código de servidor.
+// SUPABASE_SECRET_KEY=sb_secret_xxxxxxxx
+
+// ===== .gitignore =====
+// .env.local
+
+// ===== lib/supabase.ts =====
+import { createClient } from "@supabase/supabase-js";
+import type { Database } from "@/types/database";
+
+export const supabase = createClient<Database>(
+  process.env.NEXT_PUBLIC_SUPABASE_URL!,
+  process.env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY!
+);
+
+// Tipo cómodo para una fila de la tabla tareas
+export type Tarea = Database["public"]["Tables"]["tareas"]["Row"];
+
+// ===== lib/firebase.ts =====
+import { initializeApp, getApps, getApp } from "firebase/app";
+import { getAuth } from "firebase/auth";
+import { getFirestore } from "firebase/firestore";
+
+const firebaseConfig = {
+  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY,
+  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN,
+  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID,
+  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID,
+};
+
+// getApps evita inicializar la app dos veces (útil con el modo desarrollo de Next.js)
+const app = getApps().length ? getApp() : initializeApp(firebaseConfig);
+
+export const auth = getAuth(app);
+export const db = getFirestore(app);`,
+    },
+    {
+      id: "sf-l4",
+      title: "Autenticación de usuarios: registro, sesión y tokens",
+      duration: "12 min",
+      summary:
+        "La autenticación responde a la pregunta quién es el usuario. Tanto Supabase Auth como Firebase Authentication se encargan de lo delicado (guardar contraseñas de forma segura, emitir tokens, renovarlos) para que no tengas que construir criptografía desde cero. Cuando un usuario inicia sesión recibe un token firmado (un JWT en Supabase, un ID token en Firebase) que el SDK adjunta automáticamente a cada petición. La base de datos usa ese token para saber quién llama, y esa es la pieza que hace posibles las reglas de seguridad. En esta lección vamos a registrar usuarios, iniciar y cerrar sesión, y leer la sesión actual.",
+      keyPoints: [
+        "Flujo completo: registro (crear la cuenta), inicio de sesión (obtener un token), uso de la sesión (el SDK envía el token en cada petición) y cierre de sesión (descartar el token).",
+        "Supabase: signUp, signInWithPassword y signOut están en supabase.auth. Cada una devuelve un objeto con data y error: revisa siempre error antes de usar data.",
+        "Firebase: createUserWithEmailAndPassword, signInWithEmailAndPassword y signOut reciben el objeto auth como primer argumento y lanzan una excepción si algo falla, por eso se usan con try/catch.",
+        "Para leer quién está conectado en Supabase usa getUser(), que valida el token contra el servidor. Para reaccionar a cambios (login, logout) usa onAuthStateChange. En Firebase, onAuthStateChanged cumple esa función.",
+        "Ambos SDK guardan la sesión y renuevan el token automáticamente. No tienes que gestionar manualmente la expiración.",
+        "El identificador del usuario es el dato clave: user.id (UUID) en Supabase y user.uid en Firebase. Es el valor que guardarás como user_id u ownerId en cada registro.",
+        "En una aplicación Next.js con renderizado en servidor, Supabase ofrece el paquete @supabase/ssr para manejar la sesión con cookies. En las páginas protegidas valida la sesión en el servidor y no solo en el navegador.",
+        "Nunca guardes contraseñas por tu cuenta ni las registres en la consola. Y no muestres mensajes que revelen si un email existe o no.",
+      ],
+      codeTitle: "Registro, inicio de sesión y sesión actual en ambas plataformas",
+      codeLanguage: "ts",
+      codeSnippet: `// ===== SUPABASE (lib/auth-supabase.ts) =====
+import { supabase } from "@/lib/supabase";
+
+export async function registrar(email: string, password: string) {
+  const { data, error } = await supabase.auth.signUp({ email, password });
+  if (error) throw new Error(error.message);
+  return data.user;
+}
+
+export async function iniciarSesion(email: string, password: string) {
+  const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+  if (error) throw new Error("Credenciales inválidas");
+  return data.session;
+}
+
+export async function cerrarSesion() {
+  const { error } = await supabase.auth.signOut();
+  if (error) throw new Error(error.message);
+}
+
+// getUser valida el token con el servidor de Supabase
+export async function usuarioActual() {
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  return data.user; // data.user.id es el UUID que usarás como user_id
+}
+
+// Escuchar cambios de sesión (login, logout, token renovado)
+// const { data: suscripcion } = supabase.auth.onAuthStateChange((evento, sesion) => {
+//   console.log(evento, sesion?.user.id);
+// });
+// suscripcion.subscription.unsubscribe(); // para dejar de escuchar
+
+// ===== FIREBASE (lib/auth-firebase.ts) =====
+import {
+  createUserWithEmailAndPassword,
+  signInWithEmailAndPassword,
+  signOut,
+  onAuthStateChanged,
+  type User,
+} from "firebase/auth";
+import { auth } from "@/lib/firebase";
+
+export async function registrarFirebase(email: string, password: string): Promise<User> {
+  const credencial = await createUserWithEmailAndPassword(auth, email, password);
+  return credencial.user;
+}
+
+export async function iniciarSesionFirebase(email: string, password: string): Promise<User> {
+  try {
+    const credencial = await signInWithEmailAndPassword(auth, email, password);
+    return credencial.user; // credencial.user.uid es el id que usarás como ownerId
+  } catch {
+    throw new Error("Credenciales inválidas");
+  }
+}
+
+export const cerrarSesionFirebase = () => signOut(auth);
+
+// Escuchar quién está conectado
+export function escucharSesion(callback: (user: User | null) => void) {
+  return onAuthStateChanged(auth, callback); // devuelve la función para cancelar
+}`,
+    },
+    {
+      id: "sf-l5",
+      title: "Operaciones CRUD en Supabase",
+      duration: "10 min",
+      summary:
+        "CRUD es la sigla de Create, Read, Update y Delete: las cuatro operaciones básicas sobre cualquier dato. El cliente de Supabase las expone con métodos encadenables que se parecen a SQL: from() elige la tabla, select() lee, insert() crea, update() modifica y delete() elimina. Cada consulta devuelve un objeto con data y error, y siempre hay que revisar el error. En esta lección vamos a escribir las cinco operaciones de nuestro gestor de tareas, tipadas con TypeScript.",
+      keyPoints: [
+        "Read: from('tareas').select() trae filas. Elige solo las columnas que necesitas, por ejemplo select('id, titulo, completada'), en lugar de pedir todo.",
+        "Para filtrar usa métodos como eq('columna', valor). Para ordenar, order('creada_en', { ascending: false }).",
+        "Para leer un solo registro por su identificador, filtra con eq('id', id) y termina con single(). Si no hay exactamente una fila, single() devuelve un error.",
+        "Create: insert({ ... }) crea una fila. Encadena .select().single() para recibir de vuelta la fila creada, con su id y valores por defecto.",
+        "Update: update({ ... }).eq('id', id) modifica solo los campos enviados (edición parcial). Siempre incluye un filtro: sin él, intentarías modificar todas las filas.",
+        "Delete: delete().eq('id', id). Igual que en update, nunca lo uses sin filtro.",
+        "Siempre revisa error. Si es distinto de null, algo falló (permisos, datos inválidos, red) y data no es confiable.",
+        "Asocia cada registro al usuario autenticado enviando su id en user_id. Con RLS activa, la base de datos rechazará cualquier intento de usar el id de otro usuario.",
+      ],
+      codeTitle: "CRUD completo de tareas con supabase-js",
+      codeLanguage: "ts",
+      codeSnippet: `import { supabase, type Tarea } from "@/lib/supabase";
+
+// ===== READ: todas las tareas del usuario autenticado =====
+// Con RLS activa, la base de datos ya devuelve solo las filas propias
+export async function listarTareas(): Promise<Tarea[]> {
+  const { data, error } = await supabase
+    .from("tareas")
+    .select("id, user_id, titulo, descripcion, completada, creada_en")
+    .order("creada_en", { ascending: false });
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ===== READ: una tarea por su id =====
+export async function obtenerTarea(id: string): Promise<Tarea> {
+  const { data, error } = await supabase
+    .from("tareas")
+    .select("*")
+    .eq("id", id)
+    .single(); // error si no existe exactamente una fila
+
+  if (error) throw new Error("Tarea no encontrada");
+  return data;
+}
+
+// ===== CREATE: nueva tarea asociada al usuario =====
+export async function crearTarea(titulo: string, descripcion?: string): Promise<Tarea> {
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) throw new Error("Debes iniciar sesión");
+
+  const { data, error } = await supabase
+    .from("tareas")
+    .insert({ titulo, descripcion, user_id: user.id })
+    .select() // devuelve la fila creada
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ===== UPDATE: edición parcial =====
+export async function actualizarTarea(
+  id: string,
+  cambios: { titulo?: string; descripcion?: string; completada?: boolean }
+): Promise<Tarea> {
+  const { data, error } = await supabase
+    .from("tareas")
+    .update(cambios)
+    .eq("id", id)
+    .select()
+    .single();
+
+  if (error) throw new Error(error.message);
+  return data;
+}
+
+// ===== DELETE =====
+export async function eliminarTarea(id: string): Promise<void> {
+  const { error } = await supabase.from("tareas").delete().eq("id", id);
+  if (error) throw new Error(error.message);
+}`,
+    },
+    {
+      id: "sf-l6",
+      title: "Operaciones CRUD en Firebase (Cloud Firestore)",
+      duration: "10 min",
+      summary:
+        "Firestore ofrece las mismas cuatro operaciones, pero con un estilo distinto: en lugar de encadenar métodos sobre una tabla, usas funciones sueltas a las que les pasas una referencia. collection() apunta a una colección, doc() apunta a un documento concreto, y sobre esas referencias ejecutas getDocs(), getDoc(), addDoc(), updateDoc() y deleteDoc(). Un detalle importante: en Firestore, las reglas de seguridad no filtran los resultados por ti. Tus consultas deben pedir solo los documentos permitidos, o serán rechazadas por completo. En esta lección vamos a escribir el mismo CRUD de tareas con Firestore.",
+      keyPoints: [
+        "collection(db, 'tareas') es una referencia a la colección. doc(db, 'tareas', id) es una referencia a un documento concreto.",
+        "Read (todos): getDocs(query(...)) trae los documentos de una consulta. Cada resultado es un snapshot: usa doc.id para el identificador y doc.data() para los campos.",
+        "Para filtrar, arma la consulta con query(collection(...), where('ownerId', '==', uid), orderBy('creadaEn', 'desc')). Combinar where y orderBy sobre campos distintos requiere un índice compuesto.",
+        "Read (uno): getDoc(doc(db, 'tareas', id)). Comprueba snap.exists() antes de usar los datos, porque un documento inexistente no lanza error.",
+        "Create: addDoc(collection(db, 'tareas'), { ... }) genera un docId automático. Usa serverTimestamp() para que la fecha la ponga el servidor y no el reloj del cliente.",
+        "Update: updateDoc(doc(...), { campo: valor }) modifica solo los campos indicados. Delete: deleteDoc(doc(...)).",
+        "Las reglas NO son filtros: si tus reglas solo permiten leer documentos donde ownerId es el del usuario, la consulta debe incluir where('ownerId', '==', uid). Si pides toda la colección, Firestore rechaza la consulta completa con permission-denied.",
+        "Guarda siempre ownerId con el uid del usuario autenticado al crear. Es el campo que las reglas usarán para decidir el acceso.",
+      ],
+      codeTitle: "CRUD completo de tareas con Cloud Firestore",
+      codeLanguage: "ts",
+      codeSnippet: `import {
+  addDoc,
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  orderBy,
+  query,
+  serverTimestamp,
+  updateDoc,
+  where,
+  type Timestamp,
+} from "firebase/firestore";
+import { auth, db } from "@/lib/firebase";
+
+export interface TareaDoc {
+  id: string;
+  ownerId: string;
+  titulo: string;
+  descripcion?: string;
+  completada: boolean;
+  creadaEn: Timestamp | null;
+}
+
+const tareasRef = collection(db, "tareas");
+
+// ===== READ: todas las tareas del usuario autenticado =====
+// La consulta DEBE filtrar por ownerId para cumplir las reglas de seguridad
+export async function listarTareas(uid: string): Promise<TareaDoc[]> {
+  const q = query(tareasRef, where("ownerId", "==", uid), orderBy("creadaEn", "desc"));
+  const snapshot = await getDocs(q);
+  return snapshot.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<TareaDoc, "id">) }));
+}
+
+// ===== READ: una tarea por su docId =====
+export async function obtenerTarea(id: string): Promise<TareaDoc> {
+  const snap = await getDoc(doc(db, "tareas", id));
+  if (!snap.exists()) throw new Error("Tarea no encontrada");
+  return { id: snap.id, ...(snap.data() as Omit<TareaDoc, "id">) };
+}
+
+// ===== CREATE: nueva tarea asociada al usuario =====
+export async function crearTarea(titulo: string, descripcion?: string): Promise<string> {
+  const user = auth.currentUser;
+  if (!user) throw new Error("Debes iniciar sesión");
+
+  const ref = await addDoc(tareasRef, {
+    ownerId: user.uid,
+    titulo,
+    descripcion: descripcion ?? "",
+    completada: false,
+    creadaEn: serverTimestamp(), // fecha del servidor
+  });
+  return ref.id; // docId generado
+}
+
+// ===== UPDATE: edición parcial =====
+export async function actualizarTarea(
+  id: string,
+  cambios: { titulo?: string; descripcion?: string; completada?: boolean }
+): Promise<void> {
+  await updateDoc(doc(db, "tareas", id), cambios);
+}
+
+// ===== DELETE =====
+export async function eliminarTarea(id: string): Promise<void> {
+  await deleteDoc(doc(db, "tareas", id));
+}`,
+    },
+    {
+      id: "sf-l7",
+      title: "Reglas de seguridad en Supabase: Row Level Security (RLS)",
+      duration: "10 min",
+      summary:
+        "Como tu frontend habla directo con la base de datos, cualquiera podría abrir las herramientas del navegador y enviar consultas por su cuenta. La defensa real está en la propia base de datos. Row Level Security (RLS) es una función de PostgreSQL que decide, fila por fila, qué puede leer o modificar cada usuario según una política (policy) que tú escribes. Con la autenticación activa, la función auth.uid() devuelve el id del usuario que hace la petición, y la política compara ese id con la columna user_id de cada fila. En esta lección vamos a proteger la tabla de tareas para que cada usuario solo vea y edite las suyas.",
+      keyPoints: [
+        "Se activa por tabla con ALTER TABLE ... ENABLE ROW LEVEL SECURITY. Si la activas y no creas ninguna política, el acceso a través de la API queda bloqueado por defecto hasta que definas reglas.",
+        "Las tablas del esquema public expuestas por la API deben tener RLS activa. Una tabla con datos de usuario sin RLS es un riesgo de seguridad.",
+        "auth.uid() devuelve el UUID del usuario autenticado que hace la petición. Si no hay sesión, devuelve null.",
+        "Una política se define por operación: FOR SELECT (leer), FOR INSERT (crear), FOR UPDATE (modificar) y FOR DELETE (eliminar). Con TO authenticated la limitas a usuarios con sesión iniciada.",
+        "USING filtra las filas existentes: define qué filas puede ver, modificar o borrar el usuario. WITH CHECK valida las filas nuevas o el resultado final: define qué datos puede escribir.",
+        "INSERT solo admite WITH CHECK (no hay fila previa). SELECT y DELETE solo admiten USING. UPDATE usa ambas: USING para elegir qué fila puede tocar y WITH CHECK para evitar que cambie el dueño a otro usuario.",
+        "Escribir (select auth.uid()) en lugar de auth.uid() directamente es una recomendación de rendimiento: PostgreSQL calcula el valor una sola vez por consulta.",
+        "Si una política no coincide con ninguna fila, SELECT, UPDATE y DELETE devuelven resultados vacíos sin error. Si un INSERT viola WITH CHECK, sí falla con un error de permisos. Ten presente esa diferencia al depurar.",
+        "La clave secret (o la legacy service_role) ignora todas las políticas RLS. Úsala solo en servidores de confianza y nunca en el navegador.",
+      ],
+      codeTitle: "Políticas RLS para aislar los datos de cada usuario",
+      codeLanguage: "sql",
+      codeSnippet: `-- 1. Activar RLS en la tabla
+alter table public.tareas enable row level security;
+
+-- 2. LEER: cada usuario ve solo sus propias tareas
+create policy "tareas_select_propias"
+on public.tareas
+for select
+to authenticated
+using ( (select auth.uid()) = user_id );
+
+-- 3. CREAR: solo puede insertar filas a su nombre
+create policy "tareas_insert_propias"
+on public.tareas
+for insert
+to authenticated
+with check ( (select auth.uid()) = user_id );
+
+-- 4. ACTUALIZAR: solo sus filas (USING) y no puede cambiar el dueño (WITH CHECK)
+create policy "tareas_update_propias"
+on public.tareas
+for update
+to authenticated
+using ( (select auth.uid()) = user_id )
+with check ( (select auth.uid()) = user_id );
+
+-- 5. ELIMINAR: solo sus filas
+create policy "tareas_delete_propias"
+on public.tareas
+for delete
+to authenticated
+using ( (select auth.uid()) = user_id );
+
+-- Resultado:
+--  * Un usuario anónimo no puede leer ni escribir nada.
+--  * Ana no puede ver, modificar ni borrar las tareas de Beto.
+--  * Ana no puede crear una tarea poniendo el user_id de Beto.`,
+    },
+    {
+      id: "sf-l8",
+      title: "Reglas de seguridad en Firebase: Firestore Security Rules",
+      duration: "10 min",
+      summary:
+        "Firestore resuelve el mismo problema con un lenguaje propio de reglas que se guarda en el archivo firestore.rules y se despliega junto al proyecto. Cada regla indica sobre qué documentos aplica (match) y qué operaciones permite (allow) bajo qué condición. Dentro de las condiciones tienes tres objetos clave: request.auth (quién hace la petición), resource.data (cómo está el documento ahora en la base) y request.resource.data (cómo quedaría después de la escritura). En esta lección vamos a escribir reglas equivalentes a las políticas RLS que vimos en Supabase.",
+      keyPoints: [
+        "request.auth representa al usuario autenticado. Si no hay sesión, es null. request.auth.uid es su identificador.",
+        "resource.data son los datos actuales del documento que ya está almacenado. Se usa para decidir si puedes leer, modificar o borrar algo que ya existe.",
+        "request.resource.data es el estado propuesto del documento en una escritura (create o update). Se usa para validar lo que se está intentando guardar.",
+        "Las operaciones se separan en read (get y list) y write (create, update y delete). Es más seguro permitir cada una por separado, con condiciones específicas.",
+        "La regla allow read, write: if request.auth != null solo exige haber iniciado sesión: cualquier usuario autenticado vería y modificaría los datos de todos. No es suficiente para datos de usuario.",
+        "La regla allow read, write: if true deja la base completamente abierta a cualquier persona con acceso a tu proyecto. Jamás debe llegar a producción.",
+        "Aislamiento por usuario: compara resource.data.ownerId con request.auth.uid para leer, actualizar y borrar; y request.resource.data.ownerId con request.auth.uid para crear.",
+        "Las reglas no son filtros: una consulta que pide documentos que las reglas no permiten se rechaza completa. Por eso el CRUD de la lección anterior filtra con where('ownerId', '==', uid).",
+        "Valida también la estructura en las reglas (tipo y longitud del título), porque un cliente malicioso puede saltarse la validación de tu aplicación.",
+        "Las reglas se despliegan con la CLI (firebase deploy --only firestore:rules) o se editan desde la consola. Pruébalas siempre antes con el emulador.",
+      ],
+      codeTitle: "firestore.rules: aislamiento por usuario y validación",
+      codeLanguage: "text",
+      codeSnippet: `rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Funciones reutilizables
+    function estaAutenticado() {
+      return request.auth != null;
+    }
+
+    function esDuenio() {
+      return estaAutenticado() && resource.data.ownerId == request.auth.uid;
+    }
+
+    function datosValidos() {
+      return request.resource.data.titulo is string
+          && request.resource.data.titulo.size() >= 3
+          && request.resource.data.titulo.size() <= 120
+          && request.resource.data.completada is bool;
+    }
+
+    match /tareas/{tareaId} {
+
+      // LEER: solo el dueño del documento
+      allow read: if esDuenio();
+
+      // CREAR: el ownerId del nuevo documento debe ser el usuario autenticado
+      allow create: if estaAutenticado()
+                    && request.resource.data.ownerId == request.auth.uid
+                    && datosValidos();
+
+      // ACTUALIZAR: solo el dueño, y no puede cambiar el ownerId
+      allow update: if esDuenio()
+                    && request.resource.data.ownerId == resource.data.ownerId
+                    && datosValidos();
+
+      // ELIMINAR: solo el dueño
+      allow delete: if esDuenio();
+    }
+
+    // Todo lo demás queda bloqueado por defecto (no hay ninguna regla que lo permita)
+  }
+}
+
+// ===== NUNCA dejes esto en producción =====
+// match /{document=**} {
+//   allow read, write: if true;     // cualquiera puede leer y modificar todo
+// }
+
+// Comparación con Supabase:
+//   auth.uid()                 <->  request.auth.uid
+//   USING (user_id = auth.uid) <->  resource.data.ownerId == request.auth.uid
+//   WITH CHECK (...)           <->  request.resource.data.ownerId == request.auth.uid`,
+    },
+    {
+      id: "sf-l9",
+      title: "Validación de datos, manejo de errores y pruebas",
+      duration: "12 min",
+      summary:
+        "Con autenticación y reglas de seguridad ya tienes una base sólida, pero faltan tres hábitos para una aplicación confiable. Primero, validar la estructura y los tipos de los datos antes de enviarlos, tal como hacías con Zod en los módulos anteriores. Segundo, manejar los errores del SDK para mostrar mensajes claros al usuario. Tercero, probar que todo funciona: que un usuario autorizado puede operar y que uno no autorizado es rechazado. Para probar sin tocar datos reales, Firebase ofrece un emulador local y Supabase puede correr en local con su CLI. En esta lección cerramos el ciclo.",
+      keyPoints: [
+        "Valida en el cliente con Zod para dar feedback inmediato, pero no confíes solo en eso: el frontend puede ser manipulado o llamado directamente por clientes externos. La validación definitiva vive en la base (CHECK constraints, WITH CHECK, Security Rules).",
+        "Con z.infer puedes obtener el tipo de TypeScript directamente del esquema de Zod, así tienes una única fuente de verdad para validación y tipos.",
+        "Supabase: cada consulta devuelve { data, error }. Un INSERT que viola una política RLS devuelve un error con código 42501. Un SELECT, UPDATE o DELETE bloqueado devuelve un resultado vacío sin error, así que comprueba también que data traiga algo.",
+        "Firebase: los errores son excepciones de tipo FirebaseError. El campo code indica la causa: permission-denied (regla de seguridad), unauthenticated, not-found, failed-precondition (por ejemplo, falta un índice).",
+        "Traduce los errores técnicos a mensajes claros para el usuario. No muestres detalles internos como nombres de tablas o reglas.",
+        "Firebase Emulator Suite permite probar Authentication y Firestore con sus reglas localmente, sin afectar los datos de producción. Se inicia con firebase emulators:start.",
+        "La librería @firebase/rules-unit-testing permite escribir pruebas automáticas de tus reglas simulando usuarios distintos, con las funciones assertSucceeds y assertFails.",
+        "Supabase puede ejecutarse en local con supabase start (requiere Docker). Para probar RLS, inicia sesión con dos usuarios distintos y verifica que ninguno ve ni modifica los datos del otro.",
+        "Prueba siempre los tres escenarios: el flujo correcto, el rechazo por no estar autenticado y el rechazo por intentar acceder a datos de otro usuario.",
+      ],
+      codeTitle: "Validación con Zod, errores y pruebas de seguridad",
+      codeLanguage: "ts",
+      codeSnippet: `// npm install zod
+
+// ===== VALIDACIÓN con Zod (lib/validacion.ts) =====
+import { z } from "zod";
+
+export const crearTareaSchema = z.object({
+  titulo: z.string().trim().min(3, "El título debe tener al menos 3 caracteres").max(120),
+  descripcion: z.string().max(500).optional(),
+});
+
+// El tipo sale del esquema: una sola fuente de verdad
+export type CrearTareaInput = z.infer<typeof crearTareaSchema>;
+
+export function validarTarea(datos: unknown): CrearTareaInput {
+  const resultado = crearTareaSchema.safeParse(datos);
+  if (!resultado.success) {
+    throw new Error(resultado.error.issues.map((i) => i.message).join(". "));
+  }
+  return resultado.data;
+}
+
+// ===== ERRORES en Supabase =====
+// const { error } = await supabase.from("tareas").insert({ ... });
+// if (error?.code === "42501") {
+//   throw new Error("No tienes permiso para realizar esta acción");
+// }
+
+// ===== ERRORES en Firebase =====
+import { FirebaseError } from "firebase/app";
+
+export function mensajeDeError(e: unknown): string {
+  if (e instanceof FirebaseError) {
+    if (e.code === "permission-denied") return "No tienes permiso para realizar esta acción";
+    if (e.code === "unauthenticated") return "Debes iniciar sesión";
+    if (e.code === "failed-precondition") return "Falta un índice en la base de datos";
+  }
+  return "Ocurrió un error inesperado";
+}
+
+// ===== EMULADORES de Firebase =====
+// npm install -g firebase-tools
+// firebase init emulators          (elige Authentication y Firestore)
+// firebase emulators:start         (Auth: 9099, Firestore: 8080, panel: 4000)
+//
+// Conectar tu app al emulador en desarrollo (lib/firebase.ts):
+// import { connectAuthEmulator } from "firebase/auth";
+// import { connectFirestoreEmulator } from "firebase/firestore";
+// if (process.env.NODE_ENV === "development") {
+//   connectAuthEmulator(auth, "http://127.0.0.1:9099");
+//   connectFirestoreEmulator(db, "127.0.0.1", 8080);
+// }
+
+// ===== PRUEBAS de las Security Rules (npm install -D @firebase/rules-unit-testing) =====
+import { readFileSync } from "node:fs";
+import { assertFails, assertSucceeds, initializeTestEnvironment } from "@firebase/rules-unit-testing";
+import { doc, getDoc, setDoc } from "firebase/firestore";
+
+async function probarReglas() {
+  const entorno = await initializeTestEnvironment({
+    projectId: "demo-tareas",
+    firestore: { rules: readFileSync("firestore.rules", "utf8"), host: "127.0.0.1", port: 8080 },
+  });
+
+  const ana = entorno.authenticatedContext("ana").firestore();
+  const beto = entorno.authenticatedContext("beto").firestore();
+  const anonimo = entorno.unauthenticatedContext().firestore();
+
+  const tareaDeAna = { ownerId: "ana", titulo: "Estudiar reglas", completada: false };
+
+  // 1. Ana puede crear y leer su propia tarea
+  await assertSucceeds(setDoc(doc(ana, "tareas/t1"), tareaDeAna));
+  await assertSucceeds(getDoc(doc(ana, "tareas/t1")));
+
+  // 2. Beto NO puede leer la tarea de Ana
+  await assertFails(getDoc(doc(beto, "tareas/t1")));
+
+  // 3. Un usuario sin sesión NO puede leer nada
+  await assertFails(getDoc(doc(anonimo, "tareas/t1")));
+
+  // 4. Beto NO puede crear una tarea a nombre de Ana
+  await assertFails(setDoc(doc(beto, "tareas/t2"), { ...tareaDeAna }));
+
+  await entorno.cleanup();
+}`,
+    },
+  ],
+  practiceTitle: "Mini proyecto: gestor de tareas con autenticación y reglas de seguridad",
+  practiceDescription:
+    "Construye una aplicación CRUD de tareas (o notas personales) con autenticación y reglas de seguridad usando Supabase o Firebase, y TypeScript. Elige una plataforma y trabaja siempre sobre un proyecto de prueba o staging. La aplicación debe permitir registrarse e iniciar sesión, listar todas las tareas del usuario autenticado, consultar una tarea por su identificador, crear, editar (total o parcialmente) y eliminar tareas, vinculando cada registro al usuario con user_id (Supabase) u ownerId (Firebase). Protege los datos con Row Level Security o Firestore Security Rules para que cada usuario solo lea y modifique lo suyo, valida la estructura de los datos antes de enviarlos y demuestra con pruebas que el acceso no autorizado es rechazado.",
+  practiceChecklist: [
+    "Creé un proyecto de prueba (staging) en Supabase o Firebase, instalé el SDK y guardé las credenciales en .env.local, con un .env.example y sin subir secretos a Git.",
+    "Definí los tipos de TypeScript del modelo de datos (Tarea) y tipé las funciones del CRUD y la sesión del usuario.",
+    "Implementé registro, inicio y cierre de sesión, y leo al usuario autenticado para obtener su id (user.id o user.uid).",
+    "Implementé la lectura de todas las tareas del usuario autenticado y la consulta de una tarea específica por su id o docId.",
+    "Implementé crear, actualizar (edición total o parcial) y eliminar, asociando cada registro al usuario con user_id u ownerId.",
+    "Activé RLS con políticas (auth.uid(), USING y WITH CHECK) o escribí Firestore Security Rules (request.auth, resource.data, request.resource.data) que aíslan los datos por usuario.",
+    "Validé la estructura y los tipos de los datos antes de guardar (por ejemplo con Zod) y manejé los errores mostrando mensajes claros.",
+    "Probé con dos usuarios distintos el flujo correcto, el rechazo sin sesión y el rechazo al acceder a datos ajenos, usando el emulador de Firebase o un proyecto de Supabase de pruebas.",
+  ],
+  evidencePlaceholder:
+    "Enlace al repositorio con tu CRUD y captura de tus políticas RLS o de tu archivo firestore.rules",
+  quiz: [
+    {
+      id: "sf-q1",
+      question: "¿Qué representa principalmente Supabase dentro de una arquitectura moderna?",
+      options: [
+        "Un motor de estilos CSS.",
+        "Una plataforma Backend-as-a-Service basada en PostgreSQL, Auth y Storage.",
+        "Un compilador de TypeScript.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Supabase es un BaaS de código abierto que ofrece base de datos PostgreSQL, autenticación, almacenamiento de archivos y más, sin tener que montar tu propio servidor.",
+    },
+    {
+      id: "sf-q2",
+      question: "¿Qué base de datos utiliza Supabase por debajo?",
+      options: [
+        "MongoDB.",
+        "SQLite en memoria.",
+        "PostgreSQL.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Supabase está construido sobre PostgreSQL, por eso puedes usar SQL, claves foráneas y políticas de seguridad a nivel de fila.",
+    },
+    {
+      id: "sf-q3",
+      question: "¿Qué tipo de base de datos es Cloud Firestore en Firebase?",
+      options: [
+        "NoSQL orientada a documentos y colecciones.",
+        "Relacional tabular.",
+        "Grafo RDF.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Firestore guarda documentos con campos flexibles dentro de colecciones, a diferencia del modelo de tablas y filas de PostgreSQL.",
+    },
+    {
+      id: "sf-q4",
+      question: "¿Qué significa RLS en Supabase?",
+      options: [
+        "Realtime Log Service.",
+        "Row Level Security (seguridad a nivel de fila).",
+        "Remote Link Schema.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Row Level Security es una función de PostgreSQL que decide, fila por fila, qué puede leer o modificar cada usuario según las políticas que definas.",
+    },
+    {
+      id: "sf-q5",
+      question: "¿Qué ocurre en Supabase si activas RLS en una tabla y no creas ninguna política (policy)?",
+      options: [
+        "Todos pueden leer y escribir.",
+        "Se borra la tabla.",
+        "Se bloquea el acceso por defecto a través de la API pública hasta crear políticas.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Con RLS activa, el acceso está denegado por defecto. Solo se permite lo que una política autorice explícitamente.",
+    },
+    {
+      id: "sf-q6",
+      question: "En una política RLS de Supabase, ¿qué función obtiene el UUID del usuario autenticado?",
+      options: [
+        "auth.uid()",
+        "current_user_id()",
+        "session.user()",
+      ],
+      correctIndex: 0,
+      explanation:
+        "auth.uid() devuelve el UUID del usuario que hace la petición, tomado de su token. Se compara con la columna user_id de cada fila.",
+    },
+    {
+      id: "sf-q7",
+      question: "En PostgreSQL / Supabase, ¿qué diferencia hay entre USING y WITH CHECK en una política?",
+      options: [
+        "No hay diferencia.",
+        "USING filtra filas existentes (lectura, actualización, borrado) y WITH CHECK valida filas nuevas o resultantes.",
+        "USING es solo para DELETE.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "USING define qué filas ya existentes puede ver o tocar el usuario. WITH CHECK valida los datos que se intentan escribir, por ejemplo para impedir que cambie el dueño de una fila.",
+    },
+    {
+      id: "sf-q8",
+      question: "En Firebase Firestore Security Rules, ¿qué objeto representa al usuario autenticado en la petición?",
+      options: [
+        "request.auth",
+        "context.auth",
+        "firestore.user",
+      ],
+      correctIndex: 0,
+      explanation:
+        "request.auth contiene al usuario autenticado y su uid. Si no hay sesión iniciada, vale null.",
+    },
+    {
+      id: "sf-q9",
+      question: "En Firestore Security Rules, ¿qué representa resource.data?",
+      options: [
+        "La configuración del SDK.",
+        "Las credenciales del proyecto.",
+        "Los datos actuales del documento ya almacenado en la base de datos.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "resource.data es el estado actual del documento que ya existe. Se usa, por ejemplo, para comprobar que el ownerId guardado coincide con el usuario que intenta leer o modificar.",
+    },
+    {
+      id: "sf-q10",
+      question: "En Firestore Security Rules, ¿qué representa request.resource.data?",
+      options: [
+        "El historial de cambios.",
+        "El estado propuesto/entrante del documento en una operación de escritura (create o update).",
+        "El nombre de la colección.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "request.resource.data es cómo quedaría el documento si la escritura se aprueba. Sirve para validar los datos que se están intentando guardar.",
+    },
+    {
+      id: "sf-q11",
+      question: "¿Qué regla de Firestore permite leer y escribir solo si el usuario ha iniciado sesión?",
+      options: [
+        "allow read, write: if request.auth != null;",
+        "allow read, write: if true;",
+        "allow read, write: if request.auth == null;",
+      ],
+      correctIndex: 0,
+      explanation:
+        "request.auth != null exige una sesión iniciada. Ojo: permite acceso a cualquier usuario autenticado, así que para datos privados además hay que comparar el dueño del documento.",
+    },
+    {
+      id: "sf-q12",
+      question: "¿Por qué NO se debe dejar allow read, write: if true; en producción en Firestore?",
+      options: [
+        "Porque ralentiza las consultas.",
+        "Porque impide usar TypeScript.",
+        "Porque permite que cualquier persona con acceso público lea o modifique datos sin restricción.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Esa regla deja la base completamente abierta: cualquiera que conozca tu proyecto podría leer, modificar o borrar todos los datos.",
+    },
+    {
+      id: "sf-q13",
+      question: "¿Dónde se debe guardar de forma segura la clave secreta / service role de Supabase en un entorno servidor?",
+      options: [
+        "En código frontend público.",
+        "En variables de entorno del servidor (nunca expuesta en el cliente).",
+        "En un comentario del código.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "La clave secret (o la legacy service_role) ignora las políticas RLS y da acceso total. Debe vivir solo en variables de entorno del servidor, nunca con prefijo NEXT_PUBLIC_ ni en el navegador.",
+    },
+    {
+      id: "sf-q14",
+      question: "¿Qué operación CRUD corresponde a insert() en Supabase o addDoc() / setDoc() en Firebase?",
+      options: [
+        "Read.",
+        "Delete.",
+        "Create.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "insert() y addDoc() crean un registro nuevo: es la C de CRUD (Create).",
+    },
+    {
+      id: "sf-q15",
+      question: "¿Qué operación CRUD corresponde a delete() en Supabase o deleteDoc() en Firebase?",
+      options: [
+        "Update.",
+        "Delete.",
+        "Read.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "delete() y deleteDoc() eliminan un registro: es la D de CRUD (Delete). Recuerda usar siempre un filtro para no borrar más de lo debido.",
+    },
+    {
+      id: "sf-q16",
+      question: "¿Qué ventaja aporta TypeScript al trabajar con SDKs de Supabase o Firebase?",
+      options: [
+        "Ayuda a tipar respuestas, modelos de datos y evitar errores de propiedades en desarrollo.",
+        "Reemplaza las reglas de seguridad de la base de datos.",
+        "Hace innecesaria la autenticación.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Los tipos te avisan de errores mientras programas y dan autocompletado, pero no reemplazan ni la autenticación ni las reglas de seguridad, porque no existen en producción.",
+    },
+    {
+      id: "sf-q17",
+      question: "¿Por qué sigue siendo necesaria la validación de datos y las reglas de seguridad en el backend/BD aunque ya valides en el frontend?",
+      options: [
+        "Para reducir el tamaño del bundle CSS.",
+        "Porque TypeScript no funciona en el navegador.",
+        "Porque el frontend puede ser manipulado o llamado directamente por clientes externos.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Cualquiera puede saltarse tu interfaz y enviar peticiones directamente a la base de datos. Solo las reglas y validaciones del lado de la base de datos son una defensa real.",
+    },
+    {
+      id: "sf-q18",
+      question: "En Firestore, ¿qué es una colección?",
+      options: [
+        "Una columna SQL.",
+        "Un contenedor de documentos organizados jerárquicamente.",
+        "Una variable de entorno.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Una colección agrupa documentos (por ejemplo, tareas). Cada documento puede a su vez contener subcolecciones.",
+    },
+    {
+      id: "sf-q19",
+      question: "¿Qué permite hacer el emulador local de Firebase (Firebase Emulator Suite)?",
+      options: [
+        "Probar autenticación, Firestore y reglas de seguridad localmente sin afectar datos de producción.",
+        "Compilar código C++.",
+        "Migrar tablas de MySQL a Oracle.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "El emulador reproduce Authentication y Firestore en tu computadora, de modo que puedes probar tu CRUD y tus reglas sin tocar datos reales.",
+    },
+    {
+      id: "sf-q20",
+      question: "¿Cuál es una buena práctica de seguridad al diseñar un CRUD multiusuario?",
+      options: [
+        "Confiar únicamente en un ID enviado desde el cliente sin verificar la identidad del usuario.",
+        "Desactivar la autenticación durante las pruebas en producción.",
+        "Vincular cada registro al identificador del usuario autenticado y validar propiedad en las reglas.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Cada registro debe guardar el id de su dueño (user_id u ownerId) y las reglas deben comparar ese valor con el usuario autenticado. Nunca se debe confiar en un id enviado por el cliente.",
+    },
+  ],
+  resources: [
+    { label: "Supabase: documentación oficial", url: "https://supabase.com/docs", type: "Documentación" },
+    { label: "Supabase: Row Level Security", url: "https://supabase.com/docs/guides/database/postgres/row-level-security", type: "Guía" },
+    { label: "Supabase: Auth", url: "https://supabase.com/docs/guides/auth", type: "Documentación" },
+    { label: "Firebase: documentación oficial", url: "https://firebase.google.com/docs", type: "Documentación" },
+    { label: "Firebase: Cloud Firestore", url: "https://firebase.google.com/docs/firestore", type: "Documentación" },
+    { label: "Firebase: Security Rules (Get Started)", url: "https://firebase.google.com/docs/firestore/security/get-started", type: "Guía" },
+    { label: "Firebase: Structuring Security Rules", url: "https://firebase.google.com/docs/firestore/security/rules-structure", type: "Referencia" },
+    { label: "TypeScript: Handbook", url: "https://www.typescriptlang.org/docs/handbook/intro.html", type: "Referencia" },
+  ],
   },
   {
-    id: "mod-5-notion",
-    order: 5,
-    slug: "notion",
-    technology: "Notion",
-    shortTitle: "Notion",
-    category: "Productividad y Documentación",
-    icon: "description",
-    accentColor: "#374151",
-    estimatedTime: "35 min",
-    whatInternLearns: "Organización de tareas y documentación",
-    suggestedFormat: "Guía rápida + plantilla de uso",
-    overview:
-      "Aprende a estructurar tareas semanales, minutas de reunión y documentación técnica en Notion de forma clara y reutilizable para que cualquier miembro del equipo entienda el contexto en minutos.",
-    objectives: [
-      "Organizar tareas con bases de datos filtradas por estado, prioridad y responsable.",
-      "Documentar decisiones técnicas, arquitectura y pasos de instalación de forma estandarizada.",
-      "Crear plantillas reutilizables para reportes de avance y entregas semanales.",
-    ],
-    lessons: [
-      {
-        id: "nt-l1",
-        title: "Bases de datos de tareas y vistas operativas",
-        duration: "15 min",
-        summary:
-          "En lugar de listas sueltas de texto, Notion brilla cuando usas bases de datos con propiedades consistentes (Estado, Fecha límite, Tecnología, Evidencia) y vistas Kanban o Tabla.",
-        keyPoints: [
-          "Define propiedades estándar: Pendiente, En progreso, En revisión y Completado.",
-          "Crea vistas filtradas por responsable para enfocar tu semana sin ruido.",
-          "Vincula siempre el PR o entregable en la propiedad de evidencia de cada tarjeta.",
-        ],
-      },
-      {
-        id: "nt-l2",
-        title: "Documentación técnica clara y plantillas de uso",
-        duration: "20 min",
-        summary:
-          "Documentar bien ahorra horas al equipo. Una buena ficha técnica incluye objetivo, prerrequisitos, pasos reproducibles, capturas y soluciones a errores frecuentes.",
-        keyPoints: [
-          "Usa encabezados jerárquicos (H1, H2, H3) y bloques de código con lenguaje especificado.",
-          "Agrega una sección de 'Decisiones y riesgos' al final de cada propuesta.",
-          "Convierte tus estructuras repetitivas en botones de plantilla dentro de la base de datos.",
-        ],
-        codeTitle: "Plantilla estándar de documento técnico",
-        codeLanguage: "markdown",
-        codeSnippet: `# Nombre del Módulo / Funcionalidad
-- Responsable: [Nombre y Apellidos]
-- Fecha: [YYYY-MM-DD]
-- Estado: En progreso / Completado
+  id: "mod-5-notion",
+  order: 5,
+  slug: "notion",
+  technology: "Notion",
+  shortTitle: "Notion",
+  category: "Productividad y Documentación",
+  icon: "description",
+  accentColor: "#374151",
+  estimatedTime: "45 min",
+  whatInternLearns: "Organización de tareas y documentación de proyectos en Notion",
+  suggestedFormat: "Guía rápida + plantilla de uso (mini proyecto)",
+  overview:
+    "Aprende a organizar tus tareas y a documentar proyectos en Notion sin complicaciones. Armarás un espacio de trabajo sencillo: una página principal con una sección de documentación, una base de datos de tareas con vista de tablero (Kanban) y de tabla, y una plantilla para crear nuevas tareas o notas en un clic.",
+  objectives: [
+    "Crear páginas y dar formato al contenido con bloques y la barra de comandos (/).",
+    "Construir una base de datos de tareas y mostrarla en distintas vistas (Tabla, Tablero y Lista).",
+    "Definir propiedades básicas como Estado, Fecha, Prioridad y Etiqueta para dar estructura a cada tarea.",
+    "Crear una plantilla de página para documentar tareas y notas rápidamente, de forma consistente.",
+  ],
+  lessons: [
+    {
+      id: "nt-l1",
+      title: "Páginas, bloques y barra de comandos (/)",
+      duration: "8 min",
+      summary:
+        "Notion funciona con una idea simple: todo es una página, y cada página está hecha de bloques. Un bloque es una pieza de contenido: un párrafo, un título, una lista, una imagen, un fragmento de código, una tarea con casilla. Los bloques se pueden mover, duplicar y transformar de un tipo a otro. Para insertarlos no necesitas buscar en menús: escribes una barra diagonal (/) y aparece la barra de comandos con todos los tipos disponibles. En esta lección vamos a ver cómo se construye una página y qué atajos te ahorran tiempo.",
+      keyPoints: [
+        "Página: la unidad básica de Notion. Puede contener texto, bases de datos y otras páginas (subpáginas), así que puedes organizar la información de forma jerárquica.",
+        "Bloque: cada elemento dentro de una página (texto, título, lista, imagen, código, divisor, etc.). Al pasar el cursor sobre un bloque aparece un controlador (⋮⋮) que sirve para arrastrarlo o abrir sus opciones.",
+        "Barra de comandos: escribe / en una línea vacía y empieza a teclear el nombre del bloque que quieres (por ejemplo /titulo, /lista, /codigo, /tabla). Con las flechas eliges y con Enter lo insertas.",
+        "Atajos de Markdown: puedes escribir el símbolo seguido de un espacio para crear el bloque al instante. Por ejemplo, # crea un título grande, ## uno mediano, - crea una lista con viñetas y [] crea una casilla de tarea.",
+        "Menciones con @: escribe @ para mencionar a una persona, una página o una fecha. Sirve para enlazar documentos entre sí y avisar a alguien del equipo.",
+        "Turn into (convertir en): cualquier bloque se puede transformar en otro tipo sin reescribirlo, por ejemplo, un párrafo en un título o una lista en una lista de tareas.",
+        "Una buena página tiene un título claro, encabezados que dividan las secciones y bloques de tamaño razonable. Evita los textos largos sin estructura.",
+        "Nombres de menús: Notion cambia de vez en cuando sus nombres e íconos, y puede mostrarse en español o en inglés según tu configuración. Si no encuentras una opción, usa la barra de comandos (/) o el buscador.",
+      ],
+      codeTitle: "Atajos para escribir más rápido",
+      codeLanguage: "text",
+      codeSnippet: `BARRA DE COMANDOS
+  /                 abre el menú de bloques
+  /titulo           inserta un encabezado
+  /lista            inserta una lista con viñetas
+  /codigo           inserta un bloque de código (puedes elegir el lenguaje)
+  /tabla            inserta una tabla simple
+  /divisor          inserta una línea separadora
 
-## 1. Objetivo
-Descripción breve del problema que resuelve.
+ATAJOS DE MARKDOWN (símbolo + espacio, al inicio de la línea)
+  # + espacio       Título 1
+  ## + espacio      Título 2
+  ### + espacio     Título 3
+  - + espacio       Lista con viñetas
+  1. + espacio      Lista numerada
+  [] + espacio      Lista de tareas (casilla)
+  > + espacio       Bloque desplegable (toggle)
+  --- (tres guiones) Divisor
+  \`\`\` (tres comillas invertidas)  Bloque de código
 
-## 2. Pasos técnicos y arquitectura
-1. Rama de trabajo y archivos creados
-2. Variables de entorno requeridas
-3. Validación y pruebas realizadas
+MENCIONES
+  @nombre           menciona a una persona o una página
+  @hoy              menciona una fecha`,
+    },
+    {
+      id: "nt-l2",
+      title: "Bases de datos simples: Tabla, Tablero Kanban y Lista",
+      duration: "10 min",
+      summary:
+        "Una lista de tareas escrita como texto se vuelve difícil de manejar en cuanto crece. Una base de datos de Notion resuelve eso: cada tarea es una página con propiedades (estado, fecha, prioridad) que puedes filtrar, ordenar y agrupar. Lo más potente es que los datos se guardan una sola vez y se pueden ver de varias formas, llamadas vistas. En esta lección vamos a crear una base de datos de tareas y a ver cómo cambiar entre Tabla, Tablero y Lista sin duplicar nada.",
+      keyPoints: [
+        "Base de datos: una colección de páginas (los registros) que comparten las mismas propiedades. Cada fila de la tabla es una página que, además de sus propiedades, puede tener contenido propio, como notas, enlaces o imágenes.",
+        "Vista: una forma de mostrar los mismos datos. Los cambios en una vista se reflejan en todas, porque los datos no se duplican. Puedes tener la misma base de datos como Tabla y como Tablero al mismo tiempo.",
+        "Tabla (Table): filas y columnas, ideal para ver muchas tareas a la vez y editar sus propiedades rápidamente.",
+        "Tablero (Board): tarjetas organizadas en columnas, al estilo Kanban. Se agrupa por una propiedad (como Estado) y las tarjetas se arrastran de una columna a otra para cambiar su valor. Es la vista ideal para mover tareas entre Por hacer, En progreso y Listo.",
+        "Lista (List): una vista minimalista, útil para notas de reunión, documentos o elementos que no necesitan muchas columnas.",
+        "Otras vistas: Calendario (Calendar) muestra los elementos en una fecha, Línea de tiempo (Timeline) los muestra como barras en el tiempo, al estilo Gantt, y Galería (Gallery) los muestra como tarjetas visuales. Notion también va sumando vistas nuevas: revisa la lista actual al agregar una vista.",
+        "Para agregar una vista, usa el botón + junto a las pestañas de vista en la parte superior de la base de datos y elige el tipo. Para agrupar un tablero, abre la configuración de la vista y elige la propiedad por la que se agrupa.",
+        "Filtros y orden: cada vista puede tener sus propios filtros y orden. Por ejemplo, una vista Mis tareas que muestre solo lo que no está en Listo, ordenado por fecha límite.",
+        "Crea la base de datos como página completa o en línea (dentro de otra página). Para la página principal del proyecto conviene la versión en línea, así queda junto a la documentación.",
+      ],
+      codeTitle: "Cómo se ve una base de datos de tareas en dos vistas",
+      codeLanguage: "text",
+      codeSnippet: `VISTA TABLA (editas propiedades rápido)
+  Tarea                    | Estado       | Prioridad | Fecha límite
+  -------------------------|--------------|-----------|-------------
+  Configurar repositorio   | Listo        | Alta      | 2026-12-18
+  Crear la base de datos   | En progreso  | Media     | 2026-12-20
+  Redactar documentación   | Por hacer    | Media     | 2026-12-22
 
-## 3. Enlaces de evidencia
-- Pull Request: [URL]`,
-      },
-    ],
-    practiceTitle: "Plantilla de organización y documentación semanal",
-    practiceDescription:
-      "Crea en Notion una página de documentación técnica para uno de tus módulos anteriores usando una base de datos de tareas con al menos 3 estados y una plantilla de minuta/avance.",
-    practiceChecklist: [
-      "Creé una base de datos de tareas con propiedades de Estado, Prioridad y Evidencia.",
-      "Redacté una ficha de documentación técnica estructurada con bloques de código.",
-      "Configuré una vista filtrada para seguimiento semanal.",
-    ],
-    evidencePlaceholder: "Enlace a tu página o plantilla de Notion (o resumen de estructura creada)",
-    quiz: [
-      {
-        id: "nt-q1",
-        question: "¿Qué ventaja ofrece usar una base de datos en Notion frente a una lista simple de viñetas?",
-        options: [
-          "Permite filtrar, ordenar, cambiar entre vista Kanban/Tabla y asociar propiedades estructuradas.",
-          "Impide que otras personas del equipo lean la información.",
-          "Reemplaza la necesidad de usar Git.",
-        ],
-        correctIndex: 0,
-        explanation: "Las bases de datos en Notion permiten múltiples vistas y seguimiento estructurado por propiedades.",
-      },
-      {
-        id: "nt-q2",
-        question: "¿Qué elemento es indispensable en una documentación técnica reutilizable?",
-        options: [
-          "Párrafos largos sin títulos ni ejemplos.",
-          "Objetivo claro, prerrequisitos, pasos reproducibles y enlaces de referencia.",
-          "Contraste bajo para ocultar los comandos.",
-        ],
-        correctIndex: 1,
-        explanation: "Una estructura clara y reproducible permite que futuros pasantes sigan la guía sin bloqueos.",
-      },
-      {
-        id: "nt-q3",
-        question: "¿Para qué sirven las plantillas dentro de una base de datos de Notion?",
-        options: [
-          "Para estandarizar el formato de nuevas tareas, minutas o fichas con un solo clic.",
-          "Para eliminar páginas antiguas automáticamente.",
-          "Para compilar código TypeScript.",
-        ],
-        correctIndex: 0,
-        explanation: "Las plantillas aseguran consistencia en toda la documentación del equipo.",
-      },
-    ],
-    resources: [
-      { label: "Centro de ayuda oficial de Notion", url: "https://www.notion.so/help", type: "Documentación" },
-      { label: "Guía de bases de datos en Notion", url: "https://www.notion.so/help/category/databases", type: "Plantilla" },
-    ],
+VISTA TABLERO (agrupado por Estado: arrastras las tarjetas)
+  ┌ Por hacer ──────────┐ ┌ En progreso ─────────┐ ┌ Listo ────────────────┐
+  │ Redactar            │ │ Crear la base        │ │ Configurar            │
+  │ documentación       │ │ de datos             │ │ repositorio           │
+  └─────────────────────┘ └──────────────────────┘ └───────────────────────┘
+
+Los datos son los mismos en ambas vistas: si arrastras una tarjeta a "Listo",
+en la tabla el Estado de esa tarea cambia a "Listo" automáticamente.`,
+    },
+    {
+      id: "nt-l3",
+      title: "Propiedades básicas: Estado, Fecha, Prioridad y Etiqueta",
+      duration: "8 min",
+      summary:
+        "Las propiedades son los campos de datos de cada registro. Son lo que convierte una página cualquiera en una tarea que se puede filtrar, ordenar y agrupar. Cada propiedad tiene un tipo (texto, fecha, selección, etc.) que determina qué valores acepta. Elegir el tipo correcto es lo más importante: una fecha escrita como texto no se puede mostrar en un calendario. En esta lección vamos a elegir las propiedades que necesita una base de datos de tareas.",
+      keyPoints: [
+        "Tarea (Título): toda base de datos tiene una propiedad de título, que es el nombre de cada página. Dale un nombre descriptivo, como Tarea.",
+        "Estado (Status): propiedad pensada para seguir el progreso. Sus opciones se agrupan en tres fases (por hacer, en progreso y completado) y puedes renombrarlas, por ejemplo, a Por hacer, En progreso y Listo. Es la propiedad ideal para agrupar el tablero.",
+        "Prioridad (Select): permite elegir una sola opción de una lista que tú defines, por ejemplo Alta, Media o Baja.",
+        "Etiqueta (Multi-select): permite elegir varias opciones a la vez, por ejemplo Frontend, Backend o Documentación. Sirve para clasificar tareas por tema.",
+        "Fecha límite (Date): guarda una fecha, y opcionalmente un rango o una hora. Es lo que permite usar las vistas de Calendario y Línea de tiempo.",
+        "Otros tipos útiles: Persona (Person) para asignar un responsable, URL para enlazar un Pull Request o un entregable, Casilla (Checkbox) para sí o no, y Número y Texto para datos simples.",
+        "Para agregar una propiedad, usa el botón + al lado de la última columna de la tabla, escribe su nombre y elige su tipo. Para editarla, haz clic en su encabezado.",
+        "Usa nombres claros y consistentes, y los mismos en todo el equipo (Estado, Prioridad, Fecha límite). Si cada persona inventa los suyos, no se podrá filtrar ni comparar.",
+        "No exageres: empieza con pocas propiedades y agrega otras solo cuando las necesites. Una base de datos con demasiados campos nadie la llena.",
+      ],
+      codeTitle: "Propiedades recomendadas para una base de datos de tareas",
+      codeLanguage: "text",
+      codeSnippet: `PROPIEDAD         TIPO            EJEMPLO DE VALORES
+----------------  --------------  ----------------------------------
+Tarea             Título          Configurar repositorio
+Estado            Status          Por hacer · En progreso · Listo
+Prioridad         Select          Alta · Media · Baja
+Fecha límite      Date            2026-12-22
+Etiqueta          Multi-select    Frontend · Backend · Documentación
+Responsable       Person          (la persona asignada)
+Evidencia         URL             https://github.com/usuario/repo/pull/12
+
+Regla práctica:
+  ¿Una sola opción de una lista?   -> Select
+  ¿Varias opciones a la vez?       -> Multi-select
+  ¿Seguir el avance?               -> Status
+  ¿Una fecha?                      -> Date (no texto)`,
+    },
+    {
+      id: "nt-l4",
+      title: "Plantillas de página para documentación rápida",
+      duration: "8 min",
+      summary:
+        "Cuando creas muchas veces el mismo tipo de página (una nota de reunión, una tarea con su checklist, una ficha técnica), repetir la estructura a mano es lento y cada persona termina haciéndola distinta. Una plantilla de base de datos guarda esa estructura con sus propiedades y contenido ya listos, y permite crear una página nueva en un clic. En esta lección vamos a crear una plantilla para nuevas tareas y a ver cómo usarla.",
+      keyPoints: [
+        "Una plantilla es una página modelo dentro de una base de datos. Al usarla, Notion crea una página nueva con las propiedades y el contenido ya completos.",
+        "Para crear una: despliega la flecha junto al botón New (Nuevo) en la parte superior de la base de datos y elige + New template. El título de la página se convierte en el nombre de la plantilla.",
+        "Dentro de la plantilla puedes dejar valores predefinidos en las propiedades (por ejemplo, Estado en Por hacer o Prioridad en Media) y agregar contenido: encabezados, una lista de tareas, un bloque de código o enlaces.",
+        "Para usarla: despliega la flecha junto al botón New y elige la plantilla. Se crea una página nueva con la estructura lista; ponle un título propio y completa los datos.",
+        "Plantillas repetitivas: puedes programar una plantilla para que cree páginas automáticamente cada día, semana, mes o año. En el menú de la plantilla (•••) busca la opción Repeat. Es útil para reportes semanales o minutas periódicas.",
+        "Una plantilla no cambia las páginas que ya creaste: solo afecta a las nuevas. Si mejoras la plantilla, las páginas anteriores se quedan como estaban.",
+        "Crea pocas plantillas y con un propósito claro: una para tareas, una para notas de reunión y una para documentación técnica son suficientes para empezar.",
+        "No confundas esto con una plantilla del catálogo de Notion: esas son espacios de trabajo completos que puedes duplicar. Son una buena fuente de inspiración y están en la galería oficial de plantillas.",
+      ],
+      codeTitle: "Contenido sugerido para la plantilla de tarea",
+      codeLanguage: "markdown",
+      codeSnippet: `Propiedades predefinidas de la plantilla:
+  Estado: Por hacer     Prioridad: Media
+
+# Descripción
+¿Qué hay que hacer y por qué?
+
+## Criterios de aceptación
+- [ ] El resultado se puede probar
+- [ ] Está documentado
+- [ ] Se enlazó el Pull Request en la propiedad Evidencia
+
+## Notas y enlaces
+- Enlace relevante:
+
+## Bloqueos
+Escribe aquí cualquier cosa que impida avanzar.`,
+    },
+    {
+      id: "nt-l5",
+      title: "Documentación clara: la página principal del proyecto",
+      duration: "8 min",
+      summary:
+        "Documentar bien ahorra horas al equipo: cualquier persona nueva debería entender el proyecto en pocos minutos. La forma más práctica de lograrlo en Notion es una página principal que reúna, en un solo lugar, la documentación y la base de datos de tareas. En esta lección vamos a ver qué debe tener esa página y cómo escribir documentación que otros puedan seguir sin preguntarte.",
+      keyPoints: [
+        "Estructura de la página principal: arriba, una sección de documentación (resumen del proyecto, enlaces importantes y notas de reunión) y abajo, la base de datos de tareas con sus vistas.",
+        "Resumen del proyecto: dos o tres líneas con el objetivo, quiénes participan y el estado actual. Es lo primero que se lee, así que debe ser breve.",
+        "Enlaces importantes: repositorio, diseño, entorno de pruebas (staging) y documentación oficial. Un solo lugar evita preguntar por un enlace una y otra vez.",
+        "Notas de reunión: una por reunión, con fecha, asistentes, decisiones tomadas y siguientes pasos con responsable. Una base de datos de notas con su plantilla las mantiene ordenadas.",
+        "Usa encabezados jerárquicos (H1, H2, H3) y bloques de código con el lenguaje indicado. Así la página es más fácil de leer y se puede navegar con una tabla de contenidos.",
+        "Pasos reproducibles: si documentas cómo hacer algo, escribe cada paso numerado y pensado para que otra persona lo repita sin tu ayuda. Incluye capturas cuando ayuden.",
+        "Seguridad: nunca escribas contraseñas, claves de API ni secretos en una página de Notion. Documenta dónde se guardan (por ejemplo, en variables de entorno), pero no su valor.",
+        "Mantén la documentación viva: actualízala cuando algo cambie. Una documentación desactualizada es peor que ninguna.",
+        "Vincula el trabajo con la evidencia: agrega a cada tarea el enlace de su Pull Request o entregable en una propiedad de tipo URL.",
+      ],
+      codeTitle: "Esqueleto de la página principal del proyecto",
+      codeLanguage: "markdown",
+      codeSnippet: `# Nombre del proyecto
+
+## Resumen
+Qué hacemos, para quién y en qué estado está.
+
+## Enlaces importantes
+- Repositorio:
+- Entorno de pruebas (staging):
+- Diseño:
+
+## Notas de reunión
+(base de datos en línea con una plantilla "Nota de reunión")
+- Fecha · Asistentes · Decisiones · Próximos pasos
+
+## Tareas
+(base de datos en línea con dos vistas)
+- Tablero (agrupado por Estado): Por hacer · En progreso · Listo
+- Tabla: Tarea · Estado · Prioridad · Fecha límite`,
+    },
+  ],
+  practiceTitle: "Mini proyecto: página principal de proyecto en Notion",
+  practiceDescription:
+    "Crea en Notion una página principal para un proyecto (puede ser uno de tus módulos anteriores). Debe incluir una sección de documentación con el resumen del proyecto, enlaces importantes y notas de reunión, y una base de datos de tareas con dos vistas: un Tablero (Kanban) agrupado por Estado con las columnas Por hacer, En progreso y Listo, y una Tabla con las propiedades Tarea, Estado, Prioridad y Fecha límite. Agrega además una plantilla de página para crear nuevas tareas o notas en un clic, y comprueba que funciona creando al menos dos tareas con ella.",
+  practiceChecklist: [
+    "Creé la página principal del proyecto con un título claro y encabezados que dividen las secciones.",
+    "Escribí la sección de documentación con el resumen del proyecto, enlaces importantes y notas de reunión.",
+    "Creé la base de datos de tareas con las propiedades Tarea, Estado, Prioridad y Fecha límite, eligiendo el tipo correcto para cada una.",
+    "Configuré una vista de Tablero (Kanban) agrupada por Estado con las columnas Por hacer, En progreso y Listo.",
+    "Configuré una vista de Tabla con las propiedades Tarea, Estado, Prioridad y Fecha límite, sobre la misma base de datos.",
+    "Creé una plantilla de página para nuevas tareas o notas, con propiedades predefinidas y una estructura base.",
+    "Probé el flujo completo: creé dos tareas con la plantilla y las moví entre columnas en el tablero.",
+    "Revisé que no haya contraseñas, claves ni datos sensibles en la página.",
+  ],
+  evidencePlaceholder:
+    "Enlace a tu página de Notion (con permiso de lectura) o capturas del tablero, la tabla y la plantilla",
+  quiz: [
+    {
+      id: "nt-q1",
+      question: "¿Qué tecla abre el menú rápido para insertar bloques en Notion?",
+      options: ["/", "#", "@"],
+      correctIndex: 0,
+      explanation:
+        "La barra diagonal (/) abre la barra de comandos, donde eliges el tipo de bloque que quieres insertar. El símbolo # crea títulos y @ sirve para mencionar.",
+    },
+    {
+      id: "nt-q2",
+      question: "¿Cuál es la vista ideal para mover tareas entre \"Por hacer\", \"En progreso\" y \"Listo\"?",
+      options: ["Galería", "Tablero (Board)", "Línea de tiempo"],
+      correctIndex: 1,
+      explanation:
+        "El Tablero agrupa las tarjetas en columnas según una propiedad (como Estado) y permite arrastrarlas de una columna a otra para cambiar su valor.",
+    },
+    {
+      id: "nt-q3",
+      question: "¿Qué son las \"propiedades\" en una base de datos de Notion?",
+      options: [
+        "Los colores del tema.",
+        "Los permisos de usuario.",
+        "Los campos de datos de cada registro (Estado, Fecha, Etiqueta, etc.).",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Las propiedades son los campos que describen cada registro. Gracias a ellas puedes filtrar, ordenar y agrupar la información.",
+    },
+    {
+      id: "nt-q4",
+      question: "¿Para qué sirve una plantilla dentro de una base de datos?",
+      options: [
+        "Para borrar registros antiguos.",
+        "Para crear páginas nuevas con una estructura ya lista.",
+        "Para exportar a SQL.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Una plantilla guarda propiedades y contenido predefinidos, de modo que cada página nueva nace con la misma estructura y no hay que armarla a mano.",
+    },
+    {
+      id: "nt-q5",
+      question: "¿Puedes mostrar la misma base de datos como Tabla y como Tablero al mismo tiempo?",
+      options: [
+        "Sí, creando diferentes vistas de la misma base de datos.",
+        "No, debes duplicar los datos.",
+        "Solo en el plan de pago.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Las vistas son distintas formas de mostrar los mismos datos, sin duplicarlos. Un cambio hecho en una vista se refleja en todas.",
+    },
+    {
+      id: "nt-q6",
+      question: "En Notion, ¿qué es un \"bloque\"?",
+      options: [
+        "Un usuario al que se le restringió el acceso.",
+        "Un permiso de edición.",
+        "Una unidad de contenido (texto, título, lista, imagen, código...) que se puede mover y transformar.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Toda página de Notion se construye con bloques. Cada uno es una pieza de contenido que puedes arrastrar, duplicar o convertir en otro tipo.",
+    },
+    {
+      id: "nt-q7",
+      question: "¿Qué ocurre si escribes # seguido de un espacio al inicio de una línea?",
+      options: [
+        "La línea se convierte en un título grande (Título 1).",
+        "Se inserta un comentario oculto.",
+        "Se elimina el bloque actual.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Notion reconoce atajos de Markdown. # más espacio crea un Título 1, ## un Título 2 y ### un Título 3.",
+    },
+    {
+      id: "nt-q8",
+      question: "¿Qué propiedad conviene usar para seguir el progreso de una tarea (por hacer, en progreso, listo)?",
+      options: [
+        "Número.",
+        "Estado (Status), cuyas opciones se agrupan en tres fases: por hacer, en progreso y completado.",
+        "URL.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "La propiedad Estado está pensada para el avance de una tarea, y sus opciones se pueden renombrar. Además es la que normalmente se usa para agrupar el tablero.",
+    },
+    {
+      id: "nt-q9",
+      question: "¿Qué tipo de propiedad conviene usar para la fecha límite de una tarea?",
+      options: ["Casilla de verificación (Checkbox).", "Email.", "Fecha (Date)."],
+      correctIndex: 2,
+      explanation:
+        "Una propiedad de tipo Fecha guarda fechas reales, lo que permite ordenarlas, filtrarlas y verlas en las vistas de Calendario y Línea de tiempo. Escribirla como texto impide hacerlo.",
+    },
+    {
+      id: "nt-q10",
+      question: "En una base de datos de Notion, ¿qué es cada registro (fila)?",
+      options: [
+        "Un archivo CSV independiente.",
+        "Una página con propiedades que además puede tener contenido propio.",
+        "Una cuenta de usuario.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Cada registro es una página completa: tiene sus propiedades y también puede contener notas, listas, imágenes o enlaces en su interior.",
+    },
+    {
+      id: "nt-q11",
+      question: "¿Qué vista muestra los elementos ubicados en un calendario según su fecha?",
+      options: ["Calendario (Calendar).", "Lista (List).", "Galería (Gallery)."],
+      correctIndex: 0,
+      explanation:
+        "La vista Calendario coloca cada elemento en el día que indica su propiedad de fecha, lo que ayuda a planificar y a ver fechas clave.",
+    },
+    {
+      id: "nt-q12",
+      question: "¿Qué vista muestra las tareas como barras a lo largo del tiempo, al estilo de un diagrama de Gantt?",
+      options: ["Tabla (Table).", "Galería (Gallery).", "Línea de tiempo (Timeline)."],
+      correctIndex: 2,
+      explanation:
+        "La Línea de tiempo muestra la duración de cada elemento como una barra, lo que sirve para ver la duración de un proyecto y sus fechas límite.",
+    },
+    {
+      id: "nt-q13",
+      question: "¿Para qué sirve un filtro en una vista de una base de datos?",
+      options: [
+        "Borra de forma permanente los registros que no coinciden.",
+        "Muestra solo los registros que cumplen una condición, sin eliminar los demás datos.",
+        "Cambia los permisos de los miembros del equipo.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Un filtro solo cambia lo que se ve en esa vista. Los datos siguen existiendo en la base de datos y se muestran en las demás vistas.",
+    },
+    {
+      id: "nt-q14",
+      question: "¿Cómo se crea una plantilla dentro de una base de datos?",
+      options: [
+        "Desplegando la flecha junto al botón New (Nuevo) y eligiendo + New template.",
+        "Eliminando la base de datos y creándola de nuevo.",
+        "Instalando una extensión del navegador.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Desde el menú desplegable del botón New de la base de datos eliges crear una nueva plantilla, y ahí defines sus propiedades y su contenido.",
+    },
+    {
+      id: "nt-q15",
+      question: "¿Qué permite hacer una plantilla repetitiva en una base de datos?",
+      options: [
+        "Duplicar toda la base de datos cada mes.",
+        "Bloquear la edición de la página.",
+        "Crear páginas automáticamente a partir de la plantilla de forma periódica (diaria, semanal, mensual o anual).",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Con la opción Repeat de la plantilla puedes programar que se cree una página nueva cada cierto tiempo, algo muy útil para reportes semanales o minutas periódicas.",
+    },
+    {
+      id: "nt-q16",
+      question: "¿Cuál es una buena práctica al nombrar las propiedades de una base de datos compartida?",
+      options: [
+        "Que cada persona use nombres distintos para las mismas propiedades.",
+        "Usar nombres claros y consistentes para todo el equipo (Estado, Prioridad, Fecha límite).",
+        "Evitar las propiedades y escribir todo en el título.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Nombres claros y consistentes hacen que todos entiendan los datos y que los filtros y las vistas funcionen igual para todo el equipo.",
+    },
+    {
+      id: "nt-q17",
+      question: "¿Qué debe incluir la sección de documentación de la página principal de un proyecto?",
+      options: [
+        "Resumen del proyecto, enlaces importantes y notas de reunión.",
+        "Solo capturas de pantalla sin texto.",
+        "Las contraseñas del equipo en texto plano.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Un resumen, los enlaces clave y las notas de reunión permiten que cualquier persona entienda el proyecto rápido. Las contraseñas y claves nunca deben escribirse en la documentación.",
+    },
+    {
+      id: "nt-q18",
+      question: "¿Por qué conviene usar encabezados (H1, H2, H3) en una página de documentación?",
+      options: [
+        "Solo cambian el color de fondo de la página.",
+        "Son obligatorios para poder guardar la página.",
+        "Dan estructura a la página, facilitan la lectura y permiten navegarla con una tabla de contenidos.",
+      ],
+      correctIndex: 2,
+      explanation:
+        "Los encabezados dividen el contenido en secciones y hacen la página fácil de recorrer, especialmente cuando es larga.",
+    },
+    {
+      id: "nt-q19",
+      question: "¿Para qué sirve escribir @ en una página de Notion?",
+      options: [
+        "Ejecutar código TypeScript.",
+        "Mencionar a una persona, una página o una fecha.",
+        "Borrar el bloque actual.",
+      ],
+      correctIndex: 1,
+      explanation:
+        "Con @ puedes mencionar a alguien del equipo, enlazar otra página o insertar una fecha, lo que conecta tu documentación y avisa a las personas mencionadas.",
+    },
+    {
+      id: "nt-q20",
+      question: "¿Cuál es una buena práctica para dejar evidencia del trabajo en una tarea completada?",
+      options: [
+        "Vincular el Pull Request o entregable en una propiedad de la tarea (por ejemplo, de tipo URL).",
+        "Dejar la tarea sin estado para no olvidarla.",
+        "Copiar el código completo en el título de la tarea.",
+      ],
+      correctIndex: 0,
+      explanation:
+        "Una propiedad de tipo URL con el enlace al Pull Request o al entregable deja la evidencia a un clic, sin llenar la tarea de texto.",
+    },
+  ],
+  resources: [
+    { label: "Notion: centro de ayuda oficial", url: "https://www.notion.so/help", type: "Documentación" },
+    { label: "Notion: guía de bases de datos", url: "https://www.notion.so/help/intro-to-databases", type: "Guía" },
+    { label: "Notion: propiedades de una base de datos", url: "https://www.notion.com/help/database-properties", type: "Referencia" },
+    { label: "Notion: plantillas de bases de datos", url: "https://www.notion.com/help/database-templates", type: "Guía" },
+    { label: "Notion: galería de plantillas oficiales", url: "https://www.notion.so/templates", type: "Plantilla" },
+  ],
   },
   {
     id: "mod-6-make",
@@ -2856,99 +4017,350 @@ Descripción breve del problema que resuelve.
     category: "Automatización No-Code",
     icon: "hub",
     accentColor: "#7C3AED",
-    estimatedTime: "45 min",
-    whatInternLearns: "Automatizaciones sin código, integraciones",
-    suggestedFormat: "Tutorial + automatización guiada",
+    estimatedTime: "45-60 min",
+    whatInternLearns: "Automatizaciones sin código, integraciones y escenarios visuales",
+    suggestedFormat: "Tutorial práctico + proyecto integrador",
     overview:
-      "Conecta aplicaciones empresariales sin escribir infraestructura repetitiva usando Make. Aprenderás a diseñar escenarios con disparadores (triggers), filtros, enrutadores y mapeo de datos entre servicios.",
+      "Aprende a crear automatizaciones sin código mediante escenarios visuales en Make. Construirás un flujo completo que recibe datos, los procesa y conecta aplicaciones externas con disparadores, módulos, filtros, routers, mapeo de datos y monitoreo.",
     objectives: [
-      "Comprender la diferencia entre triggers instantáneos (webhooks) y programados (polling).",
-      "Mapear datos entre módulos y aplicar transformaciones básicas de texto y fecha.",
-      "Usar filtros y routers para dividir flujos según reglas de negocio.",
-      "Configurar manejo de errores e inspeccionar el historial de ejecuciones.",
+      "Explicar qué es Make y cómo funcionan sus escenarios y módulos.",
+      "Configurar disparadores, acciones y búsquedas, incluidas conexiones y autenticación.",
+      "Mapear datos y variables entre módulos.",
+      "Usar filtros, routers y manejadores de errores para controlar un flujo.",
+      "Programar, probar y monitorear ejecuciones de forma segura.",
     ],
     lessons: [
       {
         id: "mk-l1",
-        title: "Escenarios, Triggers y Acciones en Make",
-        duration: "20 min",
+        title: "Qué es Make y cómo funcionan los escenarios",
+        duration: "8 min",
         summary:
-          "Un escenario en Make inicia cuando ocurre un evento (por ejemplo, un formulario enviado o una fila nueva) y encadena módulos que ejecutan acciones en Notion, correo, Slack o Google Sheets.",
+          "Make permite crear flujos visuales llamados escenarios. Un escenario está formado por módulos conectados y representa una automatización que se ejecuta desde un disparador hasta una o varias acciones.",
         keyPoints: [
-          "Cada módulo consume operaciones: usa filtros temprano para evitar ejecuciones innecesarias.",
-          "Inspecciona los 'bundles' de salida después de ejecutar Run Once para mapear campos exactos.",
-          "Nombra cada escenario con el formato [Área] Origen -> Destino.",
+          "Un escenario es un flujo de automatización compuesto por módulos conectados.",
+          "Los datos viajan entre módulos como bundles (conjuntos de datos).",
+          "Un trigger inicia la ejecución; los módulos siguientes realizan búsquedas o acciones.",
+          "Las operaciones son unidades consumidas por la ejecución de módulos; los filtros permiten evitar operaciones innecesarias.",
         ],
       },
       {
         id: "mk-l2",
-        title: "Routers, filtros y buenas prácticas de integración",
-        duration: "25 min",
+        title: "Módulos: disparadores, acciones y búsquedas",
+        duration: "8 min",
         summary:
-          "Los Routers permiten bifurcaciones condicionales dentro del mismo escenario, mientras que los manejadores de error evitan que un fallo puntual detenga toda la automatización.",
+          "Los módulos son los bloques de construcción del escenario. Se pueden distinguir por la tarea que realizan y por el momento en que necesitan ejecutarse.",
         keyPoints: [
-          "Define un filtro fallback en el Router para capturar casos no previstos.",
-          "Nunca pongas llaves API en texto plano dentro de notas compartidas; usa Connections de Make.",
-          "Prueba siempre con datos de prueba antes de activar el calendario en producción.",
+          "Los disparadores (triggers) inician un escenario ante un evento, una fila nueva, una programación o una llamada recibida.",
+          "Las acciones crean, actualizan o eliminan información en una aplicación.",
+          "Las búsquedas consultan o recuperan información existente para usarla en módulos posteriores.",
+          "Los campos de salida de un módulo pueden verse después de ejecutar el escenario con Run once.",
         ],
-        codeTitle: "Ejemplo de flujo automatizado en Make",
+      },
+      {
+        id: "mk-l3",
+        title: "Conexiones y autenticación con aplicaciones externas",
+        duration: "7 min",
+        summary:
+          "Para que Make interactúe con otras aplicaciones debes configurar una conexión y autorizar el acceso mediante el método que admita cada servicio.",
+        keyPoints: [
+          "Las conexiones representan la autorización de Make para operar sobre una cuenta o servicio.",
+          "Dependiendo del servicio, la autenticación puede usar OAuth, una API key o usuario y contraseña.",
+          "Usa cuentas de prueba o permisos limitados durante el aprendizaje.",
+          "No publiques claves, tokens o secretos en capturas, notas o escenarios compartidos.",
+        ],
+      },
+      {
+        id: "mk-l4",
+        title: "Mapeo de datos y variables entre módulos",
+        duration: "8 min",
+        summary:
+          "El mapeo permite pasar datos de la salida de un módulo a los campos de entrada del siguiente. Es una de las partes centrales para diseñar escenarios útiles.",
+        keyPoints: [
+          "Selecciona campos de salida disponibles en el panel de mapeo en lugar de copiar valores manualmente.",
+          "Las funciones pueden transformar texto, números, fechas y listas antes de enviarlos a otro módulo.",
+          "Comprueba el tipo de dato esperado: texto, número, fecha o colección.",
+          "Usa datos de prueba y ejecuta una vez para validar que el mapeo produce el resultado esperado.",
+        ],
+        codeTitle: "Ejemplo de mapeo conceptual",
         codeLanguage: "text",
-        codeSnippet: `[Trigger: Webhook de Registro de Pasante]
-    |
-    +--> [Filtro: correo contiene @deinsaglobal.com]
-    |       |
-    |       +--> [Router]
-    |               |-- Ruta A: Crear ficha en Notion (Base Onboarding)
-    |               |-- Ruta B: Enviar correo de bienvenida con guia inicial`,
+        codeSnippet: `Trigger de formulario
+  -> Nombre completo
+  -> Correo electrónico
+  -> Área solicitada
+
+Google Sheets / Notion
+  Campo "Nombre"  <- Nombre completo
+  Campo "Correo"  <- Correo electrónico
+  Campo "Área"    <- Área solicitada`,
+      },
+      {
+        id: "mk-l5",
+        title: "Filtros, routers y manejo básico de errores",
+        duration: "8 min",
+        summary:
+          "Los filtros dejan pasar únicamente datos que cumplen una condición. Los routers permiten crear varias ramas y los manejadores de errores controlan fallos de módulos.",
+        keyPoints: [
+          "Un filtro se ubica entre dos módulos y puede detener la ruta si la condición no se cumple.",
+          "Un router divide el flujo en ramas; cada rama puede tener filtros propios.",
+          "El manejo de errores permite continuar, ignorar, repetir o registrar una ejecución fallida según el caso.",
+          "Un fallback o ruta alternativa puede atender datos que no cumplen ninguna condición prevista.",
+        ],
+      },
+      {
+        id: "mk-l6",
+        title: "Programación, pruebas y monitoreo",
+        duration: "6 min",
+        summary:
+          "Antes de activar un escenario automatizado, ejecuta datos de ejemplo, inspecciona cada módulo y revisa el historial para detectar errores o datos incorrectos.",
+        keyPoints: [
+          "Run once permite probar manualmente el flujo completo con datos de prueba.",
+          "La programación activa un trigger automático según el intervalo o horario configurado.",
+          "El historial de ejecuciones muestra qué módulos corrieron y qué datos procesaron.",
+          "Revisa operaciones, errores y resultados de salida antes de activar el escenario para uso real.",
+        ],
       },
     ],
-    practiceTitle: "Automatización guiada en Make",
+    practiceTitle: "Mini proyecto integrador: automatización práctica",
     practiceDescription:
-      "Diseña un escenario en Make que reciba un evento (Webhook o formulario), aplique al menos un filtro condicional y registre automáticamente la información en una hoja o base de datos con notificación.",
+      "Construye un escenario que conecte un formulario o webhook, una hoja de cálculo o base de datos y un sistema de notificaciones. Debe recibir datos automáticamente, guardarlos, evaluar una condición y enviar una notificación solo cuando esa condición se cumpla.",
     practiceChecklist: [
-      "Configuré un Trigger funcional y verifiqué el payload de entrada.",
-      "Añadí al menos un filtro o Router con condición clara.",
-      "Ejecuté el escenario con éxito y revisé el historial de operaciones.",
+      "Configuré un trigger desde un formulario o webhook y verificué los datos recibidos.",
+      "Agregué una acción para guardar el registro en Google Sheets o Notion.",
+      "Añadí un filtro condicional claro.",
+      "Envié una notificación por Gmail, Slack o Discord solo cuando se cumple la condición.",
+      "Ejecuté el flujo con Run once y probé al menos un caso que cumple y uno que no cumple.",
+      "Revisé el historial de ejecuciones y corregí los errores encontrados.",
+      "Documenté qué datos se recibieron, qué se almacenó y cuándo se envió la notificación.",
     ],
-    evidencePlaceholder: "Descripción o enlace a captura/exportación de tu escenario en Make",
+    evidencePlaceholder: "Describe tu escenario y agrega enlaces o capturas del diagrama, el resultado de una ejecución y el registro/notificación generados",
     quiz: [
       {
         id: "mk-q1",
-        question: "¿Para qué sirve un Router dentro de un escenario de Make?",
+        question: "¿Qué es un escenario en Make?",
         options: [
-          "Para dividir el flujo en múltiples rutas paralelas o condicionales según filtros.",
-          "Para borrar la cuenta de Make.",
-          "Para reemplazar las credenciales de autenticación.",
+          "Un flujo visual de automatización compuesto por módulos conectados.",
+          "Una base de datos relacional.",
+          "Un editor de código.",
         ],
         correctIndex: 0,
-        explanation: "El Router permite enviar el mismo dato hacia distintas ramas con filtros independientes.",
+        explanation: "Un escenario de Make es el flujo visual que conecta módulos, disparadores y acciones.",
       },
       {
         id: "mk-q2",
-        question: "¿Por qué conviene colocar filtros lo más cerca posible del Trigger?",
+        question: "¿Qué función cumple un módulo disparador (trigger)?",
         options: [
-          "Para ahorrar operaciones y evitar procesar datos que no cumplen la regla de negocio.",
-          "Porque Make no permite filtros al final.",
-          "Para aumentar el consumo de red.",
+          "Eliminar archivos antiguos.",
+          "Iniciar la ejecución del escenario cuando ocurre un evento.",
+          "Guardar contraseñas.",
         ],
-        correctIndex: 0,
-        explanation: "Filtrar temprano detiene bundles irrelevantes y optimiza el consumo de operaciones.",
+        correctIndex: 1,
+        explanation: "El trigger inicia el escenario ante un evento, horario o llamada recibida.",
       },
       {
         id: "mk-q3",
-        question: "¿Qué diferencia a un Trigger instantáneo (Webhook) de uno programado (Polling)?",
+        question: "¿Qué es el mapeo de datos en Make?",
         options: [
-          "El Webhook reacciona en tiempo real al recibir una llamada HTTP; el Polling consulta cada cierto intervalo.",
-          "El Polling solo funciona los fines de semana.",
-          "No existe ninguna diferencia técnica.",
+          "Pasar información de la salida de un módulo a la entrada del siguiente.",
+          "Diseñar la interfaz gráfica.",
+          "Exportar el escenario a PDF.",
         ],
         correctIndex: 0,
-        explanation: "Los webhooks reciben datos al instante cuando ocurre el evento, sin esperar intervalos de consulta.",
+        explanation: "El mapeo conecta campos de salida con campos de entrada para transportar y transformar datos.",
+      },
+      {
+        id: "mk-q4",
+        question: "¿Para qué sirve un filtro entre dos módulos?",
+        options: [
+          "Para aumentar la velocidad de internet.",
+          "Para dejar pasar datos solo cuando cumplen una condición específica.",
+          "Para duplicar aplicaciones.",
+        ],
+        correctIndex: 1,
+        explanation: "Un filtro controla si el bundle puede continuar hacia el siguiente módulo.",
+      },
+      {
+        id: "mk-q5",
+        question: "¿Qué permite hacer un router (enrutador)?",
+        options: [
+          "Dividir el flujo en múltiples ramas o caminos paralelos.",
+          "Apagar la cuenta.",
+          "Cambiar el idioma de Make.",
+        ],
+        correctIndex: 0,
+        explanation: "El router permite bifurcar un escenario y enviar datos por rutas independientes.",
+      },
+      {
+        id: "mk-q6",
+        question: "¿Qué es un webhook en Make?",
+        options: [
+          "Un enlace que recibe datos en tiempo real desde otra aplicación.",
+          "Una tabla de Excel.",
+          "Una plantilla de correo.",
+        ],
+        correctIndex: 0,
+        explanation: "Un webhook recibe una llamada o evento HTTP y puede iniciar el escenario en tiempo real.",
+      },
+      {
+        id: "mk-q7",
+        question: "¿Qué es una operación en Make?",
+        options: [
+          "Cada acción que ejecuta un módulo al correr un escenario.",
+          "Un usuario registrado.",
+          "Una carpeta de archivos.",
+        ],
+        correctIndex: 0,
+        explanation: "Las operaciones representan la ejecución de módulos y pueden afectar el consumo del plan.",
+      },
+      {
+        id: "mk-q8",
+        question: "¿Para qué sirve el botón Run once?",
+        options: [
+          "Para borrar el escenario.",
+          "Para probar y ejecutar el escenario manualmente una sola vez.",
+          "Para publicarlo en redes sociales.",
+        ],
+        correctIndex: 1,
+        explanation: "Run once ejecuta una prueba manual y permite revisar los datos y módulos.",
+      },
+      {
+        id: "mk-q9",
+        question: "¿Qué permite hacer un manejador de errores (Error handler)?",
+        options: [
+          "Controlar qué sucede si un módulo falla durante la ejecución.",
+          "Evitar que se usen filtros.",
+          "Aumentar el límite de archivos.",
+        ],
+        correctIndex: 0,
+        explanation: "El manejador de errores define cómo responder ante fallos de un módulo.",
+      },
+      {
+        id: "mk-q10",
+        question: "¿Qué buena práctica conviene seguir antes de activar un escenario automático?",
+        options: [
+          "Activarlo sin probarlo.",
+          "Probarlo con datos de ejemplo y revisar la salida de cada módulo.",
+          "Desconectar las cuentas.",
+        ],
+        correctIndex: 1,
+        explanation: "Las pruebas permiten validar el mapeo, las condiciones y los resultados antes de activar el flujo.",
+      },
+      {
+        id: "mk-q11",
+        question: "¿Qué diferencia a un disparador instantáneo de uno programado?",
+        options: [
+          "El instantáneo responde a un evento en tiempo real y el programado consulta a intervalos.",
+          "El instantáneo solo funciona con archivos PDF.",
+          "El programado solo puede iniciar flujos manuales.",
+        ],
+        correctIndex: 0,
+        explanation: "Los disparadores instantáneos reciben eventos cuando ocurren, mientras que los programados ejecutan consultas según una agenda.",
+      },
+      {
+        id: "mk-q12",
+        question: "¿Cuál es la principal función de una conexión en Make?",
+        options: [
+          "Autorizar a Make para acceder a una cuenta o servicio.",
+          "Cambiar el diseño visual del escenario.",
+          "Crear automáticamente todas las rutas del router.",
+        ],
+        correctIndex: 0,
+        explanation: "Una conexión representa la autorización configurada para interactuar con una aplicación externa.",
+      },
+      {
+        id: "mk-q13",
+        question: "¿Qué método de autenticación puede utilizar una aplicación externa conectada a Make?",
+        options: [
+          "Solo contraseñas escritas en el escenario.",
+          "OAuth, API key o credenciales admitidas por el servicio.",
+          "Únicamente una cuenta de Google.",
+        ],
+        correctIndex: 1,
+        explanation: "La autenticación depende de la aplicación y puede incluir OAuth, API key u otros métodos admitidos.",
+      },
+      {
+        id: "mk-q14",
+        question: "¿Qué es un bundle en Make?",
+        options: [
+          "Un conjunto de datos que viaja entre módulos.",
+          "Una copia de seguridad completa de la cuenta.",
+          "Un tipo de filtro avanzado.",
+        ],
+        correctIndex: 0,
+        explanation: "Los bundles contienen los datos procesados y transferidos entre módulos.",
+      },
+      {
+        id: "mk-q15",
+        question: "¿Cuál es una buena razón para filtrar datos cerca del trigger?",
+        options: [
+          "Ahorrar operaciones al detener registros que no cumplen la regla.",
+          "Evitar que Make muestre datos de salida.",
+          "Reemplazar la autenticación del escenario.",
+        ],
+        correctIndex: 0,
+        explanation: "Filtrar temprano evita procesar y consumir operaciones en datos que no son relevantes.",
+      },
+      {
+        id: "mk-q16",
+        question: "¿Qué puede hacer un módulo de búsqueda?",
+        options: [
+          "Consultar y recuperar información existente para usarla después.",
+          "Crear una nueva cuenta de usuario.",
+          "Cambiar el idioma de la interfaz.",
+        ],
+        correctIndex: 0,
+        explanation: "Las búsquedas consultan datos existentes en aplicaciones externas para incorporarlos al flujo.",
+      },
+      {
+        id: "mk-q17",
+        question: "¿Cuál es una práctica segura al compartir escenarios?",
+        options: [
+          "Incluir API keys directamente en capturas para facilitar la revisión.",
+          "Ocultar o eliminar claves, tokens y datos sensibles.",
+          "Publicar las contraseñas de todas las conexiones.",
+        ],
+        correctIndex: 1,
+        explanation: "Los secretos no deben aparecer en capturas, notas ni escenarios compartidos.",
+      },
+      {
+        id: "mk-q18",
+        question: "¿Para qué sirve revisar el historial de ejecuciones?",
+        options: [
+          "Para inspeccionar módulos ejecutados, datos procesados y posibles errores.",
+          "Para borrar todas las operaciones del plan.",
+          "Para desactivar automáticamente las conexiones.",
+        ],
+        correctIndex: 0,
+        explanation: "El historial permite monitorear el flujo y diagnosticar fallos o resultados incorrectos.",
+      },
+      {
+        id: "mk-q19",
+        question: "¿Qué debe hacer un escenario que recibe datos mediante un webhook?",
+        options: [
+          "Procesar únicamente llamadas que provienen de sitios desconocidos.",
+          "Recibir el payload, mapear sus campos y ejecutar los módulos siguientes.",
+          "Convertir automáticamente el webhook en una base de datos.",
+        ],
+        correctIndex: 1,
+        explanation: "El webhook recibe el payload y permite mapear sus datos a acciones posteriores.",
+      },
+      {
+        id: "mk-q20",
+        question: "¿Cómo conviene probar dos caminos de un filtro?",
+        options: [
+          "Usar datos de prueba que cumplan la condición y otros que no la cumplan.",
+          "Activar el escenario sin enviar datos.",
+          "Probar siempre el mismo dato repetidamente.",
+        ],
+        correctIndex: 0,
+        explanation: "Probar casos positivos y negativos valida que el filtro deje pasar solo los datos esperados.",
       },
     ],
     resources: [
-      { label: "Make Academy oficial", url: "https://academy.make.com/", type: "Guía" },
-      { label: "Centro de ayuda de Make", url: "https://www.make.com/en/help/home", type: "Documentación" },
+      { label: "Make: Centro de ayuda oficial", url: "https://www.make.com/en/help", type: "Documentación" },
+      { label: "Make Academy", url: "https://academy.make.com/", type: "Guía" },
+      { label: "Make: guía de inicio rápido", url: "https://www.make.com/en/help/scenarios/creating-a-scenario", type: "Guía" },
+      { label: "Make: filtros y routers", url: "https://www.make.com/en/help/mapping/filtering", type: "Referencia" },
+      { label: "Make: webhooks", url: "https://www.make.com/en/help/tools/webhooks", type: "Documentación" },
     ],
   },
   {
