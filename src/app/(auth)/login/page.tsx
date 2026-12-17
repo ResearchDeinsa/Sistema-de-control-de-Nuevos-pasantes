@@ -4,9 +4,14 @@ import Link from "next/link";
 import Image from "next/image";
 import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { loginWithFirebase, loginWithGoogle } from "@/src/lib/firebase/authService";
+import {
+  completeGoogleRedirectResult,
+  loginWithFirebase,
+  loginWithGoogle,
+} from "@/src/lib/firebase/authService";
 import { login as supabaseLogin } from "@/src/actions/auth";
 import { signOutAdminSession } from "@/src/actions/adminAuth";
+import { AdminStateService } from "@/src/services/adminStateService";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
 
 export default function LoginPage() {
@@ -38,8 +43,15 @@ export default function LoginPage() {
         }
       }
     }, 0);
+    void completeGoogleRedirectResult().then(async (res) => {
+      if (res.success) {
+        await signOutAdminSession();
+        router.push(nextPath);
+        router.refresh();
+      }
+    });
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [nextPath, router]);
 
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
@@ -61,21 +73,14 @@ export default function LoginPage() {
       const sbResult = await supabaseLogin({ email, password });
       if (sbResult.suscess) {
         await signOutAdminSession();
+        const cleanEmail = email.toLowerCase();
         if (typeof window !== "undefined") {
-          window.localStorage.setItem(
-            "deinsa_lap_current_user_email",
-            email.toLowerCase()
-          );
+          window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
         }
-        await fetch("/api/live-state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "register_pasante",
-            name: email.split("@")[0] || "Pasante",
-            email: email.toLowerCase(),
-          }),
-        }).catch(() => {});
+        await AdminStateService.registerNewPasanteAndSync(
+          email.split("@")[0] || "Pasante",
+          cleanEmail
+        );
         router.push(nextPath);
         router.refresh();
         return;
@@ -98,6 +103,10 @@ export default function LoginPage() {
     setError(null);
     try {
       const result = await loginWithGoogle();
+      if (result.redirecting) {
+        setRedirectNotice(result.message);
+        return;
+      }
       if (result.success) {
         await signOutAdminSession();
         router.push(nextPath);

@@ -8,7 +8,10 @@ import {
   createAdminSessionToken,
   LEADER_REGISTRATION_CODE,
 } from "@/src/lib/auth/adminSession";
-import { applyLiveAction, getLiveState } from "@/src/lib/state/liveStateStore";
+import {
+  applyLiveActionAsync,
+  getLiveStateAsync,
+} from "@/src/lib/state/liveStateStore";
 
 interface FirebaseLookupResponse {
   users?: Array<{
@@ -69,7 +72,8 @@ export async function verifyAndCreateAdminSession(input: {
     let account = AUTHORIZED_ADMIN_ACCOUNTS[email];
 
     if (!account && input.requestedRole === "lider") {
-      const liveLeader = getLiveState().leaders.find(
+      const liveState = await getLiveStateAsync();
+      const liveLeader = liveState.leaders.find(
         (l) => l.email.toLowerCase() === email
       );
       if (liveLeader) {
@@ -193,11 +197,21 @@ export async function registerLeaderWithCodeAction(input: {
     const displayName =
       input.name.trim() || email.split("@")[0] || "Supervisor";
 
-    applyLiveAction({
+    const updatedState = await applyLiveActionAsync({
       type: "register_leader",
       name: displayName,
       email,
     });
+    const persistedLeader = updatedState.leaders.find(
+      (l) => l.email.toLowerCase() === email
+    );
+    if (!persistedLeader) {
+      return {
+        success: false,
+        message:
+          "No se pudo guardar el registro del supervisor en la base de datos. Intenta nuevamente.",
+      };
+    }
 
     const exp = Date.now() + 1000 * 60 * 60 * 12;
     const token = createAdminSessionToken({

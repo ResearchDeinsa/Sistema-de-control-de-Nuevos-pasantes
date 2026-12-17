@@ -2,9 +2,13 @@
 
 import Link from "next/link";
 import Image from "next/image";
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { registerWithFirebase, loginWithGoogle } from "@/src/lib/firebase/authService";
+import {
+  completeGoogleRedirectResult,
+  registerWithFirebase,
+  loginWithGoogle,
+} from "@/src/lib/firebase/authService";
 import { signup as supabaseSignup } from "@/src/actions/auth";
 import { signOutAdminSession } from "@/src/actions/adminAuth";
 import { MaterialIcon } from "@/src/components/dashboard/MaterialIcon";
@@ -18,6 +22,16 @@ export default function RegisterPage() {
   const [message, setMessage] = useState<string | null>(null);
   const [showPassword, setShowPassword] = useState(false);
 
+  useEffect(() => {
+    void completeGoogleRedirectResult().then(async (res) => {
+      if (res.success) {
+        await signOutAdminSession();
+        router.push("/dashboard");
+        router.refresh();
+      }
+    });
+  }, [router]);
+
   async function handleSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     setLoading(true);
@@ -25,9 +39,9 @@ export default function RegisterPage() {
     setMessage(null);
 
     const formData = new FormData(e.currentTarget);
-    const name = String(formData.get("name"));
-    const email = String(formData.get("email"));
-    const password = String(formData.get("password"));
+    const name = String(formData.get("name") || "").trim();
+    const email = String(formData.get("email") || "").trim().toLowerCase();
+    const password = String(formData.get("password") || "");
 
     try {
       // 1. Registro real con Firebase Auth
@@ -36,10 +50,7 @@ export default function RegisterPage() {
       if (fbRes.success) {
         await signOutAdminSession();
         if (typeof window !== "undefined") {
-          window.localStorage.setItem(
-            "deinsa_lap_current_user_email",
-            email.toLowerCase()
-          );
+          window.localStorage.setItem("deinsa_lap_current_user_email", email);
         }
         // Registrar en el estado central y servidor en vivo como pendiente_departamento esperando confirmación
         await AdminStateService.registerNewPasanteAndSync(name, email);
@@ -50,31 +61,42 @@ export default function RegisterPage() {
         setTimeout(() => {
           router.push("/dashboard");
           router.refresh();
-        }, 800);
+        }, 500);
         return;
       }
 
-      // 2. Fallback a Supabase si está configurado
+      const isUserInputError =
+        fbRes.code === "auth/email-already-in-use" ||
+        fbRes.code === "auth/weak-password" ||
+        fbRes.code === "auth/invalid-email" ||
+        fbRes.code === "auth/too-many-requests";
+
+      if (isUserInputError) {
+        setError(fbRes.message);
+        return;
+      }
+
+      // 2. Fallback a Supabase solo si Firebase no está disponible/habilitado
       const sbRes = await supabaseSignup({ name, email, password });
       if (sbRes.suscess) {
         await signOutAdminSession();
-        AdminStateService.registerNewPasante(name, email);
         if (typeof window !== "undefined") {
-          window.localStorage.setItem(
-            "deinsa_lap_current_user_email",
-            email.toLowerCase()
-          );
+          window.localStorage.setItem("deinsa_lap_current_user_email", email);
         }
-        await fetch("/api/live-state", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            type: "register_pasante",
-            name,
-            email: email.toLowerCase(),
-          }),
-        }).catch(() => {});
-        setMessage(sbRes.message);
+        await AdminStateService.registerNewPasanteAndSync(name, email);
+        if (sbRes.data?.session) {
+          setMessage(
+            "¡Registro completado! Tu perfil quedó en espera hasta que tu supervisor te asigne un departamento."
+          );
+          setTimeout(() => {
+            router.push("/dashboard");
+            router.refresh();
+          }, 500);
+          return;
+        }
+        setMessage(
+          `${sbRes.message}. Tu perfil quedó registrado; revisa tu correo si requiere confirmación o inicia sesión.`
+        );
         return;
       }
 
@@ -91,6 +113,10 @@ export default function RegisterPage() {
     setError(null);
     try {
       const result = await loginWithGoogle();
+      if (result.redirecting) {
+        setMessage(result.message);
+        return;
+      }
       if (result.success) {
         await signOutAdminSession();
         router.push("/dashboard");

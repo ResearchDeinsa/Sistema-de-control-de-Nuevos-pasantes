@@ -632,24 +632,31 @@ async function loadFromStorageBucket(cfg: {
   url: string;
   key: string;
 }): Promise<{
+  status: "found" | "empty" | "error";
   mode: "storage";
-  state: LiveAppState;
+  state?: LiveAppState;
   updatedAt: string | null;
-} | null> {
+}> {
   try {
     const res = await fetch(
       `${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${STORAGE_OBJECT}`,
       {
         headers: supabaseHeaders(cfg.key),
         cache: "no-store",
+        signal: AbortSignal.timeout(15000),
       }
     );
     if (!res.ok) {
+      if (res.status === 404 || res.status === 400) {
+        return { status: "empty", mode: "storage", updatedAt: null };
+      }
       globalThis.__deinsaStorageError = `storage_get_${res.status}`;
-      return null;
+      return { status: "error", mode: "storage", updatedAt: null };
     }
     const raw = (await res.json()) as Partial<LiveAppState>;
-    if (!raw || !Array.isArray(raw.pasantes)) return null;
+    if (!raw || !Array.isArray(raw.pasantes)) {
+      return { status: "empty", mode: "storage", updatedAt: null };
+    }
     const normalized = normalizeParsedState(raw);
     ensureSecretLeaderPasante(normalized);
     ensureGlobalSupervisorLeader(normalized);
@@ -658,6 +665,7 @@ async function loadFromStorageBucket(cfg: {
     globalThis.__deinsaStorageError = undefined;
     globalThis.__deinsaBucketReady = true;
     return {
+      status: "found",
       mode: "storage",
       state: normalized,
       updatedAt: res.headers.get("etag") || null,
@@ -665,7 +673,7 @@ async function loadFromStorageBucket(cfg: {
   } catch (err) {
     globalThis.__deinsaStorageError =
       err instanceof Error ? err.message : "storage_network_error";
-    return null;
+    return { status: "error", mode: "storage", updatedAt: null };
   }
 }
 
@@ -705,13 +713,19 @@ async function saveToStorageBucket(
   }
 }
 
-async function loadStateWithMetaFromSupabase(): Promise<{
-  mode: "table" | "storage";
-  state: LiveAppState;
-  updatedAt: string | null;
-} | null> {
+type SupabaseLoadResult =
+  | {
+      status: "found";
+      mode: "table" | "storage";
+      state: LiveAppState;
+      updatedAt: string | null;
+    }
+  | { status: "empty" }
+  | { status: "error" };
+
+async function loadStateResultFromSupabase(): Promise<SupabaseLoadResult> {
   const cfg = getSupabaseRestConfig();
-  if (!cfg) return null;
+  if (!cfg) return { status: "error" };
 
   const tableRecentlyMissing =
     Boolean(globalThis.__deinsaTableMissingAt) &&
@@ -724,6 +738,7 @@ async function loadStateWithMetaFromSupabase(): Promise<{
         {
           headers: supabaseHeaders(cfg.key),
           cache: "no-store",
+          signal: AbortSignal.timeout(15000),
         }
       );
       if (res.ok) {
@@ -734,38 +749,70 @@ async function loadStateWithMetaFromSupabase(): Promise<{
           state?: Partial<LiveAppState>;
           updated_at?: string;
         }>;
-        const raw = rows?.[0]?.state;
-        if (!raw || !Array.isArray(raw.pasantes)) return null;
+        if (!Array.isArray(rows) || rows.length === 0) {
+          const storageFallback = await loadFromStorageBucket(cfg);
+          if (storageFallback.status === "found" && storageFallback.state) {
+            return {
+              status: "found",
+              mode: "storage",
+              state: storageFallback.state,
+              updatedAt: storageFallback.updatedAt,
+            };
+          }
+          return storageFallback.status === "error"
+            ? { status: "error" }
+            : { status: "empty" };
+        }
+        const raw = rows[0]?.state;
+        if (!raw || !Array.isArray(raw.pasantes)) {
+          return { status: "empty" };
+        }
         const normalized = normalizeParsedState(raw);
         ensureSecretLeaderPasante(normalized);
         ensureGlobalSupervisorLeader(normalized);
         ensureDailyAttendanceDefaults(normalized);
         return {
+          status: "found",
           mode: "table",
           state: normalized,
-          updatedAt: rows?.[0]?.updated_at || null,
+          updatedAt: rows[0]?.updated_at || null,
         };
       }
       if (res.status === 404) {
         globalThis.__deinsaTableMissingAt = Date.now();
-      } else {
-        globalThis.__deinsaSupabaseVerified = false;
-        globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+        const storageFallback = await loadFromStorageBucket(cfg);
+        if (storageFallback.status === "found" && storageFallback.state) {
+          return {
+            status: "found",
+            mode: "storage",
+            state: storageFallback.state,
+            updatedAt: storageFallback.updatedAt,
+          };
+        }
+        return storageFallback.status === "error"
+          ? { status: "error" }
+          : { status: "empty" };
       }
+      globalThis.__deinsaSupabaseVerified = false;
+      globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      return { status: "error" };
     } catch (err) {
       globalThis.__deinsaStorageError =
         err instanceof Error ? err.message : "supabase_network_error";
+      return { status: "error" };
     }
   }
 
-  return loadFromStorageBucket(cfg);
-}
-
-async function loadStateFromSupabase(): Promise<LiveAppState | null> {
-  const loaded = await loadStateWithMetaFromSupabase();
-  if (!loaded) return null;
-  globalThis.__deinsaLiveState = loaded.state;
-  return loaded.state;
+  const storageRes = await loadFromStorageBucket(cfg);
+  if (storageRes.status === "found" && storageRes.state) {
+    return {
+      status: "found",
+      mode: "storage",
+      state: storageRes.state,
+      updatedAt: storageRes.updatedAt,
+    };
+  }
+  return storageRes.status === "empty" ? { status: "empty" } : { status: "error" };
 }
 
 function toPostgresSafeJson(payload: unknown): string {
@@ -777,8 +824,9 @@ function toPostgresSafeJson(payload: unknown): string {
 async function saveStateToSupabase(
   state: LiveAppState,
   expectedUpdatedAt?: string | null,
-  preferredMode?: "table" | "storage"
-): Promise<"saved" | "conflict" | "skipped"> {
+  preferredMode?: "table" | "storage",
+  allowUnconditionalWrite = false
+): Promise<"saved" | "conflict" | "error" | "skipped"> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return "skipped";
 
@@ -804,6 +852,7 @@ async function saveStateToSupabase(
             },
             body: toPostgresSafeJson({ state, updated_at: nextUpdatedAt }),
             cache: "no-store",
+            signal: AbortSignal.timeout(15000),
           }
         );
         if (patchRes.ok) {
@@ -819,10 +868,11 @@ async function saveStateToSupabase(
           globalThis.__deinsaTableMissingAt = Date.now();
         } else {
           globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+          return "error";
         }
       }
 
-      if (!globalThis.__deinsaTableMissingAt) {
+      if (!globalThis.__deinsaTableMissingAt && allowUnconditionalWrite) {
         const postRes = await fetch(
           `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
           {
@@ -834,6 +884,7 @@ async function saveStateToSupabase(
             },
             body: toPostgresSafeJson([{ id: "global", state, updated_at: nextUpdatedAt }]),
             cache: "no-store",
+            signal: AbortSignal.timeout(15000),
           }
         );
         if (postRes.ok) {
@@ -845,23 +896,32 @@ async function saveStateToSupabase(
           globalThis.__deinsaTableMissingAt = Date.now();
         } else {
           globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
+          return "error";
         }
       }
     } catch (err) {
       globalThis.__deinsaStorageError =
         err instanceof Error ? err.message : "supabase_write_error";
+      return "error";
     }
   }
 
-  return saveToStorageBucket(cfg, state);
+  if (preferredMode === "storage" || globalThis.__deinsaTableMissingAt || allowUnconditionalWrite) {
+    const storageSave = await saveToStorageBucket(cfg, state);
+    return storageSave === "saved" ? "saved" : "error";
+  }
+  return "error";
 }
 
 export async function getLiveStateAsync(): Promise<LiveAppState> {
-  const remote = await loadStateFromSupabase();
-  if (remote) return remote;
+  const loaded = await loadStateResultFromSupabase();
+  if (loaded.status === "found") {
+    globalThis.__deinsaLiveState = loaded.state;
+    return loaded.state;
+  }
   const local = getLiveState();
-  if (getSupabaseRestConfig()) {
-    await saveStateToSupabase(local);
+  if (loaded.status === "empty" && getSupabaseRestConfig()) {
+    await saveStateToSupabase(local, null, undefined, true);
   }
   return local;
 }
@@ -875,34 +935,52 @@ export async function applyLiveActionAsync(
       return applyLiveAction(action);
     }
 
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const remote = await loadStateWithMetaFromSupabase();
-      const baseState = remote?.state ?? structuredClone(getLiveState());
+    for (let attempt = 0; attempt < 20; attempt++) {
+      const loadRes = await loadStateResultFromSupabase();
+      if (loadRes.status === "error") {
+        await new Promise((r) =>
+          setTimeout(r, 70 + attempt * 35 + Math.floor(Math.random() * 80))
+        );
+        continue;
+      }
+
+      const baseState =
+        loadRes.status === "found" ? loadRes.state : structuredClone(getLiveState());
+      const prevVersion = baseState.version || 0;
       const workingCopy = structuredClone(baseState);
       const updated = applyLiveActionOnState(workingCopy, action);
-      const saveResult = await saveStateToSupabase(
-        updated,
-        remote?.updatedAt ?? null,
-        remote?.mode
-      );
-      if (saveResult !== "conflict") {
+
+      // Si la acción no modificó el estado (por ej. registro ya aceptado o acción sin cambios), evitar escritura innecesaria
+      if ((updated.version || 0) === prevVersion) {
         globalThis.__deinsaLiveState = updated;
         return updated;
       }
-      await new Promise((r) => setTimeout(r, 25 + Math.floor(Math.random() * 45)));
+
+      const saveResult = await saveStateToSupabase(
+        updated,
+        loadRes.status === "found" ? loadRes.updatedAt : null,
+        loadRes.status === "found" ? loadRes.mode : undefined,
+        loadRes.status === "empty"
+      );
+      if (saveResult === "saved") {
+        globalThis.__deinsaLiveState = updated;
+        return updated;
+      }
+      await new Promise((r) =>
+        setTimeout(r, 45 + attempt * 25 + Math.floor(Math.random() * 85))
+      );
     }
 
-    await loadStateFromSupabase();
-    const fallbackUpdated = applyLiveAction(action);
-    await saveStateToSupabase(fallbackUpdated);
-    return fallbackUpdated;
+    throw new Error(
+      "Conflicto de concurrencia o conexión temporal al guardar en Supabase. Reintenta."
+    );
   });
 }
 
 export async function resetLiveStateAsync(): Promise<LiveAppState> {
   return enqueueServerMutation(async () => {
     const updated = resetLiveState();
-    await saveStateToSupabase(updated);
+    await saveStateToSupabase(updated, null, undefined, true);
     return updated;
   });
 }
@@ -1372,6 +1450,16 @@ function applyLiveActionOnState(
         (p) => p.email.toLowerCase() === cleanEmail
       );
       if (existing) {
+        const incomingName = action.name.trim();
+        if (
+          incomingName &&
+          (!existing.name ||
+            existing.name === cleanEmail.split("@")[0] ||
+            existing.name === "Nuevo Pasante" ||
+            existing.name === "Pasante")
+        ) {
+          existing.name = incomingName;
+        }
         touchPasanteSession(existing, { actionText: "Inició sesión" });
         persistState(state);
         return state;
