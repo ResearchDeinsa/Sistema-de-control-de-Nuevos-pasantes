@@ -42,16 +42,19 @@ export interface PasanteOnboardingProgress {
 
 export function mergePasanteProgress(
   a?: PasanteOnboardingProgress | null,
-  b?: PasanteOnboardingProgress | null
+  b?: PasanteOnboardingProgress | null,
 ): PasanteOnboardingProgress {
   const completedModuleIds = Array.from(
-    new Set([...(a?.completedModuleIds || []), ...(b?.completedModuleIds || [])])
+    new Set([
+      ...(a?.completedModuleIds || []),
+      ...(b?.completedModuleIds || []),
+    ]),
   );
   const quizPassedIds = Array.from(
-    new Set([...(a?.quizPassedIds || []), ...(b?.quizPassedIds || [])])
+    new Set([...(a?.quizPassedIds || []), ...(b?.quizPassedIds || [])]),
   );
   const watchedVideoIds = Array.from(
-    new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])])
+    new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])]),
   );
   const watchedShortVideoIds = Array.from(
     new Set([...(a?.watchedShortVideoIds || []), ...(b?.watchedShortVideoIds || [])])
@@ -66,7 +69,7 @@ export function mergePasanteProgress(
       new Set([
         ...(a?.completedLessonIds?.[key] || []),
         ...(b?.completedLessonIds?.[key] || []),
-      ])
+      ]),
     );
   }
   const evidenceByModule: Record<string, PasanteProgressEvidence> = {
@@ -177,7 +180,13 @@ export interface ChatMessage {
 export interface ModuleDocument {
   id: string;
   title: string;
-  docType: "PDF / Guía" | "Plantilla" | "Repositorio" | "Video" | "Enlace" | "Otro";
+  docType:
+    | "PDF / Guía"
+    | "Plantilla"
+    | "Repositorio"
+    | "Video"
+    | "Enlace"
+    | "Otro";
   uploadWhere: string;
   why: string;
   fileName?: string;
@@ -328,7 +337,7 @@ export const INITIAL_DEPARTMENTS: string[] = [
   "Ingeniería - R&D",
   "Operaciones",
   "Comercial",
-  "Calidad / QA",
+  "La Plaza",
   "Talento Humano",
   "Capital Humano",
   "Finanzas",
@@ -373,6 +382,16 @@ export function isCapitalHumanoDepartment(department?: string | null): boolean {
     normalized.includes("capital humano") ||
     normalized.includes("talento humano") ||
     normalized === "capital"
+  );
+}
+
+export function isLaPlazaDepartment(department?: string | null): boolean {
+  if (!department) return false;
+  const normalized = department.trim().toLowerCase();
+  return (
+    normalized.includes("la plaza") ||
+    normalized.includes("lpd") ||
+    normalized === "la plaza"
   );
 }
 
@@ -537,11 +556,31 @@ export const INITIAL_WEEKDAY_CONTROL_SCHEDULES: Record<
   string,
   ControlWeekdaySchedule
 > = {
-  "1": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "2": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "3": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "4": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
-  "5": { enabled: true, morningControlTime: "10:50", afternoonControlTime: "15:50" },
+  "1": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "2": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "3": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "4": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
+  "5": {
+    enabled: true,
+    morningControlTime: "10:50",
+    afternoonControlTime: "15:50",
+  },
 };
 
 export const INITIAL_ATTENDANCE_CONFIG: AttendanceConfig = {
