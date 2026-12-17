@@ -79,6 +79,7 @@ export async function loginWithFirebase(
           },
           quizPassedIds: allModuleIds,
           watchedVideoIds: allModuleIds,
+          watchedShortVideoIds: allModuleIds,
           evidenceByModule: allModuleIds.reduce((acc, id) => {
             acc[id] = {
               urlOrNote: "Acreditado oficialmente por Supervisión de Ingeniería R&D Deinsa Global.",
