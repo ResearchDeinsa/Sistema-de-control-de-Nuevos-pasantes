@@ -20,7 +20,7 @@ export const SECRET_LEADER_ACCOUNT = {
     lastName: "R&D Deinsa",
     email: "ingenieros2026@gmail.com",
     role: "Líder de Ingeniería / Supervisor R&D",
-    department: "Ingeniería - R&D",
+    department: "Research and Developer",
     githubHandle: "deinsaglobal-lead",
     phone: "+506 2200 0000",
     bio: "Supervisión técnica de proyectos en creación (CRM, Plataforma de Pasantes) y evaluación de progreso R&D.",

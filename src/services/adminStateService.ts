@@ -13,6 +13,8 @@ import {
   AttendanceRecord,
   AttendanceShift,
   ChatMessage,
+  ControlWheelEntry,
+  ControlWheelNote,
   EditableModule,
   INITIAL_ABSENCES,
   INITIAL_AGENDA,
@@ -23,13 +25,22 @@ import {
   INITIAL_DEPARTMENTS,
   INITIAL_FEEDBACKS,
   INITIAL_LEADERS,
+  INITIAL_LICITACIONES,
   INITIAL_MODULES,
   INITIAL_PASANTES,
+  INITIAL_POLICY_DOCUMENTS,
   INITIAL_SPECIAL_SCHEDULES,
   INITIAL_SUGGESTIONS,
   INITIAL_SUPER_ADMINS,
   INITIAL_TASKS,
+  INITIAL_TRELLO_CARDS,
+  INITIAL_TRELLO_PROJECTS,
+  INITIAL_WEBMAIL_SYNC_STATUS,
+  INITIAL_ZOOM_SYNC_STATUS,
   LeaderUser,
+  LicitacionItem,
+  LicitacionStatus,
+  LicitacionSubfase,
   LiveAppState,
   mergePasanteProgress,
   ModuleDocument,
@@ -37,12 +48,20 @@ import {
   PasanteOnboardingProgress,
   PasanteTask,
   PasanteUser,
+  PlatformFeedbackItem,
+  PlatformFeedbackStatus,
+  PolicyDocumentItem,
   RankingEntry,
   SectorArea,
   SpecialScheduleGrant,
   SuggestionMailboxItem,
   SuperAdminUser,
   SupervisorFeedback,
+  TrelloCard,
+  TrelloProject,
+  WebmailSyncStatus,
+  ZoomParticipantSegment,
+  ZoomSyncStatus,
 } from "./adminTypes";
 
 export * from "./adminTypes";
@@ -72,6 +91,18 @@ const STORAGE_KEYS = {
   ABSENCES: "deinsa_lap_absences_v2",
   SUGGESTIONS: "deinsa_lap_suggestions_v2",
   SPECIAL_SCHEDULES: "deinsa_lap_special_schedules_v2",
+  LICITACIONES: "deinsa_lap_licitaciones_v2",
+  WEBMAIL_SYNC_STATUS: "deinsa_lap_webmail_sync_status_v2",
+  POLICY_DOCUMENTS: "deinsa_lap_policy_documents_v2",
+  ZOOM_SEGMENTS: "deinsa_lap_zoom_segments_v2",
+  ZOOM_SYNC_STATUS: "deinsa_lap_zoom_sync_status_v2",
+  ZOOM_PERSON_ALIASES: "deinsa_lap_zoom_person_aliases_v2",
+  CONTROL_WHEEL_HISTORY: "deinsa_lap_control_wheel_history_v2",
+  CONTROL_WHEEL_CYCLE: "deinsa_lap_control_wheel_cycle_v2",
+  CONTROL_WHEEL_NOTES: "deinsa_lap_control_wheel_notes_v2",
+  PLATFORM_FEEDBACKS: "deinsa_lap_platform_feedbacks_v2",
+  TRELLO_PROJECTS: "deinsa_lap_trello_projects_v2",
+  TRELLO_CARDS: "deinsa_lap_trello_cards_v2",
   SERVER_RESET_AT: "deinsa_lap_server_reset_at_v2",
   CURRENT_USER_EMAIL: "deinsa_lap_current_user_email",
 };
@@ -117,9 +148,17 @@ function emitStateEvent() {
 function stripLargeAttachments<T>(value: T): T {
   if (!Array.isArray(value)) return value;
   return value.map((entry) => {
-    if (entry && typeof entry === "object" && "attachmentDataUrl" in entry) {
+    if (
+      entry &&
+      typeof entry === "object" &&
+      ("attachmentDataUrl" in entry ||
+        "pdfDataUrl" in entry ||
+        "fileDataUrl" in entry)
+    ) {
       const copy = { ...(entry as Record<string, unknown>) };
       delete copy.attachmentDataUrl;
+      delete copy.pdfDataUrl;
+      delete copy.fileDataUrl;
       return copy;
     }
     return entry;
@@ -278,6 +317,58 @@ function hydrateLocalFromServer(
     safeSet(STORAGE_KEYS.ABSENCES, state.absences || [], false);
     safeSet(STORAGE_KEYS.SUGGESTIONS, state.suggestions || [], false);
     safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, state.specialSchedules || [], false);
+    safeSet(STORAGE_KEYS.LICITACIONES, state.licitaciones || [], false);
+    safeSet(
+      STORAGE_KEYS.POLICY_DOCUMENTS,
+      state.policyDocuments && state.policyDocuments.length > 0
+        ? state.policyDocuments
+        : INITIAL_POLICY_DOCUMENTS,
+      false
+    );
+    if (state.webmailSyncStatus) {
+      safeSet(STORAGE_KEYS.WEBMAIL_SYNC_STATUS, state.webmailSyncStatus, false);
+    }
+    safeSet(STORAGE_KEYS.ZOOM_SEGMENTS, state.zoomSegments || [], false);
+    if (state.zoomSyncStatus) {
+      safeSet(STORAGE_KEYS.ZOOM_SYNC_STATUS, state.zoomSyncStatus, false);
+    }
+    safeSet(
+      STORAGE_KEYS.ZOOM_PERSON_ALIASES,
+      state.zoomPersonAliases || {},
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.CONTROL_WHEEL_HISTORY,
+      state.controlWheelHistory || [],
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.CONTROL_WHEEL_CYCLE,
+      state.controlWheelCycle || 1,
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.CONTROL_WHEEL_NOTES,
+      state.controlWheelNotes || [],
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.PLATFORM_FEEDBACKS,
+      state.platformFeedbacks || [],
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.TRELLO_PROJECTS,
+      state.trelloProjects && state.trelloProjects.length > 0
+        ? state.trelloProjects
+        : INITIAL_TRELLO_PROJECTS,
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.TRELLO_CARDS,
+      state.trelloCards || INITIAL_TRELLO_CARDS,
+      false
+    );
   } else {
     const localAgenda = safeGet<AgendaEvent[]>(STORAGE_KEYS.AGENDA, []);
     const mergedAgenda = mergeById(state.agenda || [], localAgenda);
@@ -353,6 +444,45 @@ function hydrateLocalFromServer(
       serverBehindLocal = true;
     }
     safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, mergedGrants, false);
+
+    const localLics = safeGet<LicitacionItem[]>(STORAGE_KEYS.LICITACIONES, []);
+    const mergedLics = mergeById(state.licitaciones || [], localLics);
+    if (mergedLics.length > (state.licitaciones || []).length) {
+      serverBehindLocal = true;
+    }
+    safeSet(STORAGE_KEYS.LICITACIONES, mergedLics, false);
+    if (state.webmailSyncStatus) {
+      safeSet(STORAGE_KEYS.WEBMAIL_SYNC_STATUS, state.webmailSyncStatus, false);
+    }
+    safeSet(STORAGE_KEYS.ZOOM_SEGMENTS, state.zoomSegments || [], false);
+    if (state.zoomSyncStatus) {
+      safeSet(STORAGE_KEYS.ZOOM_SYNC_STATUS, state.zoomSyncStatus, false);
+    }
+    safeSet(
+      STORAGE_KEYS.ZOOM_PERSON_ALIASES,
+      state.zoomPersonAliases || {},
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.CONTROL_WHEEL_HISTORY,
+      state.controlWheelHistory || [],
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.CONTROL_WHEEL_CYCLE,
+      state.controlWheelCycle || 1,
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.CONTROL_WHEEL_NOTES,
+      state.controlWheelNotes || [],
+      false
+    );
+    safeSet(
+      STORAGE_KEYS.PLATFORM_FEEDBACKS,
+      state.platformFeedbacks || [],
+      false
+    );
   }
 
   notifyLiveSubscribers();
@@ -472,6 +602,7 @@ export const AdminStateService = {
               suggestions: this.getSuggestions(),
               agenda: this.getAgenda(),
               specialSchedules: this.getSpecialSchedules(),
+              licitaciones: this.getLicitaciones(),
             },
           });
         }
@@ -562,39 +693,20 @@ export const AdminStateService = {
     });
   },
 
-  // Departamentos (asignados/gestionados por Super Admin)
+  // Departamentos fijos configurados
   getDepartments(): string[] {
-    return safeGet<string[]>(STORAGE_KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
+    return [...INITIAL_DEPARTMENTS];
   },
 
-  createDepartment(name: string): string[] {
-    const clean = name.trim();
-    const list = this.getDepartments();
-    if (clean && !list.includes(clean)) {
-      const updated = [...list, clean];
-      safeSet(STORAGE_KEYS.DEPARTMENTS, updated);
-      void postLiveAction({ type: "create_department", name: clean });
-      return updated;
-    }
-    return list;
+  createDepartment(_name: string): string[] {
+    void _name;
+    safeSet(STORAGE_KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
+    return [...INITIAL_DEPARTMENTS];
   },
 
-  deleteDepartment(name: string): void {
-    const updatedDepts = this.getDepartments().filter((d) => d !== name);
-    safeSet(STORAGE_KEYS.DEPARTMENTS, updatedDepts);
-
-    const pasantes = this.getPasantes().map((p) =>
-      p.department === name
-        ? {
-            ...p,
-            department: "Sin asignar",
-            status: "pendiente_departamento" as const,
-            currentModuleTitle: "Bloqueado hasta asignación",
-          }
-        : p
-    );
-    safeSet(STORAGE_KEYS.PASANTES, pasantes);
-    void postLiveAction({ type: "delete_department", name });
+  deleteDepartment(_name: string): void {
+    void _name;
+    safeSet(STORAGE_KEYS.DEPARTMENTS, INITIAL_DEPARTMENTS);
   },
 
   // Pasantes
@@ -800,6 +912,36 @@ export const AdminStateService = {
       pasanteId,
       patch: { status: "activo" },
     });
+  },
+
+  confirmPasanteOnboardingWeek(
+    pasanteId: string,
+    confirmed: boolean,
+    leaderName?: string
+  ): void {
+    const pasantes = this.getPasantes();
+    const idx = pasantes.findIndex((p) => p.id === pasanteId);
+    if (idx !== -1) {
+      pasantes[idx] = {
+        ...pasantes[idx],
+        onboardingWeekConfirmed: confirmed,
+        onboardingWeekConfirmedBy: confirmed
+          ? leaderName || "Líder de Departamento"
+          : undefined,
+        onboardingWeekConfirmedAt: confirmed ? Date.now() : undefined,
+      };
+      this.setPasantes(pasantes);
+    }
+    void postLiveAction({
+      type: "confirm_pasante_onboarding_week",
+      pasanteId,
+      confirmed,
+      leaderName,
+    });
+  },
+
+  cleanTestAccountsPreserveFixed(): Promise<unknown> {
+    return postLiveAction({ type: "clean_test_accounts_preserve_fixed" });
   },
 
   registerNewPasante(name: string, email: string): PasanteUser {
@@ -1009,7 +1151,7 @@ export const AdminStateService = {
     }
     return leaderEmail.trim().toLowerCase() === "supervisor@gmail.com"
       ? "Todos los departamentos"
-      : "Ingeniería - R&D";
+      : "Research and Developer";
   },
 
   assignLeaderDepartment(leaderId: string, sector: string): void {
@@ -1421,7 +1563,7 @@ export const AdminStateService = {
     dayLabel: string,
     time: string,
     topic: string,
-    department = "Ingeniería - R&D",
+    department = "Research and Developer",
     authorName = "Pasante",
     authorEmail = ""
   ): AgendaEvent {
@@ -1654,5 +1796,496 @@ export const AdminStateService = {
     const next = this.getSpecialSchedules().filter((g) => g.id !== grantId);
     safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, next);
     void postLiveAction({ type: "delete_special_schedule", grantId });
+  },
+
+  // Licitaciones y Notificaciones (Relaciones Corporativas)
+  getLicitaciones(): LicitacionItem[] {
+    return safeGet<LicitacionItem[]>(
+      STORAGE_KEYS.LICITACIONES,
+      INITIAL_LICITACIONES
+    );
+  },
+
+  getWebmailSyncStatus(): WebmailSyncStatus {
+    return safeGet<WebmailSyncStatus>(
+      STORAGE_KEYS.WEBMAIL_SYNC_STATUS,
+      INITIAL_WEBMAIL_SYNC_STATUS
+    );
+  },
+
+  upsertLicitacion(item: LicitacionItem): void {
+    const list = this.getLicitaciones();
+    const exists = list.some((l) => l.id === item.id);
+    const next = exists
+      ? list.map((l) => (l.id === item.id ? item : l))
+      : [item, ...list];
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({ type: "upsert_licitacion", item });
+  },
+
+  approveLicitacionAlert(
+    licitacionId: string,
+    approvedByName: string,
+    approvedByEmail: string
+  ): void {
+    const now = Date.now();
+    const next = this.getLicitaciones().map((item) =>
+      item.id === licitacionId
+        ? {
+            ...item,
+            alertPendingApproval: false,
+            alertApprovedByName: approvedByName,
+            alertApprovedByEmail: approvedByEmail,
+            alertApprovedAt: now,
+            updatedAt: now,
+          }
+        : item
+    );
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({
+      type: "approve_licitacion_alert",
+      licitacionId,
+      approvedByName,
+      approvedByEmail,
+    });
+  },
+
+  claimLicitacionSubfase(
+    licitacionId: string,
+    subfaseId: string,
+    userEmail: string,
+    userName: string
+  ): void {
+    const now = Date.now();
+    const next = this.getLicitaciones().map((item) => {
+      if (item.id !== licitacionId) return item;
+      const nextSubfases = (item.subfases || []).map((sf) => {
+        if (sf.id !== subfaseId) return sf;
+        if (
+          sf.assignedToEmail &&
+          sf.assignedToEmail.toLowerCase() !== userEmail.toLowerCase()
+        ) {
+          return sf;
+        }
+        return {
+          ...sf,
+          assignedToEmail: userEmail,
+          assignedToName: userName,
+          assignedByName: userName,
+          assignedAt: sf.assignedAt || now,
+        };
+      });
+      const nextStatus: LicitacionStatus =
+        nextSubfases.length > 0 && nextSubfases.every((s) => s.done)
+          ? "cerrada"
+          : nextSubfases.some((s) => Boolean(s.assignedToEmail) || s.done)
+          ? "en_gestion"
+          : "sin_asignar";
+      return {
+        ...item,
+        status: nextStatus,
+        subfases: nextSubfases,
+        updatedAt: now,
+      };
+    });
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({
+      type: "claim_licitacion_subfase",
+      licitacionId,
+      subfaseId,
+      userEmail,
+      userName,
+    });
+  },
+
+  assignLicitacionSubfase(
+    licitacionId: string,
+    subfaseId: string,
+    targetEmail: string,
+    targetName: string,
+    assignedByName: string
+  ): void {
+    const now = Date.now();
+    const isClearing = !targetEmail;
+    const next = this.getLicitaciones().map((item) => {
+      if (item.id !== licitacionId) return item;
+      const nextSubfases = (item.subfases || []).map((sf) => {
+        if (sf.id !== subfaseId) return sf;
+        return {
+          ...sf,
+          assignedToEmail: isClearing ? undefined : targetEmail,
+          assignedToName: isClearing ? undefined : targetName,
+          assignedByName: isClearing ? undefined : assignedByName,
+          assignedAt: isClearing ? undefined : now,
+        };
+      });
+      const nextStatus: LicitacionStatus =
+        nextSubfases.length > 0 && nextSubfases.every((s) => s.done)
+          ? "cerrada"
+          : nextSubfases.some((s) => Boolean(s.assignedToEmail) || s.done)
+          ? "en_gestion"
+          : "sin_asignar";
+      return {
+        ...item,
+        status: nextStatus,
+        subfases: nextSubfases,
+        updatedAt: now,
+      };
+    });
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({
+      type: "assign_licitacion_subfase",
+      licitacionId,
+      subfaseId,
+      targetEmail,
+      targetName,
+      assignedByName,
+    });
+  },
+
+  toggleLicitacionSubfase(
+    licitacionId: string,
+    subfaseId: string,
+    userName: string
+  ): void {
+    const now = Date.now();
+    const next = this.getLicitaciones().map((item) => {
+      if (item.id !== licitacionId) return item;
+      const nextSubfases = (item.subfases || []).map((sf) => {
+        if (sf.id !== subfaseId) return sf;
+        const nextDone = !sf.done;
+        return {
+          ...sf,
+          done: nextDone,
+          completedAt: nextDone ? now : undefined,
+          completedBy: nextDone ? userName : undefined,
+        };
+      });
+      const nextStatus: LicitacionStatus =
+        nextSubfases.length > 0 && nextSubfases.every((s) => s.done)
+          ? "cerrada"
+          : nextSubfases.some((s) => Boolean(s.assignedToEmail) || s.done)
+          ? "en_gestion"
+          : "sin_asignar";
+      return {
+        ...item,
+        status: nextStatus,
+        subfases: nextSubfases,
+        updatedAt: now,
+      };
+    });
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({
+      type: "toggle_licitacion_subfase",
+      licitacionId,
+      subfaseId,
+      userName,
+    });
+  },
+
+  addLicitacionSubfase(
+    licitacionId: string,
+    subfase: LicitacionSubfase
+  ): void {
+    const next = this.getLicitaciones().map((item) =>
+      item.id === licitacionId
+        ? {
+            ...item,
+            status:
+              item.status === "cerrada"
+                ? ("en_gestion" as const)
+                : item.status,
+            subfases: [...(item.subfases || []), subfase],
+            updatedAt: Date.now(),
+          }
+        : item
+    );
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({
+      type: "add_licitacion_subfase",
+      licitacionId,
+      subfase,
+    });
+  },
+
+  deleteLicitacion(licitacionId: string): void {
+    const next = this.getLicitaciones().filter((l) => l.id !== licitacionId);
+    safeSet(STORAGE_KEYS.LICITACIONES, next);
+    void postLiveAction({ type: "delete_licitacion", licitacionId });
+  },
+
+  // Políticas de privacidad e incidentes (accesible para toda la plataforma)
+  getPolicyDocuments(): PolicyDocumentItem[] {
+    const list = safeGet<PolicyDocumentItem[]>(
+      STORAGE_KEYS.POLICY_DOCUMENTS,
+      INITIAL_POLICY_DOCUMENTS
+    );
+    return Array.isArray(list) && list.length > 0
+      ? list
+      : INITIAL_POLICY_DOCUMENTS;
+  },
+
+  upsertPolicyDocument(doc: PolicyDocumentItem): void {
+    const current = this.getPolicyDocuments();
+    const exists = current.some((d) => d.id === doc.id);
+    const updatedDoc: PolicyDocumentItem = {
+      ...doc,
+      updatedAt: Date.now(),
+    };
+    const next = exists
+      ? current.map((d) => (d.id === doc.id ? updatedDoc : d))
+      : [...current, updatedDoc];
+    safeSet(STORAGE_KEYS.POLICY_DOCUMENTS, next);
+    void postLiveAction({ type: "upsert_policy_document", doc: updatedDoc });
+  },
+
+  deletePolicyDocument(docId: string): void {
+    if (docId === "pol-privacidad" || docId === "pol-incidentes") return;
+    const next = this.getPolicyDocuments().filter((d) => d.id !== docId);
+    safeSet(STORAGE_KEYS.POLICY_DOCUMENTS, next);
+    void postLiveAction({ type: "delete_policy_document", docId });
+  },
+
+  // Historial y métricas de Zoom (reunión estática 81037616585)
+  getZoomSegments(): ZoomParticipantSegment[] {
+    const list = safeGet<ZoomParticipantSegment[]>(
+      STORAGE_KEYS.ZOOM_SEGMENTS,
+      []
+    );
+    return Array.isArray(list) ? list : [];
+  },
+
+  upsertZoomSegments(
+    segments: ZoomParticipantSegment[],
+    replaceSource?: "zoom_api" | "zoom_csv"
+  ): void {
+    const current = this.getZoomSegments();
+    const base = replaceSource
+      ? current.filter((s) => s.source !== replaceSource)
+      : [...current];
+    const byId = new Map<string, ZoomParticipantSegment>();
+    for (const seg of base) byId.set(seg.id, seg);
+    for (const seg of segments) byId.set(seg.id, seg);
+    const next = Array.from(byId.values())
+      .sort((a, b) => b.joinTimeMs - a.joinTimeMs)
+      .slice(0, 3000);
+    safeSet(STORAGE_KEYS.ZOOM_SEGMENTS, next);
+    void postLiveAction({
+      type: "upsert_zoom_segments",
+      segments,
+      replaceSource,
+    });
+  },
+
+  getZoomSyncStatus(): ZoomSyncStatus {
+    return safeGet<ZoomSyncStatus>(
+      STORAGE_KEYS.ZOOM_SYNC_STATUS,
+      INITIAL_ZOOM_SYNC_STATUS
+    );
+  },
+
+  getZoomPersonAliases(): Record<string, string> {
+    const map = safeGet<Record<string, string>>(
+      STORAGE_KEYS.ZOOM_PERSON_ALIASES,
+      {}
+    );
+    return map && typeof map === "object" ? map : {};
+  },
+
+  setZoomPersonAlias(normalizedZoomName: string, pasanteEmail: string): void {
+    const current = { ...this.getZoomPersonAliases() };
+    if (!pasanteEmail) {
+      delete current[normalizedZoomName];
+    } else {
+      current[normalizedZoomName] = pasanteEmail;
+    }
+    safeSet(STORAGE_KEYS.ZOOM_PERSON_ALIASES, current);
+    void postLiveAction({
+      type: "set_zoom_person_alias",
+      normalizedZoomName,
+      pasanteEmail,
+    });
+  },
+
+  // Ruleta de Sesión de Control (Capital Humano)
+  getControlWheelHistory(): ControlWheelEntry[] {
+    const list = safeGet<ControlWheelEntry[]>(
+      STORAGE_KEYS.CONTROL_WHEEL_HISTORY,
+      []
+    );
+    return Array.isArray(list) ? list : [];
+  },
+
+  getControlWheelCycle(): number {
+    const n = safeGet<number>(STORAGE_KEYS.CONTROL_WHEEL_CYCLE, 1);
+    return typeof n === "number" && n >= 1 ? n : 1;
+  },
+
+  addControlWheelEntry(entry: ControlWheelEntry, nextCycle?: number): void {
+    const current = this.getControlWheelHistory().map((prev) =>
+      prev.date === entry.date &&
+      prev.shift === entry.shift &&
+      prev.excused &&
+      !prev.replacedByName
+        ? { ...prev, replacedByName: entry.personName }
+        : prev
+    );
+    const next = [entry, ...current.filter((x) => x.id !== entry.id)].slice(
+      0,
+      500
+    );
+    safeSet(STORAGE_KEYS.CONTROL_WHEEL_HISTORY, next);
+    if (typeof nextCycle === "number" && nextCycle >= 1) {
+      safeSet(STORAGE_KEYS.CONTROL_WHEEL_CYCLE, nextCycle);
+    }
+    void postLiveAction({
+      type: "add_control_wheel_entry",
+      entry,
+      nextCycle,
+    });
+  },
+
+  excuseControlWheelEntry(
+    entryId: string,
+    reason: string,
+    excusedByName: string
+  ): void {
+    const next = this.getControlWheelHistory().map((item) =>
+      item.id === entryId
+        ? {
+            ...item,
+            excused: true,
+            excuseReason: reason,
+            excusedAt: Date.now(),
+            excusedByName,
+          }
+        : item
+    );
+    safeSet(STORAGE_KEYS.CONTROL_WHEEL_HISTORY, next);
+    void postLiveAction({
+      type: "excuse_control_wheel_entry",
+      entryId,
+      reason,
+      excusedByName,
+    });
+  },
+
+  resetControlWheelCycle(): void {
+    const next = this.getControlWheelCycle() + 1;
+    safeSet(STORAGE_KEYS.CONTROL_WHEEL_CYCLE, next);
+    void postLiveAction({ type: "reset_control_wheel_cycle" });
+  },
+
+  getControlWheelNotes(): ControlWheelNote[] {
+    const list = safeGet<ControlWheelNote[]>(
+      STORAGE_KEYS.CONTROL_WHEEL_NOTES,
+      []
+    );
+    return Array.isArray(list) ? list : [];
+  },
+
+  addControlWheelNote(note: ControlWheelNote): void {
+    const current = this.getControlWheelNotes();
+    const next = [note, ...current.filter((n) => n.id !== note.id)].slice(
+      0,
+      100
+    );
+    safeSet(STORAGE_KEYS.CONTROL_WHEEL_NOTES, next);
+    void postLiveAction({ type: "add_control_wheel_note", note });
+  },
+
+  deleteControlWheelNote(noteId: string): void {
+    const next = this.getControlWheelNotes().filter((n) => n.id !== noteId);
+    safeSet(STORAGE_KEYS.CONTROL_WHEEL_NOTES, next);
+    void postLiveAction({ type: "delete_control_wheel_note", noteId });
+  },
+
+  // Feedback de la plataforma (para todos) -> Respuestas exclusivas R&D
+  getPlatformFeedbacks(): PlatformFeedbackItem[] {
+    const list = safeGet<PlatformFeedbackItem[]>(
+      STORAGE_KEYS.PLATFORM_FEEDBACKS,
+      []
+    );
+    return Array.isArray(list) ? list : [];
+  },
+
+  submitPlatformFeedback(item: PlatformFeedbackItem): void {
+    const next = [
+      item,
+      ...this.getPlatformFeedbacks().filter((x) => x.id !== item.id),
+    ].slice(0, 300);
+    safeSet(STORAGE_KEYS.PLATFORM_FEEDBACKS, next);
+    void postLiveAction({ type: "submit_platform_feedback", item });
+  },
+
+  approvePlatformFeedbackAlert(
+    feedbackId: string,
+    approvedByName: string
+  ): void {
+    const next = this.getPlatformFeedbacks().map((f) =>
+      f.id === feedbackId
+        ? {
+            ...f,
+            alertPendingApproval: false,
+            alertApprovedByName: approvedByName,
+            alertApprovedAt: Date.now(),
+          }
+        : f
+    );
+    safeSet(STORAGE_KEYS.PLATFORM_FEEDBACKS, next);
+    void postLiveAction({
+      type: "approve_platform_feedback_alert",
+      feedbackId,
+      approvedByName,
+    });
+  },
+
+  updatePlatformFeedbackStatus(
+    feedbackId: string,
+    status: PlatformFeedbackStatus,
+    reviewedByName: string
+  ): void {
+    const next = this.getPlatformFeedbacks().map((f) =>
+      f.id === feedbackId
+        ? {
+            ...f,
+            status,
+            alertPendingApproval: false,
+            reviewedByName,
+            reviewedAt: Date.now(),
+          }
+        : f
+    );
+    safeSet(STORAGE_KEYS.PLATFORM_FEEDBACKS, next);
+    void postLiveAction({
+      type: "update_platform_feedback_status",
+      feedbackId,
+      status,
+      reviewedByName,
+    });
+  },
+
+  deletePlatformFeedback(feedbackId: string): void {
+    const next = this.getPlatformFeedbacks().filter((f) => f.id !== feedbackId);
+    safeSet(STORAGE_KEYS.PLATFORM_FEEDBACKS, next);
+    void postLiveAction({ type: "delete_platform_feedback", feedbackId });
+  },
+
+  getTrelloProjects(): TrelloProject[] {
+    const list = safeGet<TrelloProject[]>(
+      STORAGE_KEYS.TRELLO_PROJECTS,
+      INITIAL_TRELLO_PROJECTS
+    );
+    return list.length > 0 ? list : INITIAL_TRELLO_PROJECTS;
+  },
+
+  getTrelloCards(): TrelloCard[] {
+    return safeGet<TrelloCard[]>(STORAGE_KEYS.TRELLO_CARDS, INITIAL_TRELLO_CARDS);
+  },
+
+  saveTrelloBoard(projects: TrelloProject[], cards: TrelloCard[]): void {
+    safeSet(STORAGE_KEYS.TRELLO_PROJECTS, projects);
+    safeSet(STORAGE_KEYS.TRELLO_CARDS, cards);
+    void postLiveAction({ type: "sync_trello_board", projects, cards });
   },
 };

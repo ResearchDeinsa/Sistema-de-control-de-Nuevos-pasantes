@@ -479,7 +479,10 @@ export default function ControlInternoPage() {
   const toastTimer = useRef(null);
 
   useEffect(() => {
-    setState(loadState() ?? seedState());
+    const timer = window.setTimeout(() => {
+      setState(loadState() ?? seedState());
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
   useEffect(() => {
     if (state) saveState(state);

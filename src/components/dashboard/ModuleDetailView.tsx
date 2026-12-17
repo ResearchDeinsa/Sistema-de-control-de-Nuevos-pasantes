@@ -41,7 +41,7 @@ export function ModuleDetailView({ module: baseModule }: ModuleDetailViewProps) 
         currentPasante?.department &&
         currentPasante.department !== "Sin asignar"
           ? currentPasante.department
-          : "Ingeniería - R&D";
+          : "Research and Developer";
       setIsPendingDept(pending);
 
       const merged = AdminStateService.getMergedOnboardingModules(dept).find(
@@ -971,6 +971,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
               </p>
               <p className="mt-1 text-[11px] text-neutral-400">
                 YouTube Shorts / TikTok · {module.shortTitle}
+                <p className=""></p>
               </p>
             </div>
           )}

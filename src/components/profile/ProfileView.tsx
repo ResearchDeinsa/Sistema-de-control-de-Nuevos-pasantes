@@ -143,6 +143,15 @@ function ProfileViewInner({
           ...result.profile,
           id: initialProfile.id,
         });
+        const currPasante = AdminStateService.getCurrentPasante(result.profile.email);
+        if (currPasante) {
+          AdminStateService.updatePasante(currPasante.id, {
+            name: getFullName(result.profile),
+            githubHandle: result.profile.githubHandle,
+            phone: result.profile.phone,
+            bio: result.profile.bio,
+          });
+        }
       }
 
       setFeedback({ type: "success", text: result.message });

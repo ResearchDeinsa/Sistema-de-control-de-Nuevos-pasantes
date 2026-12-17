@@ -641,7 +641,10 @@ export default function NoticiasPage() {
   const toastTimer = useRef(null);
 
   useEffect(() => {
-    setNews(buildSeed()); // Sustituir por la carga desde tu API
+    const timer = window.setTimeout(() => {
+      setNews(buildSeed()); // Sustituir por la carga desde tu API
+    }, 0);
+    return () => window.clearTimeout(timer);
   }, []);
 
   const flash = useCallback((msg) => {

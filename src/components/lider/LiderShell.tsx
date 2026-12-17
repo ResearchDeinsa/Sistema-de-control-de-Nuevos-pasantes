@@ -12,6 +12,8 @@ import {
   isAllDepartmentsSector,
   isCapitalHumanoDepartment,
   isGlobalSupervisorEmail,
+  isPlazaDigitalDepartment,
+  isRelacionesCorporativasDepartment,
   isRndDepartment,
   type LeaderUser,
 } from "@/src/services/adminTypes";
@@ -20,6 +22,8 @@ import {
   useSidebarCollapsed,
 } from "@/src/components/shared/SidebarToggle";
 import { ControlSessionToast } from "@/src/components/shared/ControlSessionAlert";
+import { LicitacionAlertBanner } from "@/src/components/shared/LicitacionAlertBanner";
+import { FeedbackAlertBanner } from "@/src/components/shared/FeedbackAlertBanner";
 
 interface LiderSessionContextValue {
   sessionEmail: string;
@@ -67,7 +71,8 @@ export function LiderShell({
   const [deptCount, setDeptCount] = useState(0);
   const [pendingCount, setPendingCount] = useState(0);
   const [certifiedCount, setCertifiedCount] = useState(0);
-  const [isEphemeralServer, setIsEphemeralServer] = useState(false);
+  const [pendingLicitacionAlerts, setPendingLicitacionAlerts] = useState(0);
+  const [pendingFeedbackAlerts, setPendingFeedbackAlerts] = useState(0);
 
   useEffect(() => {
     const sync = () => {
@@ -117,12 +122,19 @@ export function LiderShell({
             p.modulesCompleted >= 8
         ).length
       );
+      setPendingLicitacionAlerts(
+        AdminStateService.getLicitaciones().filter(
+          (l) => l.alertPendingApproval
+        ).length
+      );
+      setPendingFeedbackAlerts(
+        AdminStateService.getPlatformFeedbacks().filter(
+          (f) => f.alertPendingApproval
+        ).length
+      );
       if (AdminStateService.hasSyncedFromServer()) {
         setStateLoaded(true);
       }
-      setIsEphemeralServer(
-        AdminStateService.getStorageBackend() === "vercel-ephemeral"
-      );
     };
 
     sync();
@@ -146,6 +158,10 @@ export function LiderShell({
   const isRndLeader = isAllDepartments || isRndDepartment(leaderDept);
   const isCapitalLeader =
     isAllDepartments || isCapitalHumanoDepartment(leaderDept);
+  const isRelacionesLeader =
+    isAllDepartments || isRelacionesCorporativasDepartment(leaderDept);
+  const isPlazaLeader =
+    isAllDepartments || isPlazaDigitalDepartment(leaderDept);
   const isOnRestrictedProyectos =
     pathname.startsWith("/lider/proyectos") && stateLoaded && !isRndLeader;
   const isOnRestrictedModulos =
@@ -154,6 +170,15 @@ export function LiderShell({
     pathname.startsWith("/lider/capital-humano") &&
     stateLoaded &&
     !isCapitalLeader;
+  const isOnRestrictedLicitaciones =
+    pathname.startsWith("/lider/licitaciones") &&
+    stateLoaded &&
+    !isRelacionesLeader;
+  const isOnRestrictedPlaza =
+    (pathname.startsWith("/lider/noticias") ||
+      pathname.startsWith("/lider/sesion-control-plaza")) &&
+    stateLoaded &&
+    !isPlazaLeader;
 
   async function handleSignOut() {
     await signOutFirebase();
@@ -173,6 +198,13 @@ export function LiderShell({
         : pendingCount > 0
         ? `${pendingCount} nuevos`
         : String(deptCount),
+    },
+    {
+      label: "Historial",
+      href: "/lider/historial",
+      icon: "history",
+      active: pathname.startsWith("/lider/historial"),
+      badge: isLeaderLocked ? "Bloqueado" : "En vivo",
     },
     {
       label: "Chat con pasantes",
@@ -205,11 +237,15 @@ export function LiderShell({
     ...(isRndLeader
       ? [
           {
-            label: "Modificar módulos",
+            label: "Módulos & Feedback",
             href: "/lider/modulos",
             icon: "menu_book",
             active: pathname.startsWith("/lider/modulos"),
-            badge: isLeaderLocked ? "Bloqueado" : "R&D",
+            badge: isLeaderLocked
+              ? "Bloqueado"
+              : pendingFeedbackAlerts > 0
+              ? `${pendingFeedbackAlerts} nuevo`
+              : "R&D",
           },
           {
             label: "TableroLab",
@@ -229,6 +265,46 @@ export function LiderShell({
             active: pathname.startsWith("/lider/capital-humano"),
             badge: isLeaderLocked ? "Bloqueado" : "C&H",
           },
+          {
+            label: "Ruleta de Control",
+            href: "/lider/ruleta",
+            icon: "casino",
+            active: pathname.startsWith("/lider/ruleta"),
+            badge: isLeaderLocked ? "Bloqueado" : "C&H",
+          },
+        ]
+      : []),
+    ...(isRelacionesLeader
+      ? [
+          {
+            label: "Notificación",
+            href: "/lider/licitaciones",
+            icon: "notifications_active",
+            active: pathname.startsWith("/lider/licitaciones"),
+            badge: isLeaderLocked
+              ? "Bloqueado"
+              : pendingLicitacionAlerts > 0
+              ? `${pendingLicitacionAlerts} nueva`
+              : "RC",
+          },
+        ]
+      : []),
+    ...(isPlazaLeader
+      ? [
+          {
+            label: "Noticias",
+            href: "/lider/noticias",
+            icon: "newspaper",
+            active: pathname.startsWith("/lider/noticias"),
+            badge: isLeaderLocked ? "Bloqueado" : "Plaza",
+          },
+          {
+            label: "Control Sesión",
+            href: "/lider/sesion-control-plaza",
+            icon: "admin_panel_settings",
+            active: pathname.startsWith("/lider/sesion-control-plaza"),
+            badge: isLeaderLocked ? "Bloqueado" : "Plaza",
+          },
         ]
       : []),
     {
@@ -237,6 +313,20 @@ export function LiderShell({
       icon: "workspace_premium",
       active: pathname.startsWith("/lider/certificados"),
       badge: isLeaderLocked ? "Bloqueado" : String(certifiedCount),
+    },
+    {
+      label: "Feedback plataforma",
+      href: "/lider/feedback-plataforma",
+      icon: "campaign",
+      active: pathname.startsWith("/lider/feedback-plataforma"),
+      badge: null,
+    },
+    {
+      label: "Privacidad y políticas",
+      href: "/lider/politicas",
+      icon: "policy",
+      active: pathname.startsWith("/lider/politicas"),
+      badge: null,
     },
   ];
 
@@ -272,49 +362,55 @@ export function LiderShell({
             Supervisor de departamento
           </p>
           <nav className="mt-2.5 space-y-1" aria-label="Navegación Líder">
-            {navItems.map((item) => (
-              <Link
-                key={item.href}
-                href={isLeaderLocked ? "/lider" : item.href}
-                onClick={() => setMobileMenuOpen(false)}
-                className={`flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold transition-all duration-150 ${
-                  isLeaderLocked
-                    ? "text-neutral-600 opacity-60 cursor-not-allowed"
-                    : item.active
-                    ? "bg-[#F05A28] text-white shadow-md shadow-[#F05A28]/25"
-                    : "text-neutral-400 hover:bg-white/[0.07] hover:text-white"
-                }`}
-              >
-                <span className="flex items-center gap-2.5 min-w-0">
-                  <MaterialIcon
-                    name={isLeaderLocked ? "lock" : item.icon}
-                    size={18}
-                    filled={!isLeaderLocked && item.active}
-                    className={
-                      isLeaderLocked
-                        ? "text-neutral-600"
-                        : item.active
-                        ? "text-white"
-                        : "text-neutral-400"
-                    }
-                  />
-                  <span className="truncate">{item.label}</span>
-                </span>
-                {item.badge && (
-                  <span
-                    className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
-                      isLeaderLocked
-                        ? "bg-white/5 text-neutral-500"
-                        : item.active
-                        ? "bg-black/25 text-white"
-                        : "bg-white/10 text-neutral-300"
-                    }`}
-                  >
-                    {item.badge}
+            {navItems.map((item) => {
+              const itemLocked =
+                isLeaderLocked &&
+                item.href !== "/lider/politicas" &&
+                item.href !== "/lider/feedback-plataforma";
+              return (
+                <Link
+                  key={item.href}
+                  href={itemLocked ? "/lider" : item.href}
+                  onClick={() => setMobileMenuOpen(false)}
+                  className={`flex items-center justify-between gap-2.5 rounded-2xl px-3.5 py-2.5 text-[13px] font-semibold transition-all duration-150 ${
+                    itemLocked
+                      ? "text-neutral-600 opacity-60 cursor-not-allowed"
+                      : item.active
+                      ? "bg-[#F05A28] text-white shadow-md shadow-[#F05A28]/25"
+                      : "text-neutral-400 hover:bg-white/[0.07] hover:text-white"
+                  }`}
+                >
+                  <span className="flex items-center gap-2.5 min-w-0">
+                    <MaterialIcon
+                      name={itemLocked ? "lock" : item.icon}
+                      size={18}
+                      filled={!itemLocked && item.active}
+                      className={
+                        itemLocked
+                          ? "text-neutral-600"
+                          : item.active
+                          ? "text-white"
+                          : "text-neutral-400"
+                      }
+                    />
+                    <span className="truncate">{item.label}</span>
                   </span>
-                )}
-              </Link>
-            ))}
+                  {item.badge && (
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
+                        itemLocked
+                          ? "bg-white/5 text-neutral-500"
+                          : item.active
+                          ? "bg-black/25 text-white"
+                          : "bg-white/10 text-neutral-300"
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </Link>
+              );
+            })}
           </nav>
         </div>
       </div>
@@ -443,23 +539,31 @@ export function LiderShell({
 
         <main className="flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm overflow-hidden">
           <div className="w-full px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
-            {isEphemeralServer && (
-              <div className="mb-5 flex items-start gap-3 rounded-2xl border border-amber-300 bg-amber-50 p-4 text-xs text-amber-950 shadow-2xs">
-                <MaterialIcon name="warning" size={18} className="mt-0.5 shrink-0 text-amber-600" />
-                <div className="space-y-1">
-                  <p className="font-extrabold">
-                    Atención: Vercel está corriendo sin base de datos compartida (modo temporal en memoria)
-                  </p>
-                  <p className="leading-relaxed text-amber-900">
-                    Para que varios navegadores no pierdan mensajes, progreso ni asignaciones al recargar, configura{" "}
-                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">NEXT_PUBLIC_SUPABASE_URL</code> y{" "}
-                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">SUPABASE_SERVICE_ROLE_KEY</code> en Vercel y ejecuta{" "}
-                    <code className="rounded bg-amber-100 px-1 py-0.5 font-mono">supabase/app_live_state.sql</code> en tu Supabase.
-                  </p>
-                </div>
-              </div>
+            {!isLeaderLocked && isRelacionesLeader && (
+              <LicitacionAlertBanner
+                userEmail={sessionEmail}
+                userName={
+                  sessionRole === "superadmin"
+                    ? "Super Admin"
+                    : leaderRecord?.name || "Supervisor"
+                }
+                targetHref="/lider/licitaciones"
+                hideLinkButton={pathname.startsWith("/lider/licitaciones")}
+              />
             )}
-            {isLeaderLocked ? (
+            {!isLeaderLocked && isRndLeader && (
+              <FeedbackAlertBanner
+                userName={
+                  sessionRole === "superadmin"
+                    ? "Super Admin"
+                    : leaderRecord?.name || "Supervisor"
+                }
+                targetHref="/lider/modulos?tab=feedback"
+              />
+            )}
+            {isLeaderLocked &&
+            !pathname.startsWith("/lider/politicas") &&
+            !pathname.startsWith("/lider/feedback-plataforma") ? (
               <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
                 <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
                   <MaterialIcon name="lock" size={32} />
@@ -489,10 +593,59 @@ export function LiderShell({
               </div>
             ) : (pathname.startsWith("/lider/proyectos") ||
                 pathname.startsWith("/lider/modulos") ||
-                pathname.startsWith("/lider/capital-humano")) &&
+                pathname.startsWith("/lider/capital-humano") ||
+                pathname.startsWith("/lider/licitaciones") ||
+                pathname.startsWith("/lider/noticias") ||
+                pathname.startsWith("/lider/sesion-control-plaza")) &&
               !stateLoaded ? (
               <div className="mx-auto my-12 max-w-md text-center text-sm text-[#6C707A]">
                 Verificando acceso...
+              </div>
+            ) : isOnRestrictedPlaza ? (
+              <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <MaterialIcon name="lock" size={32} />
+                </div>
+                <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  MÓDULO EXCLUSIVO · PLAZA DIGITAL
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold text-[#121316]">
+                  Esta sección es exclusiva para Plaza Digital
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
+                  Tu departamento actual es <strong>{leaderDept}</strong>. Los módulos de Noticias y Control Sesión Plaza pertenecen únicamente al departamento de Plaza Digital.
+                </p>
+                <div className="mt-6">
+                  <Link
+                    href="/lider"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B]"
+                  >
+                    Volver al panel de líder
+                  </Link>
+                </div>
+              </div>
+            ) : isOnRestrictedLicitaciones ? (
+              <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">
+                <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-2xl bg-amber-50 text-amber-600">
+                  <MaterialIcon name="lock" size={32} />
+                </div>
+                <p className="mt-4 text-[11px] font-extrabold uppercase tracking-[0.2em] text-[#F05A28]">
+                  MÓDULO EXCLUSIVO · RELACIONES CORPORATIVAS
+                </p>
+                <h1 className="mt-2 text-2xl font-extrabold text-[#121316]">
+                  La sección Notificación es exclusiva de Relaciones Corporativas
+                </h1>
+                <p className="mt-3 text-sm leading-relaxed text-[#6C707A]">
+                  Tu departamento actual es <strong>{leaderDept}</strong>. El centro de alertas de Webmail, SPAM y licitaciones en PDF pertenece únicamente al departamento de Relaciones Corporativas.
+                </p>
+                <div className="mt-6">
+                  <Link
+                    href="/lider"
+                    className="inline-flex items-center gap-2 rounded-xl bg-[#F05A28] px-5 py-2.5 text-xs font-bold text-white shadow-sm hover:bg-[#E04D1B]"
+                  >
+                    Volver al panel de líder
+                  </Link>
+                </div>
               </div>
             ) : isOnRestrictedCapital ? (
               <div className="mx-auto my-8 max-w-xl rounded-3xl border border-amber-200 bg-white p-8 text-center shadow-sm">

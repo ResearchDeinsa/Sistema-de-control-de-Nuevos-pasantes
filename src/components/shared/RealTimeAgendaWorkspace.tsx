@@ -160,7 +160,7 @@ export function RealTimeAgendaWorkspace({
   const [pasantes, setPasantes] = useState<PasanteUser[]>([]);
   const [departments, setDepartments] = useState<string[]>([]);
   const [selectedDeptFilter, setSelectedDeptFilter] = useState<string>(
-    userDepartment || "Ingeniería - R&D"
+    userDepartment || "Plaza Digital"
   );
   const [authorFilter, setAuthorFilter] = useState<"all" | "lider" | "pasante">(
     "all"
@@ -179,6 +179,21 @@ export function RealTimeAgendaWorkspace({
   const [savedNotice, setSavedNotice] = useState<string | null>(null);
   const [isComposerOpen, setIsComposerOpen] = useState<boolean>(false);
   const [isComposerReunionOpen, setIsComposerReunionOpen] = useState<boolean>(false);
+
+  const activeDepartment = canSwitchDepartment
+    ? selectedDeptFilter
+    : userDepartment || "Plaza Digital";
+
+  // Pasantes pertenecientes al departamento activo
+  const deptPasantes = useMemo(() => {
+    return pasantes.filter((p) => {
+      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
+        return false;
+      }
+      if (activeDepartment === "Todos") return true;
+      return p.department === activeDepartment;
+    });
+  }, [activeDepartment, pasantes]);
 
   // Estado del formulario de reunion
   const [selectedEmails, setSelectedEmails] = useState<string[]>([]);
@@ -252,27 +267,12 @@ const handleRemoveParticipant = (email: string) => {
     };
   }, []);
 
-  const activeDepartment = canSwitchDepartment
-    ? selectedDeptFilter
-    : userDepartment || "Ingeniería - R&D";
-
-  // Pasantes pertenecientes al departamento activo
-  const deptPasantes = useMemo(() => {
-    return pasantes.filter((p) => {
-      if (p.status === "pendiente_departamento" || p.department === "Sin asignar") {
-        return false;
-      }
-      if (activeDepartment === "Todos") return true;
-      return p.department === activeDepartment;
-    });
-  }, [activeDepartment, pasantes]);
-
   // Eventos filtrados por departamento y privacidad de pasante asignado
   const scopedEvents = useMemo(() => {
     return events
       .filter((ev) => {
         if (activeDepartment !== "Todos") {
-          const evDept = ev.department || "Ingeniería - R&D";
+          const evDept = ev.department || "Plaza Digital";
           if (evDept !== activeDepartment && evDept !== "Todos") {
             return false;
           }
