@@ -34,6 +34,7 @@ export interface PasanteOnboardingProgress {
   completedLessonIds: Record<string, string[]>;
   quizPassedIds: string[];
   watchedVideoIds: string[];
+  watchedShortVideoIds?: string[];
   evidenceByModule: Record<string, PasanteProgressEvidence>;
   completedAllAt: string | null;
   streakDays: number;
@@ -54,6 +55,9 @@ export function mergePasanteProgress(
   );
   const watchedVideoIds = Array.from(
     new Set([...(a?.watchedVideoIds || []), ...(b?.watchedVideoIds || [])]),
+  );
+  const watchedShortVideoIds = Array.from(
+    new Set([...(a?.watchedShortVideoIds || []), ...(b?.watchedShortVideoIds || [])])
   );
   const completedLessonIds: Record<string, string[]> = {};
   const lessonKeys = new Set([
@@ -77,6 +81,7 @@ export function mergePasanteProgress(
     completedLessonIds,
     quizPassedIds,
     watchedVideoIds,
+    watchedShortVideoIds,
     evidenceByModule,
     completedAllAt: a?.completedAllAt || b?.completedAllAt || null,
     streakDays: Math.max(a?.streakDays || 1, b?.streakDays || 1),
