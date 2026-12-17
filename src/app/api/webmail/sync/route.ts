@@ -12,15 +12,17 @@ let inFlightSync: Promise<NextResponse> | null = null;
 
 async function runSyncOnce(): Promise<NextResponse> {
   try {
-    const stateBefore = await getLiveStateAsync();
-    const seenEmailKeys = stateBefore.webmailSyncStatus?.seenEmailKeys || [];
+    const stateBefore = await getLiveStateAsync({ includeHeavy: false });
+    const prevStatus = stateBefore.webmailSyncStatus;
+    const seenEmailKeys = prevStatus?.seenEmailKeys || [];
 
     const syncResult = await syncWebmailReadOnly({
       seenEmailKeys,
     });
 
+    let updatedState = stateBefore;
     if (syncResult.newLicitaciones.length > 0) {
-      await applyLiveActionAsync({
+      updatedState = await applyLiveActionAsync({
         type: "import_licitaciones",
         items: syncResult.newLicitaciones,
       });
@@ -31,37 +33,45 @@ async function runSyncOnce(): Promise<NextResponse> {
     ).slice(-500);
 
     const shouldPreservePriorConfig =
-      !syncResult.configured && Boolean(stateBefore.webmailSyncStatus?.configured);
+      !syncResult.configured && Boolean(prevStatus?.configured);
 
-    const updatedState = shouldPreservePriorConfig
-      ? stateBefore
-      : await applyLiveActionAsync({
-          type: "update_webmail_sync_status",
-          status: {
-            host: syncResult.host,
-            port: syncResult.port,
-            userEmail: syncResult.userEmail,
-            configured: syncResult.configured,
-            lastCheckedAt: Date.now(),
-            lastSuccessAt: syncResult.ok
-              ? Date.now()
-              : stateBefore.webmailSyncStatus?.lastSuccessAt,
-            lastError: syncResult.error || null,
-            inboxCount: syncResult.ok
-              ? syncResult.inboxCount
-              : stateBefore.webmailSyncStatus?.inboxCount || 0,
-            spamCount: syncResult.ok
-              ? syncResult.spamCount
-              : stateBefore.webmailSyncStatus?.spamCount || 0,
-            lastInboxSubject:
-              syncResult.lastInboxSubject ||
-              stateBefore.webmailSyncStatus?.lastInboxSubject,
-            lastSpamSubject:
-              syncResult.lastSpamSubject ||
-              stateBefore.webmailSyncStatus?.lastSpamSubject,
-            seenEmailKeys: mergedSeen,
-          },
-        });
+    const statusChanged =
+      syncResult.newLicitaciones.length > 0 ||
+      Boolean(prevStatus?.configured) !== syncResult.configured ||
+      (prevStatus?.lastError || null) !== (syncResult.error || null) ||
+      (syncResult.ok &&
+        ((prevStatus?.inboxCount || 0) !== syncResult.inboxCount ||
+          (prevStatus?.spamCount || 0) !== syncResult.spamCount ||
+          mergedSeen.length !== seenEmailKeys.length)) ||
+      Date.now() - (prevStatus?.lastCheckedAt || 0) > 120000;
+
+    if (!shouldPreservePriorConfig && statusChanged) {
+      updatedState = await applyLiveActionAsync({
+        type: "update_webmail_sync_status",
+        status: {
+          host: syncResult.host,
+          port: syncResult.port,
+          userEmail: syncResult.userEmail,
+          configured: syncResult.configured,
+          lastCheckedAt: Date.now(),
+          lastSuccessAt: syncResult.ok
+            ? Date.now()
+            : prevStatus?.lastSuccessAt,
+          lastError: syncResult.error || null,
+          inboxCount: syncResult.ok
+            ? syncResult.inboxCount
+            : prevStatus?.inboxCount || 0,
+          spamCount: syncResult.ok
+            ? syncResult.spamCount
+            : prevStatus?.spamCount || 0,
+          lastInboxSubject:
+            syncResult.lastInboxSubject || prevStatus?.lastInboxSubject,
+          lastSpamSubject:
+            syncResult.lastSpamSubject || prevStatus?.lastSpamSubject,
+          seenEmailKeys: mergedSeen,
+        },
+      });
+    }
 
     return NextResponse.json({
       ok: syncResult.ok,

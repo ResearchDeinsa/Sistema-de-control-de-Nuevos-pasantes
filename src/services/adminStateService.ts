@@ -210,6 +210,10 @@ function createUniqueId(prefix: string): string {
 
 let lastHydratedVersion = 0;
 let lastHydratedResetAt = 0;
+let lastHydratedLicVersion = 0;
+let latestLicVersionFromServer = 0;
+let postMutationSeq = 0;
+let licSyncInFlight: Promise<void> | null = null;
 let initialSyncDone = false;
 let inFlightSyncPromise: Promise<LiveAppState | null> | null = null;
 let inFlightPostCount = 0;
@@ -237,6 +241,9 @@ function hydrateLocalFromServer(
   fromMutation = false
 ): boolean {
   if (typeof window === "undefined") return false;
+  if (state.unchanged) {
+    return false;
+  }
 
   const knownResetAt = safeGet<number>(STORAGE_KEYS.SERVER_RESET_AT, 0);
   const incomingResetAt = state.lastResetAt || 0;
@@ -317,14 +324,47 @@ function hydrateLocalFromServer(
     safeSet(STORAGE_KEYS.ABSENCES, state.absences || [], false);
     safeSet(STORAGE_KEYS.SUGGESTIONS, state.suggestions || [], false);
     safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, state.specialSchedules || [], false);
-    safeSet(STORAGE_KEYS.LICITACIONES, state.licitaciones || [], false);
-    safeSet(
-      STORAGE_KEYS.POLICY_DOCUMENTS,
-      state.policyDocuments && state.policyDocuments.length > 0
-        ? state.policyDocuments
-        : INITIAL_POLICY_DOCUMENTS,
-      false
-    );
+    if (!state.partialHeavyOmitted) {
+      safeSet(STORAGE_KEYS.LICITACIONES, state.licitaciones || [], false);
+      safeSet(
+        STORAGE_KEYS.POLICY_DOCUMENTS,
+        state.policyDocuments && state.policyDocuments.length > 0
+          ? state.policyDocuments
+          : INITIAL_POLICY_DOCUMENTS,
+        false
+      );
+      if (state.licitacionesVersion) {
+        lastHydratedLicVersion = state.licitacionesVersion;
+        try {
+          window.localStorage.setItem(
+            "deinsa_lap_lic_ver_v1",
+            String(state.licitacionesVersion)
+          );
+        } catch {
+          // ignore
+        }
+      }
+    } else if (
+      state.licitacionesVersion &&
+      typeof window !== "undefined"
+    ) {
+      latestLicVersionFromServer = state.licitacionesVersion;
+      const storedLicVer = Number(
+        window.localStorage.getItem("deinsa_lap_lic_ver_v1") || "0"
+      );
+      const localLicCount = safeGet<LicitacionItem[]>(STORAGE_KEYS.LICITACIONES, []).length;
+      const isLicRoute = window.location.pathname.includes("licitaciones");
+      if (
+        (isLicRoute || storedLicVer > 0) &&
+        ((lastHydratedLicVersion !== state.licitacionesVersion &&
+          storedLicVer !== state.licitacionesVersion) ||
+          (isLicRoute &&
+            localLicCount === 0 &&
+            lastHydratedLicVersion !== state.licitacionesVersion))
+      ) {
+        void syncLicitacionesSliceFromServer(state.licitacionesVersion);
+      }
+    }
     if (state.webmailSyncStatus) {
       safeSet(STORAGE_KEYS.WEBMAIL_SYNC_STATUS, state.webmailSyncStatus, false);
     }
@@ -445,12 +485,14 @@ function hydrateLocalFromServer(
     }
     safeSet(STORAGE_KEYS.SPECIAL_SCHEDULES, mergedGrants, false);
 
-    const localLics = safeGet<LicitacionItem[]>(STORAGE_KEYS.LICITACIONES, []);
-    const mergedLics = mergeById(state.licitaciones || [], localLics);
-    if (mergedLics.length > (state.licitaciones || []).length) {
-      serverBehindLocal = true;
+    if (!state.partialHeavyOmitted) {
+      const localLics = safeGet<LicitacionItem[]>(STORAGE_KEYS.LICITACIONES, []);
+      const mergedLics = mergeById(state.licitaciones || [], localLics);
+      if (mergedLics.length > (state.licitaciones || []).length) {
+        serverBehindLocal = true;
+      }
+      safeSet(STORAGE_KEYS.LICITACIONES, mergedLics, false);
     }
-    safeSet(STORAGE_KEYS.LICITACIONES, mergedLics, false);
     if (state.webmailSyncStatus) {
       safeSet(STORAGE_KEYS.WEBMAIL_SYNC_STATUS, state.webmailSyncStatus, false);
     }
@@ -491,6 +533,39 @@ function hydrateLocalFromServer(
 
 let pendingPostQueue: Promise<boolean> = Promise.resolve(true);
 
+function syncLicitacionesSliceFromServer(targetVersion: number): Promise<void> {
+  if (typeof window === "undefined") return Promise.resolve();
+  if (licSyncInFlight) return licSyncInFlight;
+  licSyncInFlight = (async () => {
+    try {
+      const res = await fetch("/api/live-state?only=licitaciones", {
+        cache: "no-store",
+      });
+      if (!res.ok) return;
+      const data = (await res.json()) as {
+        licitaciones?: LicitacionItem[];
+        licitacionesVersion?: number;
+      };
+      if (Array.isArray(data.licitaciones)) {
+        safeSet(STORAGE_KEYS.LICITACIONES, data.licitaciones, false);
+        const ver = data.licitacionesVersion || targetVersion || 1;
+        lastHydratedLicVersion = ver;
+        try {
+          window.localStorage.setItem("deinsa_lap_lic_ver_v1", String(ver));
+        } catch {
+          // ignore
+        }
+        notifyLiveSubscribers();
+      }
+    } catch {
+      // ignore transient licitaciones slice error
+    } finally {
+      licSyncInFlight = null;
+    }
+  })();
+  return licSyncInFlight;
+}
+
 const LOW_PRIORITY_ACTIONS = new Set<LiveStateAction["type"]>([
   "ping_presence",
   "record_pasante_activity",
@@ -500,6 +575,7 @@ const LOW_PRIORITY_ACTIONS = new Set<LiveStateAction["type"]>([
 function postLiveAction(action: LiveStateAction): Promise<boolean> {
   if (typeof window === "undefined") return Promise.resolve(false);
   inFlightPostCount += 1;
+  postMutationSeq += 1;
   const maxAttempts = LOW_PRIORITY_ACTIONS.has(action.type) ? 1 : 3;
 
   const task = pendingPostQueue
@@ -565,7 +641,7 @@ function ensureSharedPolling() {
         return;
       }
       void AdminStateService.syncFromServer();
-    }, 1500);
+    }, 2500);
   }
   if (!visibilityListenerAttached && typeof document !== "undefined") {
     visibilityListenerAttached = true;
@@ -586,6 +662,24 @@ export const AdminStateService = {
     return lastStorageBackend;
   },
 
+  ensureLicitacionesLoaded(): Promise<void> {
+    if (typeof window === "undefined") return Promise.resolve();
+    const localCount = safeGet<LicitacionItem[]>(STORAGE_KEYS.LICITACIONES, []).length;
+    const storedVer = Number(
+      window.localStorage.getItem("deinsa_lap_lic_ver_v1") || "0"
+    );
+    const targetVer = latestLicVersionFromServer || 1;
+    if (
+      localCount === 0 ||
+      (latestLicVersionFromServer > 0 &&
+        storedVer !== latestLicVersionFromServer &&
+        lastHydratedLicVersion !== latestLicVersionFromServer)
+    ) {
+      return syncLicitacionesSliceFromServer(targetVer);
+    }
+    return Promise.resolve();
+  },
+
   async syncFromServer(): Promise<LiveAppState | null> {
     if (typeof window === "undefined") return null;
     if (inFlightSyncPromise) {
@@ -593,8 +687,13 @@ export const AdminStateService = {
     }
 
     inFlightSyncPromise = (async () => {
+      const seqAtStart = postMutationSeq;
       try {
-        const res = await fetch("/api/live-state", { cache: "no-store" });
+        const query =
+          lastHydratedVersion > 0
+            ? `/api/live-state?lite=1&sinceVersion=${lastHydratedVersion}`
+            : "/api/live-state?lite=1";
+        const res = await fetch(query, { cache: "no-store" });
         const hdr = res.headers.get("X-Deinsa-Storage");
         if (
           hdr === "supabase" ||
@@ -606,7 +705,23 @@ export const AdminStateService = {
         if (!res.ok) return null;
         const state = (await res.json()) as LiveAppState;
         initialSyncDone = true;
-        if (inFlightPostCount > 0) {
+        if (state.unchanged) {
+          if (state.licitacionesVersion) {
+            latestLicVersionFromServer = state.licitacionesVersion;
+            const storedLicVer = Number(
+              window.localStorage.getItem("deinsa_lap_lic_ver_v1") || "0"
+            );
+            if (
+              (window.location.pathname.includes("licitaciones") || storedLicVer > 0) &&
+              state.licitacionesVersion !== lastHydratedLicVersion &&
+              storedLicVer !== state.licitacionesVersion
+            ) {
+              void syncLicitacionesSliceFromServer(state.licitacionesVersion);
+            }
+          }
+          return null;
+        }
+        if (inFlightPostCount > 0 || seqAtStart !== postMutationSeq) {
           return state;
         }
         const serverNeedsWarmup = hydrateLocalFromServer(state, false);
@@ -621,7 +736,9 @@ export const AdminStateService = {
               suggestions: this.getSuggestions(),
               agenda: this.getAgenda(),
               specialSchedules: this.getSpecialSchedules(),
-              licitaciones: this.getLicitaciones(),
+              ...(!state.partialHeavyOmitted
+                ? { licitaciones: this.getLicitaciones() }
+                : {}),
             },
           });
         }
@@ -795,6 +912,10 @@ export const AdminStateService = {
       department,
       project,
       forceReassign,
+    }).then((ok) => {
+      if (!ok) {
+        void this.syncFromServer();
+      }
     });
     return pasantes[idx];
   },
@@ -879,9 +1000,14 @@ export const AdminStateService = {
     this.setPasantes(pasantes);
     void postLiveAction({
       type: "assign_pasante",
-      pasanteId,
+      pasanteId: pasantes[idx].id,
+      pasanteEmail: pasantes[idx].email,
       department,
       project,
+    }).then((ok) => {
+      if (!ok) {
+        void this.syncFromServer();
+      }
     });
     return pasantes[idx];
   },
@@ -1175,8 +1301,10 @@ export const AdminStateService = {
       : "Research and Developer";
   },
 
-  assignLeaderDepartment(leaderId: string, sector: string): void {
-    const list = this.getLeaders().map((l) => {
+  assignLeaderDepartment(leaderId: string, sector: string): Promise<boolean> {
+    const current = this.getLeaders();
+    const targetEmail = current.find((l) => l.id === leaderId)?.email;
+    const list = current.map((l) => {
       if (l.id !== leaderId) return l;
       if (sector === "Sin asignar") {
         return { ...l, sector, status: "bloqueado" as const };
@@ -1199,10 +1327,16 @@ export const AdminStateService = {
       };
     });
     this.setLeaders(list);
-    void postLiveAction({
+    return postLiveAction({
       type: "assign_leader_department",
       leaderId,
+      leaderEmail: targetEmail,
       sector,
+    }).then((ok) => {
+      if (!ok) {
+        void this.syncFromServer();
+      }
+      return ok;
     });
   },
 
@@ -1233,9 +1367,10 @@ export const AdminStateService = {
     leaderId: string,
     sector?: string,
     permissions?: LeaderUser["permissions"]
-  ): void {
+  ): Promise<boolean> {
     const leaders = this.getLeaders();
     const idx = leaders.findIndex((l) => l.id === leaderId);
+    const targetEmail = idx !== -1 ? leaders[idx].email : undefined;
     if (idx !== -1) {
       leaders[idx] = {
         ...leaders[idx],
@@ -1253,11 +1388,17 @@ export const AdminStateService = {
       };
       this.setLeaders(leaders);
     }
-    void postLiveAction({
+    return postLiveAction({
       type: "approve_leader",
       leaderId,
+      leaderEmail: targetEmail,
       sector,
       permissions,
+    }).then((ok) => {
+      if (!ok) {
+        void this.syncFromServer();
+      }
+      return ok;
     });
   },
 

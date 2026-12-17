@@ -72,7 +72,7 @@ export async function verifyAndCreateAdminSession(input: {
     let account = AUTHORIZED_ADMIN_ACCOUNTS[email];
 
     if (!account && input.requestedRole === "lider") {
-      const liveState = await getLiveStateAsync();
+      const liveState = await getLiveStateAsync({ includeHeavy: false });
       const liveLeader = liveState.leaders.find(
         (l) => l.email.toLowerCase() === email
       );

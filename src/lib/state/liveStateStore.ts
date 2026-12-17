@@ -261,8 +261,14 @@ function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
     state.licitaciones = [];
     changed = true;
   }
-  if (!Array.isArray(state.policyDocuments) || state.policyDocuments.length === 0) {
+  if (
+    !state.splitStorageMigrated &&
+    (!Array.isArray(state.policyDocuments) || state.policyDocuments.length === 0)
+  ) {
     state.policyDocuments = structuredClone(INITIAL_POLICY_DOCUMENTS);
+    changed = true;
+  } else if (!Array.isArray(state.policyDocuments)) {
+    state.policyDocuments = [];
     changed = true;
   }
   if (!state.webmailSyncStatus) {
@@ -488,10 +494,13 @@ function normalizeParsedState(parsed: Partial<LiveAppState>): LiveAppState {
             : [],
         }
       : structuredClone(INITIAL_WEBMAIL_SYNC_STATUS),
-    policyDocuments:
-      Array.isArray(parsed.policyDocuments) && parsed.policyDocuments.length > 0
+    policyDocuments: parsed.splitStorageMigrated
+      ? Array.isArray(parsed.policyDocuments)
         ? parsed.policyDocuments
-        : structuredClone(INITIAL_POLICY_DOCUMENTS),
+        : []
+      : Array.isArray(parsed.policyDocuments) && parsed.policyDocuments.length > 0
+      ? parsed.policyDocuments
+      : structuredClone(INITIAL_POLICY_DOCUMENTS),
     zoomSegments: Array.isArray(parsed.zoomSegments)
       ? parsed.zoomSegments
       : [],
@@ -723,6 +732,167 @@ type SupabaseLoadResult =
   | { status: "empty" }
   | { status: "error" };
 
+const LICITACIONES_ROW_ID = "global_licitaciones";
+const POLICIES_ROW_ID = "global_policies";
+
+async function loadAuxiliaryRow(
+  cfg: { url: string; key: string },
+  rowId: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/app_live_state?id=eq.${encodeURIComponent(rowId)}&select=state`,
+      {
+        headers: supabaseHeaders(cfg.key),
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ state?: Record<string, unknown> }>;
+    return rows?.[0]?.state || null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveAuxiliaryRow(
+  cfg: { url: string; key: string },
+  rowId: string,
+  payload: Record<string, unknown>
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/app_live_state?on_conflict=id`, {
+      method: "POST",
+      headers: {
+        ...supabaseHeaders(cfg.key),
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: toPostgresSafeJson([
+        { id: rowId, state: payload, updated_at: new Date().toISOString() },
+      ]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function isLicitacionAction(action: LiveStateAction): boolean {
+  if (
+    action.type === "upsert_licitacion" ||
+    action.type === "import_licitaciones" ||
+    action.type === "approve_licitacion_alert" ||
+    action.type === "claim_licitacion_subfase" ||
+    action.type === "assign_licitacion_subfase" ||
+    action.type === "toggle_licitacion_subfase" ||
+    action.type === "add_licitacion_subfase" ||
+    action.type === "delete_licitacion"
+  ) {
+    return true;
+  }
+  if (
+    action.type === "sync_client_snapshot" &&
+    Array.isArray(action.snapshot?.licitaciones) &&
+    action.snapshot.licitaciones.length > 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isPolicyAction(action: LiveStateAction): boolean {
+  return (
+    action.type === "upsert_policy_document" ||
+    action.type === "delete_policy_document"
+  );
+}
+
+function stripHeavyFromCore(state: LiveAppState): LiveAppState {
+  return {
+    ...state,
+    licitaciones: [],
+    policyDocuments: [],
+    splitStorageMigrated: true,
+    licitacionesVersion: state.licitacionesVersion || 1,
+    policiesVersion: state.policiesVersion || 1,
+  };
+}
+
+async function migrateSplitRowsIfNeeded(
+  cfg: { url: string; key: string },
+  loaded: Extract<SupabaseLoadResult, { status: "found" }>
+): Promise<Extract<SupabaseLoadResult, { status: "found" }>> {
+  const s = loaded.state;
+  const hasInlineHeavy =
+    (Array.isArray(s.licitaciones) && s.licitaciones.length > 0) ||
+    (Array.isArray(s.policyDocuments) && s.policyDocuments.length > 0);
+  if (loaded.mode !== "table" || (s.splitStorageMigrated && !hasInlineHeavy)) {
+    return loaded;
+  }
+
+  const licVersion = s.licitacionesVersion || 1;
+  const polVersion = s.policiesVersion || 1;
+  const existingLic = await loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID);
+  const existingPol = await loadAuxiliaryRow(cfg, POLICIES_ROW_ID);
+
+  const licToStore =
+    Array.isArray(s.licitaciones) && s.licitaciones.length > 0
+      ? s.licitaciones
+      : Array.isArray(existingLic?.licitaciones)
+      ? (existingLic.licitaciones as LicitacionItem[])
+      : [];
+  const polToStore =
+    Array.isArray(s.policyDocuments) && s.policyDocuments.length > 0
+      ? s.policyDocuments
+      : Array.isArray(existingPol?.policyDocuments)
+      ? (existingPol.policyDocuments as PolicyDocumentItem[])
+      : structuredClone(INITIAL_POLICY_DOCUMENTS);
+
+  const [licSaved, polSaved] = await Promise.all([
+    saveAuxiliaryRow(cfg, LICITACIONES_ROW_ID, {
+      licitaciones: licToStore,
+      version: licVersion,
+    }),
+    saveAuxiliaryRow(cfg, POLICIES_ROW_ID, {
+      policyDocuments: polToStore,
+      version: polVersion,
+    }),
+  ]);
+
+  if (!licSaved || !polSaved) {
+    return loaded;
+  }
+
+  const compactState: LiveAppState = {
+    ...s,
+    licitaciones: [],
+    policyDocuments: [],
+    splitStorageMigrated: true,
+    licitacionesVersion: licVersion,
+    policiesVersion: polVersion,
+  };
+  const saved = await saveStateToSupabase(
+    compactState,
+    loaded.updatedAt,
+    "table",
+    false
+  );
+  if (saved === "saved") {
+    const refreshed = await loadStateResultFromSupabase();
+    if (refreshed.status === "found") {
+      return refreshed;
+    }
+  }
+  return {
+    ...loaded,
+    state: compactState,
+  };
+}
+
 async function loadStateResultFromSupabase(): Promise<SupabaseLoadResult> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return { status: "error" };
@@ -913,17 +1083,78 @@ async function saveStateToSupabase(
   return "error";
 }
 
-export async function getLiveStateAsync(): Promise<LiveAppState> {
-  const loaded = await loadStateResultFromSupabase();
+export async function getLiveStateAsync(opts?: {
+  includeHeavy?: boolean;
+}): Promise<LiveAppState> {
+  const includeHeavy = opts?.includeHeavy !== false;
+  const cfg = getSupabaseRestConfig();
+  let loaded = await loadStateResultFromSupabase();
+  if (loaded.status === "found" && cfg && loaded.mode === "table") {
+    loaded = await migrateSplitRowsIfNeeded(cfg, loaded);
+  }
   if (loaded.status === "found") {
-    globalThis.__deinsaLiveState = loaded.state;
-    return loaded.state;
+    const coreState = loaded.state;
+    if (!includeHeavy) {
+      return {
+        ...coreState,
+        licitaciones: [],
+        policyDocuments: [],
+        partialHeavyOmitted: true,
+      };
+    }
+
+    if (cfg && coreState.splitStorageMigrated) {
+      const [auxLic, auxPol] = await Promise.all([
+        loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID),
+        loadAuxiliaryRow(cfg, POLICIES_ROW_ID),
+      ]);
+      const hydrated: LiveAppState = {
+        ...coreState,
+        licitaciones: Array.isArray(auxLic?.licitaciones)
+          ? (auxLic.licitaciones as LicitacionItem[]).filter(
+              (l) => l && Array.isArray(l.subfases)
+            )
+          : coreState.licitaciones || [],
+        policyDocuments: Array.isArray(auxPol?.policyDocuments)
+          ? (auxPol.policyDocuments as PolicyDocumentItem[])
+          : coreState.policyDocuments || [],
+      };
+      globalThis.__deinsaLiveState = hydrated;
+      return hydrated;
+    }
+
+    globalThis.__deinsaLiveState = coreState;
+    return coreState;
   }
   const local = getLiveState();
-  if (loaded.status === "empty" && getSupabaseRestConfig()) {
+  if (loaded.status === "empty" && cfg) {
     await saveStateToSupabase(local, null, undefined, true);
   }
   return local;
+}
+
+export async function getLicitacionesSliceAsync(): Promise<{
+  licitaciones: LicitacionItem[];
+  licitacionesVersion: number;
+}> {
+  const cfg = getSupabaseRestConfig();
+  const loaded = await loadStateResultFromSupabase();
+  if (loaded.status === "found" && cfg && loaded.state.splitStorageMigrated) {
+    const auxLic = await loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID);
+    return {
+      licitaciones: Array.isArray(auxLic?.licitaciones)
+        ? (auxLic.licitaciones as LicitacionItem[]).filter(
+            (l) => l && Array.isArray(l.subfases)
+          )
+        : [],
+      licitacionesVersion: loaded.state.licitacionesVersion || 1,
+    };
+  }
+  const full = await getLiveStateAsync({ includeHeavy: true });
+  return {
+    licitaciones: full.licitaciones || [],
+    licitacionesVersion: full.licitacionesVersion || 1,
+  };
 }
 
 export async function applyLiveActionAsync(
@@ -935,8 +1166,11 @@ export async function applyLiveActionAsync(
       return applyLiveAction(action);
     }
 
+    const needsLic = isLicitacionAction(action);
+    const needsPol = isPolicyAction(action);
+
     for (let attempt = 0; attempt < 20; attempt++) {
-      const loadRes = await loadStateResultFromSupabase();
+      let loadRes = await loadStateResultFromSupabase();
       if (loadRes.status === "error") {
         await new Promise((r) =>
           setTimeout(r, 70 + attempt * 35 + Math.floor(Math.random() * 80))
@@ -944,26 +1178,92 @@ export async function applyLiveActionAsync(
         continue;
       }
 
+      if (loadRes.status === "found" && loadRes.mode === "table") {
+        loadRes = await migrateSplitRowsIfNeeded(cfg, loadRes);
+      }
+
       const baseState =
         loadRes.status === "found" ? loadRes.state : structuredClone(getLiveState());
-      const prevVersion = baseState.version || 0;
       const workingCopy = structuredClone(baseState);
+
+      if (baseState.splitStorageMigrated && (needsLic || needsPol)) {
+        const [auxLic, auxPol] = await Promise.all([
+          needsLic ? loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID) : Promise.resolve(null),
+          needsPol ? loadAuxiliaryRow(cfg, POLICIES_ROW_ID) : Promise.resolve(null),
+        ]);
+        if (needsLic && Array.isArray(auxLic?.licitaciones)) {
+          workingCopy.licitaciones = auxLic.licitaciones as LicitacionItem[];
+        }
+        if (needsPol && Array.isArray(auxPol?.policyDocuments)) {
+          workingCopy.policyDocuments = auxPol.policyDocuments as PolicyDocumentItem[];
+        }
+      }
+
+      const prevVersion = baseState.version || 0;
       const updated = applyLiveActionOnState(workingCopy, action);
 
       // Si la acción no modificó el estado (por ej. registro ya aceptado o acción sin cambios), evitar escritura innecesaria
       if ((updated.version || 0) === prevVersion) {
+        const responseState = updated.splitStorageMigrated
+          ? {
+              ...stripHeavyFromCore(updated),
+              ...(needsLic ? { licitaciones: updated.licitaciones || [] } : {}),
+              partialHeavyOmitted: !needsLic,
+            }
+          : updated;
         globalThis.__deinsaLiveState = updated;
-        return updated;
+        return responseState;
+      }
+
+      let stateToPersist = updated;
+      if (
+        baseState.splitStorageMigrated ||
+        (loadRes.status === "found" && loadRes.mode === "table")
+      ) {
+        if (needsLic) {
+          const nextLicVersion = (baseState.licitacionesVersion || 1) + 1;
+          const okLic = await saveAuxiliaryRow(cfg, LICITACIONES_ROW_ID, {
+            licitaciones: updated.licitaciones || [],
+            version: nextLicVersion,
+          });
+          if (!okLic) {
+            await new Promise((r) => setTimeout(r, 80 + attempt * 25));
+            continue;
+          }
+          updated.licitacionesVersion = nextLicVersion;
+        }
+        if (needsPol) {
+          const nextPolVersion = (baseState.policiesVersion || 1) + 1;
+          const okPol = await saveAuxiliaryRow(cfg, POLICIES_ROW_ID, {
+            policyDocuments: updated.policyDocuments || [],
+            version: nextPolVersion,
+          });
+          if (!okPol) {
+            await new Promise((r) => setTimeout(r, 80 + attempt * 25));
+            continue;
+          }
+          updated.policiesVersion = nextPolVersion;
+        }
+        if (baseState.splitStorageMigrated) {
+          stateToPersist = stripHeavyFromCore(updated);
+        }
       }
 
       const saveResult = await saveStateToSupabase(
-        updated,
+        stateToPersist,
         loadRes.status === "found" ? loadRes.updatedAt : null,
         loadRes.status === "found" ? loadRes.mode : undefined,
         loadRes.status === "empty"
       );
       if (saveResult === "saved") {
         globalThis.__deinsaLiveState = updated;
+        if (stateToPersist.splitStorageMigrated) {
+          return {
+            ...stateToPersist,
+            ...(needsLic ? { licitaciones: updated.licitaciones || [] } : {}),
+            partialHeavyOmitted: !needsLic,
+          };
+        }
         return updated;
       }
       await new Promise((r) =>
@@ -1053,12 +1353,18 @@ export type LiveStateAction =
   | { type: "toggle_block_pasante"; pasanteId: string }
   | { type: "create_department"; name: string }
   | { type: "delete_department"; name: string }
-  | { type: "assign_leader_department"; leaderId: string; sector: string }
+  | {
+      type: "assign_leader_department";
+      leaderId: string;
+      leaderEmail?: string;
+      sector: string;
+    }
   | { type: "add_leader"; leader: Omit<LeaderUser, "id">; id?: string }
   | { type: "register_leader"; name: string; email: string }
   | {
       type: "approve_leader";
       leaderId: string;
+      leaderEmail?: string;
       sector?: string;
       permissions?: LeaderUser["permissions"];
     }
@@ -1763,7 +2069,12 @@ function applyLiveActionOnState(
     }
 
     case "assign_leader_department": {
-      const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
+      const idx = state.leaders.findIndex(
+        (l) =>
+          l.id === action.leaderId ||
+          (action.leaderEmail &&
+            l.email.toLowerCase() === action.leaderEmail.trim().toLowerCase())
+      );
       if (idx !== -1) {
         const nextSector =
           action.sector === "Sin asignar"
@@ -1862,7 +2173,12 @@ function applyLiveActionOnState(
     }
 
     case "approve_leader": {
-      const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
+      const idx = state.leaders.findIndex(
+        (l) =>
+          l.id === action.leaderId ||
+          (action.leaderEmail &&
+            l.email.toLowerCase() === action.leaderEmail.trim().toLowerCase())
+      );
       if (idx === -1) return state;
       const rawSector = action.sector?.trim() || state.leaders[idx].sector;
       const nextSector =
