@@ -202,7 +202,7 @@ export default function DashboardHomePage() {
       {/* Sección Bento superior: Tarjeta Hero Oscura Delphos + Progreso total + Tarjeta Racha Naranja */}
       <section className="grid grid-cols-1 lg:grid-cols-3 gap-5">
         {/* Tarjeta destacada oscura con resplandor (inspirada exactamente en Delphos screen 01) */}
-        <div className="lg:col-span-2 relative overflow-hidden rounded-3xl border border-white/10 bg-[#18191E] text-white p-6 sm:p-8 flex flex-col justify-between shadow-md">
+        <div className="dashboard-hero lg:col-span-2 relative overflow-hidden rounded-3xl border border-white/10 bg-[#18191E] text-white p-6 sm:p-8 flex flex-col justify-between shadow-md">
           {/* Orbe luminoso cálido de fondo */}
           <div className="pointer-events-none absolute -top-20 -right-20 h-72 w-72 rounded-full bg-[#F05A28]/20 blur-3xl" />
           <div className="pointer-events-none absolute -bottom-20 left-1/3 h-64 w-64 rounded-full bg-blue-600/15 blur-3xl" />
@@ -289,7 +289,7 @@ export default function DashboardHomePage() {
         {/* Columna derecha: Progreso total blanco + Tarjeta Racha Naranja (como en Delphos screen 01) */}
         <div className="flex flex-col gap-5">
           {/* Progreso total (Card blanca limpia con borde crema) */}
-          <div className="rounded-3xl border border-[#EAE5DB] bg-white p-5 flex items-center gap-5 shadow-sm">
+          <div className="platform-surface rounded-3xl border border-[#EAE5DB] bg-white p-5 flex items-center gap-5 shadow-sm">
             <ProgressRing percentage={overallProgressPercent} size={82} strokeWidth={8} />
             <div className="min-w-0">
               <h3 className="text-base font-bold text-[#121316]">
@@ -306,7 +306,7 @@ export default function DashboardHomePage() {
           </div>
 
           {/* Tarjeta de Racha / Desbloqueo en Terracota Naranja (#F05A28) */}
-          <div className="flex-1 rounded-3xl bg-[#F05A28] text-white p-5 flex flex-col justify-between shadow-md shadow-[#F05A28]/25">
+          <div className="dashboard-streak flex-1 rounded-3xl bg-[#F05A28] text-white p-5 flex flex-col justify-between shadow-md shadow-[#F05A28]/25">
             <div className="flex items-start justify-between gap-3">
               <div>
                 <p className="text-[11px] font-bold uppercase tracking-wider text-white/80">
@@ -365,7 +365,7 @@ export default function DashboardHomePage() {
       </section>
 
       {/* Vitrina de Insignias Oficiales Deinsa R&D (Tarjeta Oscura como en Delphos screen 01) */}
-      <section className="rounded-3xl border border-white/10 bg-[#18191E] text-white p-6 shadow-sm">
+      <section className="dashboard-badges rounded-3xl border border-white/10 bg-[#18191E] text-white p-6 shadow-sm">
         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between pb-4 border-b border-white/10 gap-2">
           <div>
             <div className="flex items-center gap-2">

@@ -29,6 +29,10 @@ import {
   getFullName,
   type UserProfile,
 } from "@/src/services/profileService";
+import {
+  type AppearanceTheme,
+  usePlatformAppearance,
+} from "@/src/components/shared/PlatformAppearanceProvider";
 
 export type ModuleStatus = "completed" | "unlocked" | "locked";
 
@@ -177,6 +181,8 @@ export type IngenierosViewMode = "completed" | "incomplete";
 
 interface DashboardContextValue {
   profile: UserProfile;
+  appearanceTheme: AppearanceTheme;
+  setAppearanceTheme: (theme: AppearanceTheme) => boolean;
   authenticated: boolean;
   sessionResolved: boolean;
   isAuthorizedSession: boolean;
@@ -222,6 +228,7 @@ export function DashboardProvider({
   children,
 }: DashboardProviderProps) {
   const router = useRouter();
+  const { appearanceTheme, setAppearanceTheme } = usePlatformAppearance();
   const storedUserId = useSyncExternalStore(
     subscribeStorage,
     () => readRawStorage("deinsa_lap_current_user_id"),
@@ -356,6 +363,7 @@ export function DashboardProvider({
 
           window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
           window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+          window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
           setFirebasePasanteSignedIn(true);
           setFirebaseAuthChecked(true);
           emitStorageChange();
@@ -781,6 +789,8 @@ export function DashboardProvider({
   const value = useMemo<DashboardContextValue>(
     () => ({
       profile,
+      appearanceTheme,
+      setAppearanceTheme,
       authenticated,
       sessionResolved,
       isAuthorizedSession,
@@ -809,6 +819,7 @@ export function DashboardProvider({
     [
       activeModule,
       allModulesCompleted,
+      appearanceTheme,
       authenticated,
       certificateId,
       clearLocalSession,
@@ -826,6 +837,7 @@ export function DashboardProvider({
       progress,
       resetIngenierosIncompleteProgress,
       sessionResolved,
+      setAppearanceTheme,
       setIngenierosViewMode,
       toggleLessonComplete,
       toggleVideoWatched,

@@ -4,7 +4,6 @@ import { getCurrentUserProfile } from "@/src/actions/profile";
 import { getAdminSession } from "@/src/lib/auth/adminSession";
 import { DashboardProvider } from "@/src/components/dashboard/DashboardProvider";
 import { DashboardShell } from "@/src/components/dashboard/DashboardShell";
-import "./dashboard.css";
 
 export const metadata: Metadata = {
   title: "Dashboard de Módulos | Deinsa Global Onboarding",

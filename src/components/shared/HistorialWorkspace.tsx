@@ -634,7 +634,7 @@ export function HistorialWorkspace() {
           SUBSECCIÓN 1: HISTORIAL DE LA PÁGINA (TODOS COMPLETAMENTE TODOS)
       ================================================================ */}
       {activeTab === "pagina" && (
-        <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
+        <section className="history-activity-section rounded-3xl border border-[#EAE5DB] bg-white p-5 sm:p-6 shadow-2xs space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#F1ECE2] pb-4">
             <div>
               <span className="text-[10px] font-extrabold uppercase tracking-[0.18em] text-[#F05A28]">
@@ -687,19 +687,24 @@ export function HistorialWorkspace() {
             </div>
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full text-left text-xs">
-                <thead className="border-b border-[#EAE5DB] bg-[#FAF7F2] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
+              <table className="w-full table-fixed text-left text-xs tabular-nums">
+                <colgroup>
+                  <col className="w-[30%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[24%]" />
+                  <col className="w-[14%]" />
+                  <col className="w-[18%]" />
+                </colgroup>
+                <thead className="history-activity-header border-b border-[#EAE5DB] bg-[#FAF7F2] text-[10px] font-extrabold uppercase tracking-wider text-neutral-500">
                   <tr>
                     <th className="py-3 px-3">Pasante / Correo</th>
-                    <th className="py-3 px-3">Departamento</th>
-                    <th className="py-3 px-3">Entrada</th>
-                    <th className="py-3 px-3">Salida</th>
-                    <th className="py-3 px-3">Tiempo en página</th>
+                    <th className="py-3 px-3 text-center">Departamento</th>
+                    <th className="py-3 px-3 text-center">Entrada y salida</th>
+                    <th className="py-3 px-3 text-center">Tiempo conectado</th>
                     <th className="py-3 px-3">Última acción</th>
-                    <th className="py-3 px-3 text-right">Detalle</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#F1ECE2]">
+                <tbody className="history-activity-body divide-y divide-[#F1ECE2]">
                   {filteredPagePasantes.map((p) => {
                     const summary = summarizePasanteTime(p, nowMs);
                     const latest = summary.latestSession;
@@ -713,55 +718,66 @@ export function HistorialWorkspace() {
                       <tr
                         key={p.id}
                         onClick={() => setSelectedHistoryId(p.id)}
-                        className="cursor-pointer transition-colors hover:bg-[#FAF7F2]"
+                        className="history-activity-row cursor-pointer transition-colors hover:bg-[#FAF7F2]"
                       >
                         <td className="py-3.5 px-3">
                           <div className="flex items-center gap-2.5">
-                            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#EAE5DB] bg-[#FAF7F2] text-xs font-black text-[#121316]">
+                            <span className="history-activity-avatar flex h-8 w-8 shrink-0 items-center justify-center rounded-xl border border-[#EAE5DB] bg-[#FAF7F2] text-xs font-black text-[#121316]">
                               {p.name.slice(0, 2).toUpperCase()}
                             </span>
                             <div className="min-w-0">
-                              <p className="font-bold text-[#121316] truncate">
+                              <p className="font-bold text-[#121316] break-words">
                                 {p.name}
                               </p>
-                              <p className="text-[10px] text-neutral-500 truncate">
+                              <p className="text-[10px] text-neutral-500 break-words">
                                 {p.email}
                               </p>
                             </div>
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          <span className="rounded-full border border-[#EAE5DB] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-bold text-[#121316]">
+                        <td className="py-3.5 px-3 text-center">
+                          <span className="history-activity-pill rounded-full border border-[#EAE5DB] bg-[#FAF7F2] px-2.5 py-0.5 text-[10px] font-bold text-[#121316]">
                             {p.department}
                           </span>
                         </td>
 
-                        <td className="py-3.5 px-3 font-mono font-bold text-[#121316] whitespace-nowrap">
-                          {latest ? formatCrTime(latest.enteredAt) : "—"}
+                        <td className="py-3.5 px-2 text-center">
+                          <div className="space-y-1.5">
+                            <p>
+                              <span className="block text-[9px] font-bold uppercase tracking-wide text-neutral-500">
+                                Entrada
+                              </span>
+                              <span className="font-mono text-[10px] font-bold text-[#121316]">
+                                {latest ? formatCrTime(latest.enteredAt) : "—"}
+                              </span>
+                            </p>
+                            <p>
+                              <span className="block text-[9px] font-bold uppercase tracking-wide text-neutral-500">
+                                Salida
+                              </span>
+                              {summary.isHeartbeatFresh ? (
+                                <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-1.5 py-0.5 text-[9px] font-extrabold text-emerald-700">
+                                  <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                                  En línea
+                                </span>
+                              ) : (
+                                <span className="font-mono text-[10px] font-semibold text-neutral-600">
+                                  {exitLabel}
+                                </span>
+                              )}
+                            </p>
+                          </div>
                         </td>
 
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          {summary.isHeartbeatFresh ? (
-                            <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-extrabold text-emerald-700">
-                              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                              En línea ahora
-                            </span>
-                          ) : (
-                            <span className="font-mono font-semibold text-neutral-600">
-                              {exitLabel}
-                            </span>
-                          )}
-                        </td>
-
-                        <td className="py-3.5 px-3 whitespace-nowrap">
-                          <div className="flex items-center gap-2">
-                            <span className="font-mono font-extrabold text-[#121316]">
+                        <td className="py-3.5 px-2 text-center">
+                          <div className="flex flex-col items-center gap-1">
+                            <span className="font-mono text-[11px] font-extrabold text-[#121316]">
                               {summary.sessions.length > 0
                                 ? formatMinutesReadable(summary.totalMinutes)
                                 : "0 min"}
                             </span>
-                            <span className="rounded-full bg-[#FAF7F2] border border-[#EAE5DB] px-2 py-0.5 text-[10px] font-bold text-neutral-500">
+                            <span className="history-activity-pill whitespace-nowrap rounded-full bg-[#FAF7F2] border border-[#EAE5DB] px-1.5 py-0.5 text-[9px] font-bold text-neutral-500">
                               {summary.sessions.length}{" "}
                               {summary.sessions.length === 1
                                 ? "sesión"
@@ -770,29 +786,15 @@ export function HistorialWorkspace() {
                           </div>
                         </td>
 
-                        <td className="py-3.5 px-3 max-w-[230px]">
-                          <p className="truncate font-semibold text-[#374151]">
+                        <td className="py-3.5 px-2 align-top">
+                          <p className="break-words text-[11px] font-semibold leading-4 text-[#374151]">
                             {summary.latestAction || "Sin actividad"}
                           </p>
                           {summary.activities[0]?.detail && (
-                            <p className="truncate text-[10px] text-neutral-500">
+                            <p className="break-words text-[9px] leading-4 text-neutral-500">
                               {summary.activities[0].detail}
                             </p>
                           )}
-                        </td>
-
-                        <td className="py-3.5 px-3 text-right whitespace-nowrap">
-                          <button
-                            type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              setSelectedHistoryId(p.id);
-                            }}
-                            className="inline-flex items-center gap-1 rounded-xl border border-[#EAE5DB] bg-white px-3 py-1.5 text-[11px] font-bold text-[#121316] hover:border-[#F05A28] hover:text-[#F05A28] cursor-pointer"
-                          >
-                            <MaterialIcon name="schedule" size={13} />
-                            <span>Ver historial</span>
-                          </button>
                         </td>
                       </tr>
                     );

@@ -177,6 +177,10 @@ export default function PortalAccesoPage() {
         }
 
         if (typeof window !== "undefined") {
+          window.localStorage.setItem(
+            "deinsa_admin_current_user_email",
+            email.trim().toLowerCase()
+          );
           window.localStorage.removeItem("deinsa_lap_current_user_id");
           window.localStorage.removeItem("deinsa_lap_current_user_email");
         }
@@ -206,6 +210,10 @@ export default function PortalAccesoPage() {
       }
 
       if (typeof window !== "undefined") {
+        window.localStorage.setItem(
+          "deinsa_admin_current_user_email",
+          email.trim().toLowerCase()
+        );
         window.localStorage.removeItem("deinsa_lap_current_user_id");
         window.localStorage.removeItem("deinsa_lap_current_user_email");
       }

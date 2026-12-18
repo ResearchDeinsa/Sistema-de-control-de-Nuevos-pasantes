@@ -48,8 +48,10 @@ export async function loginWithFirebase(
     await signOutFirebase();
 
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", SECRET_LEADER_ACCOUNT.profile.id);
       localStorage.setItem("deinsa_lap_current_user_email", SECRET_LEADER_ACCOUNT.email);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       localStorage.setItem(
         `deinsa_lap_${SECRET_LEADER_ACCOUNT.profile.id}_profile_v1`,
         JSON.stringify(SECRET_LEADER_ACCOUNT.profile)
@@ -112,8 +114,10 @@ export async function loginWithFirebase(
   try {
     const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
       localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
 
       const existingKey = `deinsa_lap_${cred.user.uid}_profile_v1`;
       const existing = localStorage.getItem(existingKey);
@@ -194,10 +198,12 @@ export async function loginWithGoogle(): Promise<{
 
     if (typeof window !== "undefined") {
       const cleanEmail = (cred.user.email || "").trim().toLowerCase();
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
       if (cleanEmail) {
         localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
       }
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       const displayName = cred.user.displayName || "";
       const nameParts = displayName.trim().split(" ");
       const firstName = nameParts[0] || "Pasante";
@@ -291,8 +297,10 @@ export async function completeGoogleRedirectResult(): Promise<{
     }
     const cleanEmail = cred.user.email.trim().toLowerCase();
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
       localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       const displayName = cred.user.displayName || "";
       const nameParts = displayName.trim().split(" ");
       const firstName = nameParts[0] || "Pasante";
@@ -349,8 +357,10 @@ export async function registerWithFirebase(
     }
 
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
       localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       const nameParts = name.trim().split(" ");
       const firstName = nameParts[0] || "Pasante";
       const lastName = nameParts.slice(1).join(" ") || "Deinsa";

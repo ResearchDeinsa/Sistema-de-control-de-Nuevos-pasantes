@@ -283,17 +283,17 @@ export default function LiderOverviewPage() {
       )}
 
       {/* BANDEJA EN VIVO DE TODOS LOS REGISTRADOS EN LA PLATAFORMA */}
-      <div className="rounded-3xl border-2 border-orange-200 bg-gradient-to-br from-orange-50/90 to-amber-50/40 p-5 shadow-sm space-y-4">
+      <div className="leader-registered-inbox rounded-3xl border-2 border-orange-200 bg-gradient-to-br from-orange-50/90 to-amber-50/40 p-5 shadow-sm space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
           <div className="flex items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[#F05A28] text-white shadow-sm">
               <MaterialIcon name="school" size={20} />
             </div>
             <div>
-              <h2 className="text-sm sm:text-base font-extrabold text-[#121316]">
+              <h2 className="leader-registered-inbox-title text-sm sm:text-base font-extrabold text-[#121316]">
                 Personas registradas en la plataforma ({registeredCandidates.length})
               </h2>
-              <p className="text-xs text-[#7C361D]">
+              <p className="leader-registered-inbox-description text-xs text-[#7C361D]">
                 Escoge si pertenecen a <strong>{leaderDept}</strong>. Si no son de tu departamento, márcalos como no asignados.
               </p>
             </div>
@@ -303,7 +303,7 @@ export default function LiderOverviewPage() {
             <button
               type="button"
               onClick={() => setShowRejected(!showRejected)}
-              className="rounded-xl border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-[#F05A28] hover:bg-orange-50 cursor-pointer self-start sm:self-auto"
+              className="leader-registered-inbox-action rounded-xl border border-orange-300 bg-white px-3 py-1.5 text-xs font-bold text-[#F05A28] hover:bg-orange-50 cursor-pointer self-start sm:self-auto"
             >
               {showRejected
                 ? "Ocultar descartados"
@@ -313,7 +313,7 @@ export default function LiderOverviewPage() {
         </div>
 
         {registeredCandidates.length === 0 ? (
-          <div className="rounded-2xl border border-orange-200/70 bg-white/90 p-4 text-center text-xs text-neutral-500">
+          <div className="leader-registered-inbox-empty rounded-2xl border border-orange-200/70 bg-white/90 p-4 text-center text-xs text-neutral-500">
             No hay nuevos registros pendientes. Cuando un pasante se registre o inicie sesión, aparecerá aquí automáticamente.
           </div>
         ) : (
@@ -323,7 +323,7 @@ export default function LiderOverviewPage() {
               return (
                 <div
                   key={p.id}
-                  className="flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-white p-3.5 shadow-2xs"
+                  className="leader-registered-inbox-candidate flex flex-col md:flex-row md:items-center justify-between gap-3 rounded-2xl border border-orange-200 bg-white p-3.5 shadow-2xs"
                 >
                   <div className="flex items-center gap-3 min-w-0">
                     <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#18191E] text-xs font-black text-white">
@@ -331,21 +331,21 @@ export default function LiderOverviewPage() {
                     </div>
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-xs sm:text-sm font-extrabold text-[#121316] truncate">
+                        <p className="leader-registered-inbox-name text-xs sm:text-sm font-extrabold text-[#121316] truncate">
                           {p.name}
                         </p>
-                        <span className="rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+                        <span className="leader-registered-inbox-badge rounded-full bg-amber-100 px-2 py-0.5 text-[10px] font-bold text-amber-800">
                           {p.department === "Sin asignar"
                             ? "Nuevo registro"
                             : `En ${p.department}`}
                         </span>
                         {wasRejected && (
-                          <span className="rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600">
+                          <span className="leader-registered-inbox-muted-badge rounded-full bg-neutral-100 px-2 py-0.5 text-[10px] font-bold text-neutral-600">
                             No es de {leaderDept}
                           </span>
                         )}
                       </div>
-                      <p className="text-[11px] text-neutral-500 truncate">
+                      <p className="leader-registered-inbox-metadata text-[11px] text-neutral-500 truncate">
                         {p.email} · {p.lastConnection}
                       </p>
                     </div>
@@ -365,7 +365,7 @@ export default function LiderOverviewPage() {
                             [p.id]: e.target.value,
                           }))
                         }
-                        className="rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold text-[#121316] outline-none focus:border-[#F05A28]"
+                        className="leader-registered-inbox-select rounded-xl border border-[#E5DFD5] bg-[#FAF7F2] px-3 py-2 text-xs font-bold text-[#121316] outline-none focus:border-[#F05A28]"
                       >
                         {departments.map((d) => (
                           <option key={d} value={d}>

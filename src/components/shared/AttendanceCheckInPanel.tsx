@@ -520,7 +520,7 @@ export function AttendanceCheckInPanel({
           </div>
 
           {/* Cuerpo centrado sin espacios muertos */}
-          <div className="flex-1 p-5 sm:p-6 flex flex-col justify-center gap-4 bg-gradient-to-b from-[#FAF7F2]/60 to-white">
+          <div className="attendance-checkin-body flex-1 p-5 sm:p-6 flex flex-col justify-center gap-4 bg-gradient-to-b from-[#FAF7F2]/60 to-white">
             {!myTodayRecord && activePermisoGrant && (
               <div className="rounded-2xl border border-emerald-200 bg-emerald-50/90 p-4 text-left space-y-2 shadow-2xs">
                 <div className="flex flex-wrap items-center justify-between gap-2">

@@ -46,7 +46,7 @@ export function ModuleCard({
 
   const cardInner = (
     <div
-      className={`group relative flex h-full flex-col justify-between rounded-2xl border bg-white p-5 transition-all duration-200 ${
+      className={`platform-surface group relative flex h-full flex-col justify-between rounded-2xl border bg-white p-5 transition-all duration-200 ${
         isLocked
           ? "border-[#EAE5DB] opacity-80 cursor-not-allowed"
           : "border-[#EAE5DB] hover:border-[#F05A28]/50 hover:shadow-[0_12px_30px_-16px_rgba(240,90,40,0.25)]"
