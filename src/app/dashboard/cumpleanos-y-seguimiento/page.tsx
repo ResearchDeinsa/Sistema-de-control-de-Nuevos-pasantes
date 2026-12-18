@@ -415,7 +415,7 @@ export default function CumpleanosYSeguimientoPage() {
                   }}
                   className="mt-1 cursor-pointer text-xs font-normal text-[#F05A28] underline underline-offset-4 hover:font-bold sm:text-sm"
                 >
-                  ¿Desea modificar sus datos?
+                  ¿Desea modificar sus preferencias?
                 </button>
               </div>
             )}
