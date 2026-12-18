@@ -199,7 +199,7 @@ export default function CumpleanosYSeguimientoPage() {
           </h1>
           <p className="mt-1 text-xs text-[#6C707A] sm:text-sm">
             {activeTab === "cumpleanos"
-              ? "Celebra y registra a los próximos compañeros que cumplen años."
+              ? "Tu información se mantendrá confidencial y se usará exclusivamente para coordinar detalles de bienestar con tu equipo."
               : "Cuéntanos cómo ha sido tu experiencia de integración en el programa."}
           </p>
         </div>
@@ -233,23 +233,7 @@ export default function CumpleanosYSeguimientoPage() {
       {activeTab === "cumpleanos" ? (
         <div className="grid gap-5 xl:grid-cols-[minmax(0,0.9fr)_minmax(0,1.5fr)]">
           <aside className="space-y-4 rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm">
-            <h1 className="mt-1 text-lg font-extrabold text-[#121316]">¿Cómo celebramos los cumpleaños?</h1>
-            <p className="mt-1 text-xs text-[#6C707A]">Tu información se mantendrá confidencial y se usará exclusivamente para coordinar detalles de bienestar con tu equipo.</p>
-            {[
-              ["Celebracion en equipo", "Un espacio especial junto a tu departamento."],
-              ["Saludo corporativo", "Reconocimiento interno en canales oficiales."],
-              ["Día libre de cumpleaños", "Disfruta tu fecha especial con tiempo libre."],
-              ["Sin celebración", "Respetamos tu privacidad"],
-            ].map(([title, text]) => (
-              <div key={title} className="rounded-2xl border border-[#EEE9DF] bg-[#FDFCF9] p-4">
-                <div className="flex items-start gap-3">
-                  <div>
-                    <h3 className="text-xs font-extrabold text-[#121316]">{title}</h3>
-                    <p className="mt-1 text-[11px] leading-5 text-[#77756F]">{text}</p>
-                  </div>
-                </div>
-              </div>
-            ))}
+            <img src="/cumpleaños.jpeg" className="pt-0"></img>
           </aside>
 
           <section className="rounded-3xl border border-[#EAE5DB] bg-white p-5 shadow-sm sm:p-6">
