@@ -80,15 +80,18 @@ export default function CumpleanosYSeguimientoPage() {
   const [birthdaySaveMessage, setBirthdaySaveMessage] = useState<string | null>(null);
   const [birthdaySaveError, setBirthdaySaveError] = useState<string | null>(null);
   const birthdayProfileLoaded = useRef(false);
+  const birthdayFormEditing = useRef(false);
 
   useEffect(() => {
     const sync = () => {
       setDepartments(AdminStateService.getDepartments());
       const currentPasante = AdminStateService.getCurrentPasante(profile.email);
       setPasanteId(currentPasante?.id || null);
-      setShowBirthdayForm(
-        !Boolean(currentPasante?.birthdayProfile?.celebrationPreference)
-      );
+      if (!birthdayFormEditing.current) {
+        setShowBirthdayForm(
+          !Boolean(currentPasante?.birthdayProfile?.celebrationPreference)
+        );
+      }
       if (!currentPasante || birthdayProfileLoaded.current) return;
 
       birthdayProfileLoaded.current = true;
@@ -179,6 +182,7 @@ export default function CumpleanosYSeguimientoPage() {
       );
       return;
     }
+    birthdayFormEditing.current = false;
     setShowBirthdayForm(false);
     setBirthdaySaveMessage("Tus preferencias de cumpleaños fueron guardadas.");
   }
@@ -402,10 +406,13 @@ export default function CumpleanosYSeguimientoPage() {
             ) : (              
               <div className="flex min-h-[250px] flex-col items-center justify-center gap-2 pt-10">
                 <img src="/ok.png" height={200} width={200} alt="Cumpleaños completado"></img>
-                <span className="mt-1 text-xl font-extrabold tracking-tight text-[#121316] sm:text-2xl">Perfil completado</span>
+                <span className="mt-1 text-xl font-extrabold tracking-tight text-[#121316] sm:text-2xl">Tus preferencias fueron guardadas</span>
                 <button
                   type="button"
-                  onClick={() => setShowBirthdayForm(true)}
+                  onClick={() => {
+                    birthdayFormEditing.current = true;
+                    setShowBirthdayForm(true);
+                  }}
                   className="mt-1 cursor-pointer text-xs font-normal text-[#F05A28] underline underline-offset-4 hover:font-bold sm:text-sm"
                 >
                   ¿Desea modificar sus datos?
