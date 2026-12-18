@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
   applyLiveActionAsync,
+  getLicitacionesSliceAsync,
   getLiveStateAsync,
   getStorageHealth,
   resetLiveStateAsync,
@@ -18,8 +19,40 @@ function buildHeaders() {
   };
 }
 
-export async function GET() {
-  const state = await getLiveStateAsync();
+export async function GET(request: NextRequest) {
+  const { searchParams } = new URL(request.url);
+  const only = searchParams.get("only");
+  if (only === "licitaciones") {
+    const slice = await getLicitacionesSliceAsync();
+    return NextResponse.json(slice, {
+      headers: buildHeaders(),
+    });
+  }
+
+  const lite = searchParams.get("lite") === "1";
+  const sinceVersionRaw = searchParams.get("sinceVersion");
+  const sinceVersion = sinceVersionRaw ? Number(sinceVersionRaw) : 0;
+
+  const state = await getLiveStateAsync({ includeHeavy: !lite });
+  if (
+    lite &&
+    sinceVersion > 0 &&
+    state.version === sinceVersion
+  ) {
+    return NextResponse.json(
+      {
+        unchanged: true,
+        version: state.version,
+        updatedAt: state.updatedAt,
+        lastResetAt: state.lastResetAt,
+        licitacionesVersion: state.licitacionesVersion,
+      },
+      {
+        headers: buildHeaders(),
+      }
+    );
+  }
+
   return NextResponse.json(state, {
     headers: buildHeaders(),
   });

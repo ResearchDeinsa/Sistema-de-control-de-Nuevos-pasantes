@@ -40,21 +40,32 @@ export function LicitacionAlertBanner({
       );
       setPendingAlerts(list);
     };
+    const runWebmailCheckIfStale = () => {
+      const lastChecked =
+        AdminStateService.getWebmailSyncStatus()?.lastCheckedAt || 0;
+      if (Date.now() - lastChecked < 120000) return;
+      void fetch("/api/webmail/sync", { method: "POST" })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((data) => {
+          if (data && data.importedCount > 0) {
+            return AdminStateService.syncFromServer();
+          }
+          return null;
+        })
+        .catch(() => {});
+    };
     const init = window.setTimeout(() => {
       sync();
-      void fetch("/api/webmail/sync", { method: "POST" })
-        .then(() => AdminStateService.syncFromServer())
-        .catch(() => {});
-    }, 0);
-    const unsub = AdminStateService.subscribeLiveState(sync, 1800);
-    const timer = window.setInterval(() => setTick((t) => t + 1), 5000);
+      void AdminStateService.ensureLicitacionesLoaded();
+      runWebmailCheckIfStale();
+    }, 800);
+    const unsub = AdminStateService.subscribeLiveState(sync, 2500);
+    const timer = window.setInterval(() => setTick((t) => t + 1), 10000);
     const mailPoll = window.setInterval(() => {
       if (typeof document === "undefined" || document.visibilityState === "visible") {
-        void fetch("/api/webmail/sync", { method: "POST" })
-          .then(() => AdminStateService.syncFromServer())
-          .catch(() => {});
+        runWebmailCheckIfStale();
       }
-    }, 60000);
+    }, 180000);
     return () => {
       window.clearTimeout(init);
       window.clearInterval(timer);

@@ -36,7 +36,16 @@ export default function SuperAdminLideresPage() {
   }, []);
 
   function handleAssignLeaderDept(leaderId: string, sector: string) {
-    AdminStateService.assignLeaderDepartment(leaderId, sector);
+    void AdminStateService.assignLeaderDepartment(leaderId, sector).then(
+      (ok) => {
+        if (!ok) {
+          setSuccessMsg(
+            "No se pudo confirmar el cambio en el servidor. Intenta nuevamente."
+          );
+          setTimeout(() => setSuccessMsg(""), 4000);
+        }
+      }
+    );
     setLeaders(AdminStateService.getLeaders());
     setSuccessMsg(`Departamento actualizado a "${sector}" en tiempo real.`);
     setTimeout(() => setSuccessMsg(""), 3500);
@@ -527,13 +536,27 @@ export default function SuperAdminLideresPage() {
                             <button
                               type="button"
                               onClick={() => {
-                                AdminStateService.approveLeader(
+                                if (!lead.sector || lead.sector === "Sin asignar") {
+                                  setSuccessMsg(
+                                    `Selecciona primero un departamento para ${lead.email} en la columna Departamento.`
+                                  );
+                                  setTimeout(() => setSuccessMsg(""), 4500);
+                                  return;
+                                }
+                                void AdminStateService.approveLeader(
                                   lead.id,
                                   lead.sector,
-                                );
+                                ).then((ok) => {
+                                  if (!ok) {
+                                    setSuccessMsg(
+                                      "No se pudo aprobar en el servidor. Intenta nuevamente."
+                                    );
+                                    setTimeout(() => setSuccessMsg(""), 4000);
+                                  }
+                                });
                                 setLeaders(AdminStateService.getLeaders());
                                 setSuccessMsg(
-                                  `Permisos de líder aprobados para ${lead.email}. Asigna un departamento si aún aparece "Sin asignar".`,
+                                  `Permisos de líder aprobados para ${lead.email}.`,
                                 );
                                 setTimeout(() => setSuccessMsg(""), 3500);
                               }}

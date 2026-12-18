@@ -6,12 +6,14 @@ import React, {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
 import { useRouter } from "next/navigation";
 import { onAuthStateChanged } from "firebase/auth";
 import { auth } from "@/src/lib/firebase/config";
+import { completeGoogleRedirectResult } from "@/src/lib/firebase/authService";
 import { signOutAdminSession } from "@/src/actions/adminAuth";
 import { AdminStateService } from "@/src/services/adminStateService";
 import {
@@ -27,6 +29,10 @@ import {
   getFullName,
   type UserProfile,
 } from "@/src/services/profileService";
+import {
+  type AppearanceTheme,
+  usePlatformAppearance,
+} from "@/src/components/shared/PlatformAppearanceProvider";
 
 export type ModuleStatus = "completed" | "unlocked" | "locked";
 
@@ -175,6 +181,8 @@ export type IngenierosViewMode = "completed" | "incomplete";
 
 interface DashboardContextValue {
   profile: UserProfile;
+  appearanceTheme: AppearanceTheme;
+  setAppearanceTheme: (theme: AppearanceTheme) => boolean;
   authenticated: boolean;
   sessionResolved: boolean;
   isAuthorizedSession: boolean;
@@ -220,6 +228,7 @@ export function DashboardProvider({
   children,
 }: DashboardProviderProps) {
   const router = useRouter();
+  const { appearanceTheme, setAppearanceTheme } = usePlatformAppearance();
   const storedUserId = useSyncExternalStore(
     subscribeStorage,
     () => readRawStorage("deinsa_lap_current_user_id"),
@@ -314,7 +323,10 @@ export function DashboardProvider({
     }
   }, [initialProfile, rawProfile]);
 
+  const ensuredSessionEmailsRef = useRef<Set<string>>(new Set());
+
   useEffect(() => {
+    void completeGoogleRedirectResult();
     const unsub = onAuthStateChanged(auth, (fbUser) => {
       if (fbUser?.email && typeof window !== "undefined") {
         const cleanEmail = fbUser.email.trim().toLowerCase();
@@ -351,6 +363,7 @@ export function DashboardProvider({
 
           window.localStorage.setItem("deinsa_lap_current_user_id", fbUser.uid);
           window.localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+          window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
           setFirebasePasanteSignedIn(true);
           setFirebaseAuthChecked(true);
           emitStorageChange();
@@ -373,6 +386,7 @@ export function DashboardProvider({
             (l) => l.email.toLowerCase() === cleanEmail
           );
           if (isLeaderAccount) return;
+          ensuredSessionEmailsRef.current.add(cleanEmail);
           const list = state.pasantes;
           const exists = list.some(
             (p) => p.email.toLowerCase() === cleanEmail
@@ -411,6 +425,59 @@ export function DashboardProvider({
     isFixedIngenieros,
     isSuperAdminPreview,
     router,
+  ]);
+
+  useEffect(() => {
+    if (!sessionResolved || !isAuthorizedSession || isSuperAdminPreview || isFixedIngenieros) {
+      return;
+    }
+    if (typeof window === "undefined") return;
+    const cleanEmail = (
+      storedUserEmail ||
+      window.localStorage.getItem("deinsa_lap_current_user_email") ||
+      profile.email ||
+      ""
+    )
+      .trim()
+      .toLowerCase();
+
+    if (
+      !cleanEmail ||
+      cleanEmail === "pasante@deinsaglobal.com" ||
+      cleanEmail === "supervisor@gmail.com" ||
+      cleanEmail === "superadmin@gmail.com" ||
+      ensuredSessionEmailsRef.current.has(cleanEmail)
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    void AdminStateService.syncFromServer().then((state) => {
+      if (cancelled || !state) return;
+      ensuredSessionEmailsRef.current.add(cleanEmail);
+      const isLeader = state.leaders.some(
+        (l) => l.email.toLowerCase() === cleanEmail
+      );
+      if (isLeader) return;
+      const exists = state.pasantes.some(
+        (p) => p.email.toLowerCase() === cleanEmail
+      );
+      if (!exists) {
+        const displayName = getFullName(profile) || cleanEmail.split("@")[0] || "Pasante";
+        void AdminStateService.registerNewPasanteAndSync(displayName, cleanEmail);
+      }
+    });
+
+    return () => {
+      cancelled = true;
+    };
+  }, [
+    isAuthorizedSession,
+    isFixedIngenieros,
+    isSuperAdminPreview,
+    profile,
+    sessionResolved,
+    storedUserEmail,
   ]);
 
   useEffect(() => {
@@ -722,6 +789,8 @@ export function DashboardProvider({
   const value = useMemo<DashboardContextValue>(
     () => ({
       profile,
+      appearanceTheme,
+      setAppearanceTheme,
       authenticated,
       sessionResolved,
       isAuthorizedSession,
@@ -750,6 +819,7 @@ export function DashboardProvider({
     [
       activeModule,
       allModulesCompleted,
+      appearanceTheme,
       authenticated,
       certificateId,
       clearLocalSession,
@@ -767,6 +837,7 @@ export function DashboardProvider({
       progress,
       resetIngenierosIncompleteProgress,
       sessionResolved,
+      setAppearanceTheme,
       setIngenierosViewMode,
       toggleLessonComplete,
       toggleVideoWatched,

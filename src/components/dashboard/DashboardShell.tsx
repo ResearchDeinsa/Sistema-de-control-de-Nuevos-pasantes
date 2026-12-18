@@ -177,7 +177,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       if (currEmail && currEmail !== "pasante@deinsaglobal.com") {
         AdminStateService.pingPasantePresence(currEmail, pathname, sessionId);
       }
-    }, 20000);
+    }, 30000);
 
     const handlePageHide = () => {
       if (
@@ -285,7 +285,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
     stateLoaded &&
     !isLaPlazaUser;
 
-  const isOnLockedRoute = isLocked;
+  const isOnLockedRoute =
+    isLocked && !pathname.startsWith("/dashboard/apariencia");
 
   useEffect(() => {
     if (isOnTrainingOnlyRoute && (stateLoaded || isFixedIngenieros)) {
@@ -448,12 +449,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
           ]),
         {
-          label: "Chat con supervisor",
+          label: "WebChat",
           href: "/dashboard/chat",
           icon: "mail",
           active: pathname.startsWith("/dashboard/chat"),
-          badge: isLocked ? "Bloqueado" : "En vivo",
-          requiresAssignment: true,
+          badge: "En vivo",
+          requiresAssignment: false,
         },
         {
           label: "Cumpleaños y seguimiento",
@@ -508,6 +509,14 @@ export function DashboardShell({ children }: DashboardShellProps) {
           badge: isLocked ? "Bloqueado" : null,
           requiresAssignment: true,
         },
+        {
+          label: "Apariencia de la plataforma",
+          href: "/apariencia",
+          icon: "palette",
+          active: pathname.startsWith("/dashboard/apariencia"),
+          badge: null,
+          requiresAssignment: false,
+        },
       ],
     },
   ].filter((sec) => sec.items.length > 0);
@@ -535,6 +544,8 @@ export function DashboardShell({ children }: DashboardShellProps) {
       await signOutFirebase();
       await signOutUser();
       await signOutAdminSession();
+      window.localStorage.removeItem("deinsa_admin_current_user_email");
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       clearLocalSession();
       router.push("/login");
       router.refresh();
@@ -544,7 +555,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
   }
 
   const sidebarContent = (
-    <div className="flex h-full flex-col justify-between bg-[#131418] px-4 py-6 text-white">
+    <div className="dashboard-sidebar-content flex h-full flex-col justify-between bg-[#131418] px-4 py-6 text-white">
       <div>
         <Link
           href={isLocked ? "/dashboard" : homeHref}
@@ -806,12 +817,12 @@ export function DashboardShell({ children }: DashboardShellProps) {
 
   return (
     <div
-      className={`min-h-screen bg-[#131418] text-neutral-900 flex flex-col lg:flex-row p-0 lg:p-3 gap-0 ${
+      className={`platform-app-shell dashboard-shell min-h-screen bg-[#131418] text-neutral-900 flex flex-col lg:flex-row p-0 lg:p-3 gap-0 ${
         sidebarCollapsed ? "lg:gap-0" : "lg:gap-3"
       }`}
     >
       {/* Barra móvil */}
-      <header className="no-print sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#131418] px-4 py-3 lg:hidden text-white">
+      <header className="platform-sidebar-chrome dashboard-sidebar-chrome no-print sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#131418] px-4 py-3 lg:hidden text-white">
         <Link
           href={isLocked ? "/dashboard/chat" : homeHref}
           className="flex items-center gap-2"
@@ -842,7 +853,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
             className="fixed inset-0 bg-neutral-950/70 backdrop-blur-sm"
             onClick={() => setMobileMenuOpen(false)}
           />
-          <aside className="fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#131418] shadow-2xl">
+          <aside className="platform-sidebar dashboard-sidebar fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#131418] shadow-2xl">
             {sidebarContent}
           </aside>
         </div>
@@ -851,7 +862,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       {/* Sidebar escritorio */}
       <div className="no-print relative hidden lg:block lg:shrink-0 sticky top-3 self-start h-[calc(100vh-1.5rem)] z-30">
         <aside
-          className={`h-full rounded-3xl overflow-hidden bg-[#131418] transition-all duration-300 ${
+          className={`platform-sidebar dashboard-sidebar h-full rounded-3xl overflow-hidden bg-[#131418] transition-all duration-300 ${
             sidebarCollapsed
               ? "w-0 opacity-0 border-0 pointer-events-none"
               : "w-64 xl:w-72 border border-white/10 shadow-xl"
@@ -868,7 +879,7 @@ export function DashboardShell({ children }: DashboardShellProps) {
       </div>
 
       {/* Lienzo Principal */}
-      <main className="flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm">
+      <main className="platform-canvas dashboard-canvas flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm">
         <div className="w-full px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
           {!isLocked && isRelacionesUser && (
             <LicitacionAlertBanner

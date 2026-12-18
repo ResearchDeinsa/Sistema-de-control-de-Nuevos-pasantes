@@ -814,6 +814,8 @@ const CSS = `
 .nw-root{--bg:#FAF7F2;--soft:#F5F1EA;--white:#fff;--line:#E7E1D8;--ink:#111;--mute:#6B6B6B;--orange:#F25C1F;--orange-soft:#FFF3E8;
   min-height:100vh;background:var(--bg);color:var(--ink);padding:40px 24px 64px;
   font-family:Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;font-size:14px;line-height:1.5}
+.platform-appearance-root[data-appearance-theme="dark"] .nw-root{--bg:#08090C;--soft:#15171C;--white:#111319;--line:#303640;--ink:#F3F4F6;--mute:#B8BEC9;--orange:#FF7447;--orange-soft:#2A1B15}
+.platform-appearance-root[data-appearance-theme="light"] .nw-root{--bg:#F4F6F8;--soft:#EEF1F4;--white:#FFFFFF;--line:#DCE1E7;--ink:#171A20;--mute:#59616D;--orange:#D94D1E;--orange-soft:#FFF1E9}
 .nw-root *,.nw-root *::before,.nw-root *::after{box-sizing:border-box}
 .nw-root button,.nw-root input,.nw-root select,.nw-root textarea{font:inherit;color:inherit}
 .nw-root :focus-visible{outline:2px solid var(--orange);outline-offset:2px}

@@ -55,6 +55,15 @@ export function MaterialIcon({
             <path d="M4.5 20a7.5 7.5 0 0 1 15 0" />
           </>
         );
+      case "palette":
+        return (
+          <>
+            <path d="M12 3a9 9 0 1 0 0 18h1.2a2.3 2.3 0 0 0 1.6-3.9 1.8 1.8 0 0 1 1.3-3.1H18a3 3 0 0 0 3-3A8 8 0 0 0 12 3Z" />
+            <circle cx="7.5" cy="11" r="1" fill="currentColor" />
+            <circle cx="10" cy="7.5" r="1" fill="currentColor" />
+            <circle cx="14.5" cy="7.5" r="1" fill="currentColor" />
+          </>
+        );
       case "logout":
         return (
           <>

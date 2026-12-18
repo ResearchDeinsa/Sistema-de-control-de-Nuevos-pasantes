@@ -6,6 +6,8 @@ import {
   updateProfile as updateFirebaseProfile,
   GoogleAuthProvider,
   signInWithPopup,
+  signInWithRedirect,
+  getRedirectResult,
 } from "firebase/auth";
 import { auth } from "./config";
 import type { UserProfile } from "@/src/services/profileService";
@@ -46,8 +48,10 @@ export async function loginWithFirebase(
     await signOutFirebase();
 
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", SECRET_LEADER_ACCOUNT.profile.id);
       localStorage.setItem("deinsa_lap_current_user_email", SECRET_LEADER_ACCOUNT.email);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       localStorage.setItem(
         `deinsa_lap_${SECRET_LEADER_ACCOUNT.profile.id}_profile_v1`,
         JSON.stringify(SECRET_LEADER_ACCOUNT.profile)
@@ -110,8 +114,10 @@ export async function loginWithFirebase(
   try {
     const cred = await signInWithEmailAndPassword(auth, cleanEmail, pass);
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
       localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
 
       const existingKey = `deinsa_lap_${cred.user.uid}_profile_v1`;
       const existing = localStorage.getItem(existingKey);
@@ -181,20 +187,23 @@ export async function loginWithFirebase(
 
 export async function loginWithGoogle(): Promise<{
   success: boolean;
+  redirecting?: boolean;
   message: string;
   user?: { uid: string; email: string | null; displayName: string | null };
 }> {
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
   try {
-    const provider = new GoogleAuthProvider();
-    provider.setCustomParameters({ prompt: "select_account" });
     const cred = await signInWithPopup(auth, provider);
 
     if (typeof window !== "undefined") {
       const cleanEmail = (cred.user.email || "").trim().toLowerCase();
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
       if (cleanEmail) {
         localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
       }
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       const displayName = cred.user.displayName || "";
       const nameParts = displayName.trim().split(" ");
       const firstName = nameParts[0] || "Pasante";
@@ -237,6 +246,21 @@ export async function loginWithGoogle(): Promise<{
   } catch (err: unknown) {
     const error = err as { code?: string; message?: string };
     console.error("Firebase Google Auth Error:", err);
+    if (
+      error.code === "auth/popup-blocked" ||
+      error.code === "auth/operation-not-supported-in-this-environment"
+    ) {
+      try {
+        await signInWithRedirect(auth, provider);
+        return {
+          success: false,
+          redirecting: true,
+          message: "Redirigiendo a Google para completar el acceso...",
+        };
+      } catch {
+        // fallback to popup-blocked message
+      }
+    }
     let msg = "No fue posible iniciar sesión con Google.";
     if (error.code === "auth/unauthorized-domain") {
       msg = "Dominio no autorizado en Firebase (auth/unauthorized-domain). Asegúrate de acceder desde http://localhost:3000 o añade tu dominio/IP en Firebase Console > Authentication > Configuración > Dominios autorizados.";
@@ -262,12 +286,65 @@ export async function loginWithGoogle(): Promise<{
   }
 }
 
+export async function completeGoogleRedirectResult(): Promise<{
+  success: boolean;
+  user?: { uid: string; email: string | null; displayName: string | null };
+}> {
+  try {
+    const cred = await getRedirectResult(auth);
+    if (!cred?.user?.email) {
+      return { success: false };
+    }
+    const cleanEmail = cred.user.email.trim().toLowerCase();
+    if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
+      localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
+      localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
+      const displayName = cred.user.displayName || "";
+      const nameParts = displayName.trim().split(" ");
+      const firstName = nameParts[0] || "Pasante";
+      const lastName = nameParts.slice(1).join(" ") || "Deinsa";
+      const existingKey = `deinsa_lap_${cred.user.uid}_profile_v1`;
+      if (!localStorage.getItem(existingKey)) {
+        const newProfile: UserProfile = {
+          id: cred.user.uid,
+          firstName,
+          lastName,
+          email: cleanEmail,
+          role: "Pasante Técnico",
+          department: "Research & Development",
+          githubHandle: "",
+          phone: "",
+          bio: "Pasante del Leadership Acceleration Program en Deinsa Global.",
+        };
+        localStorage.setItem(existingKey, JSON.stringify(newProfile));
+      }
+      await AdminStateService.registerNewPasanteAndSync(
+        displayName || cleanEmail.split("@")[0] || "Pasante",
+        cleanEmail
+      );
+    }
+    return {
+      success: true,
+      user: {
+        uid: cred.user.uid,
+        email: cred.user.email,
+        displayName: cred.user.displayName,
+      },
+    };
+  } catch {
+    return { success: false };
+  }
+}
+
 export async function registerWithFirebase(
   name: string,
   email: string,
   pass: string
 ): Promise<{
   success: boolean;
+  code?: string;
   message: string;
   user?: { uid: string; email: string | null };
 }> {
@@ -280,7 +357,10 @@ export async function registerWithFirebase(
     }
 
     if (typeof window !== "undefined") {
+      localStorage.removeItem("deinsa_admin_current_user_email");
       localStorage.setItem("deinsa_lap_current_user_id", cred.user.uid);
+      localStorage.setItem("deinsa_lap_current_user_email", cleanEmail);
+      window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
       const nameParts = name.trim().split(" ");
       const firstName = nameParts[0] || "Pasante";
       const lastName = nameParts.slice(1).join(" ") || "Deinsa";
@@ -330,6 +410,7 @@ export async function registerWithFirebase(
     }
     return {
       success: false,
+      code: error.code,
       message: msg,
     };
   }
@@ -416,6 +497,7 @@ export async function registerAdminWithFirebase(
   name: string
 ): Promise<{
   success: boolean;
+  code?: string;
   message: string;
   idToken?: string;
 }> {
@@ -443,7 +525,7 @@ export async function registerAdminWithFirebase(
     } else if (error.message) {
       msg = `Error (${error.code || "error"}): ${error.message}`;
     }
-    return { success: false, message: msg };
+    return { success: false, code: error.code, message: msg };
   }
 }
 

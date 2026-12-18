@@ -261,8 +261,14 @@ function ensureDailyAttendanceDefaults(state: LiveAppState): boolean {
     state.licitaciones = [];
     changed = true;
   }
-  if (!Array.isArray(state.policyDocuments) || state.policyDocuments.length === 0) {
+  if (
+    !state.splitStorageMigrated &&
+    (!Array.isArray(state.policyDocuments) || state.policyDocuments.length === 0)
+  ) {
     state.policyDocuments = structuredClone(INITIAL_POLICY_DOCUMENTS);
+    changed = true;
+  } else if (!Array.isArray(state.policyDocuments)) {
+    state.policyDocuments = [];
     changed = true;
   }
   if (!state.webmailSyncStatus) {
@@ -488,10 +494,13 @@ function normalizeParsedState(parsed: Partial<LiveAppState>): LiveAppState {
             : [],
         }
       : structuredClone(INITIAL_WEBMAIL_SYNC_STATUS),
-    policyDocuments:
-      Array.isArray(parsed.policyDocuments) && parsed.policyDocuments.length > 0
+    policyDocuments: parsed.splitStorageMigrated
+      ? Array.isArray(parsed.policyDocuments)
         ? parsed.policyDocuments
-        : structuredClone(INITIAL_POLICY_DOCUMENTS),
+        : []
+      : Array.isArray(parsed.policyDocuments) && parsed.policyDocuments.length > 0
+      ? parsed.policyDocuments
+      : structuredClone(INITIAL_POLICY_DOCUMENTS),
     zoomSegments: Array.isArray(parsed.zoomSegments)
       ? parsed.zoomSegments
       : [],
@@ -632,24 +641,31 @@ async function loadFromStorageBucket(cfg: {
   url: string;
   key: string;
 }): Promise<{
+  status: "found" | "empty" | "error";
   mode: "storage";
-  state: LiveAppState;
+  state?: LiveAppState;
   updatedAt: string | null;
-} | null> {
+}> {
   try {
     const res = await fetch(
       `${cfg.url}/storage/v1/object/${STORAGE_BUCKET}/${STORAGE_OBJECT}`,
       {
         headers: supabaseHeaders(cfg.key),
         cache: "no-store",
+        signal: AbortSignal.timeout(15000),
       }
     );
     if (!res.ok) {
+      if (res.status === 404 || res.status === 400) {
+        return { status: "empty", mode: "storage", updatedAt: null };
+      }
       globalThis.__deinsaStorageError = `storage_get_${res.status}`;
-      return null;
+      return { status: "error", mode: "storage", updatedAt: null };
     }
     const raw = (await res.json()) as Partial<LiveAppState>;
-    if (!raw || !Array.isArray(raw.pasantes)) return null;
+    if (!raw || !Array.isArray(raw.pasantes)) {
+      return { status: "empty", mode: "storage", updatedAt: null };
+    }
     const normalized = normalizeParsedState(raw);
     ensureSecretLeaderPasante(normalized);
     ensureGlobalSupervisorLeader(normalized);
@@ -658,6 +674,7 @@ async function loadFromStorageBucket(cfg: {
     globalThis.__deinsaStorageError = undefined;
     globalThis.__deinsaBucketReady = true;
     return {
+      status: "found",
       mode: "storage",
       state: normalized,
       updatedAt: res.headers.get("etag") || null,
@@ -665,7 +682,7 @@ async function loadFromStorageBucket(cfg: {
   } catch (err) {
     globalThis.__deinsaStorageError =
       err instanceof Error ? err.message : "storage_network_error";
-    return null;
+    return { status: "error", mode: "storage", updatedAt: null };
   }
 }
 
@@ -705,13 +722,180 @@ async function saveToStorageBucket(
   }
 }
 
-async function loadStateWithMetaFromSupabase(): Promise<{
-  mode: "table" | "storage";
-  state: LiveAppState;
-  updatedAt: string | null;
-} | null> {
+type SupabaseLoadResult =
+  | {
+      status: "found";
+      mode: "table" | "storage";
+      state: LiveAppState;
+      updatedAt: string | null;
+    }
+  | { status: "empty" }
+  | { status: "error" };
+
+const LICITACIONES_ROW_ID = "global_licitaciones";
+const POLICIES_ROW_ID = "global_policies";
+
+async function loadAuxiliaryRow(
+  cfg: { url: string; key: string },
+  rowId: string
+): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(
+      `${cfg.url}/rest/v1/app_live_state?id=eq.${encodeURIComponent(rowId)}&select=state`,
+      {
+        headers: supabaseHeaders(cfg.key),
+        cache: "no-store",
+        signal: AbortSignal.timeout(15000),
+      }
+    );
+    if (!res.ok) return null;
+    const rows = (await res.json()) as Array<{ state?: Record<string, unknown> }>;
+    return rows?.[0]?.state || null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveAuxiliaryRow(
+  cfg: { url: string; key: string },
+  rowId: string,
+  payload: Record<string, unknown>
+): Promise<boolean> {
+  try {
+    const res = await fetch(`${cfg.url}/rest/v1/app_live_state?on_conflict=id`, {
+      method: "POST",
+      headers: {
+        ...supabaseHeaders(cfg.key),
+        "Content-Type": "application/json",
+        Prefer: "resolution=merge-duplicates,return=minimal",
+      },
+      body: toPostgresSafeJson([
+        { id: rowId, state: payload, updated_at: new Date().toISOString() },
+      ]),
+      cache: "no-store",
+      signal: AbortSignal.timeout(15000),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+function isLicitacionAction(action: LiveStateAction): boolean {
+  if (
+    action.type === "upsert_licitacion" ||
+    action.type === "import_licitaciones" ||
+    action.type === "approve_licitacion_alert" ||
+    action.type === "claim_licitacion_subfase" ||
+    action.type === "assign_licitacion_subfase" ||
+    action.type === "toggle_licitacion_subfase" ||
+    action.type === "add_licitacion_subfase" ||
+    action.type === "delete_licitacion"
+  ) {
+    return true;
+  }
+  if (
+    action.type === "sync_client_snapshot" &&
+    Array.isArray(action.snapshot?.licitaciones) &&
+    action.snapshot.licitaciones.length > 0
+  ) {
+    return true;
+  }
+  return false;
+}
+
+function isPolicyAction(action: LiveStateAction): boolean {
+  return (
+    action.type === "upsert_policy_document" ||
+    action.type === "delete_policy_document"
+  );
+}
+
+function stripHeavyFromCore(state: LiveAppState): LiveAppState {
+  return {
+    ...state,
+    licitaciones: [],
+    policyDocuments: [],
+    splitStorageMigrated: true,
+    licitacionesVersion: state.licitacionesVersion || 1,
+    policiesVersion: state.policiesVersion || 1,
+  };
+}
+
+async function migrateSplitRowsIfNeeded(
+  cfg: { url: string; key: string },
+  loaded: Extract<SupabaseLoadResult, { status: "found" }>
+): Promise<Extract<SupabaseLoadResult, { status: "found" }>> {
+  const s = loaded.state;
+  const hasInlineHeavy =
+    (Array.isArray(s.licitaciones) && s.licitaciones.length > 0) ||
+    (Array.isArray(s.policyDocuments) && s.policyDocuments.length > 0);
+  if (loaded.mode !== "table" || (s.splitStorageMigrated && !hasInlineHeavy)) {
+    return loaded;
+  }
+
+  const licVersion = s.licitacionesVersion || 1;
+  const polVersion = s.policiesVersion || 1;
+  const existingLic = await loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID);
+  const existingPol = await loadAuxiliaryRow(cfg, POLICIES_ROW_ID);
+
+  const licToStore =
+    Array.isArray(s.licitaciones) && s.licitaciones.length > 0
+      ? s.licitaciones
+      : Array.isArray(existingLic?.licitaciones)
+      ? (existingLic.licitaciones as LicitacionItem[])
+      : [];
+  const polToStore =
+    Array.isArray(s.policyDocuments) && s.policyDocuments.length > 0
+      ? s.policyDocuments
+      : Array.isArray(existingPol?.policyDocuments)
+      ? (existingPol.policyDocuments as PolicyDocumentItem[])
+      : structuredClone(INITIAL_POLICY_DOCUMENTS);
+
+  const [licSaved, polSaved] = await Promise.all([
+    saveAuxiliaryRow(cfg, LICITACIONES_ROW_ID, {
+      licitaciones: licToStore,
+      version: licVersion,
+    }),
+    saveAuxiliaryRow(cfg, POLICIES_ROW_ID, {
+      policyDocuments: polToStore,
+      version: polVersion,
+    }),
+  ]);
+
+  if (!licSaved || !polSaved) {
+    return loaded;
+  }
+
+  const compactState: LiveAppState = {
+    ...s,
+    licitaciones: [],
+    policyDocuments: [],
+    splitStorageMigrated: true,
+    licitacionesVersion: licVersion,
+    policiesVersion: polVersion,
+  };
+  const saved = await saveStateToSupabase(
+    compactState,
+    loaded.updatedAt,
+    "table",
+    false
+  );
+  if (saved === "saved") {
+    const refreshed = await loadStateResultFromSupabase();
+    if (refreshed.status === "found") {
+      return refreshed;
+    }
+  }
+  return {
+    ...loaded,
+    state: compactState,
+  };
+}
+
+async function loadStateResultFromSupabase(): Promise<SupabaseLoadResult> {
   const cfg = getSupabaseRestConfig();
-  if (!cfg) return null;
+  if (!cfg) return { status: "error" };
 
   const tableRecentlyMissing =
     Boolean(globalThis.__deinsaTableMissingAt) &&
@@ -724,6 +908,7 @@ async function loadStateWithMetaFromSupabase(): Promise<{
         {
           headers: supabaseHeaders(cfg.key),
           cache: "no-store",
+          signal: AbortSignal.timeout(15000),
         }
       );
       if (res.ok) {
@@ -734,38 +919,70 @@ async function loadStateWithMetaFromSupabase(): Promise<{
           state?: Partial<LiveAppState>;
           updated_at?: string;
         }>;
-        const raw = rows?.[0]?.state;
-        if (!raw || !Array.isArray(raw.pasantes)) return null;
+        if (!Array.isArray(rows) || rows.length === 0) {
+          const storageFallback = await loadFromStorageBucket(cfg);
+          if (storageFallback.status === "found" && storageFallback.state) {
+            return {
+              status: "found",
+              mode: "storage",
+              state: storageFallback.state,
+              updatedAt: storageFallback.updatedAt,
+            };
+          }
+          return storageFallback.status === "error"
+            ? { status: "error" }
+            : { status: "empty" };
+        }
+        const raw = rows[0]?.state;
+        if (!raw || !Array.isArray(raw.pasantes)) {
+          return { status: "empty" };
+        }
         const normalized = normalizeParsedState(raw);
         ensureSecretLeaderPasante(normalized);
         ensureGlobalSupervisorLeader(normalized);
         ensureDailyAttendanceDefaults(normalized);
         return {
+          status: "found",
           mode: "table",
           state: normalized,
-          updatedAt: rows?.[0]?.updated_at || null,
+          updatedAt: rows[0]?.updated_at || null,
         };
       }
       if (res.status === 404) {
         globalThis.__deinsaTableMissingAt = Date.now();
-      } else {
-        globalThis.__deinsaSupabaseVerified = false;
-        globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+        const storageFallback = await loadFromStorageBucket(cfg);
+        if (storageFallback.status === "found" && storageFallback.state) {
+          return {
+            status: "found",
+            mode: "storage",
+            state: storageFallback.state,
+            updatedAt: storageFallback.updatedAt,
+          };
+        }
+        return storageFallback.status === "error"
+          ? { status: "error" }
+          : { status: "empty" };
       }
+      globalThis.__deinsaSupabaseVerified = false;
+      globalThis.__deinsaStorageError = `supabase_get_${res.status}`;
+      return { status: "error" };
     } catch (err) {
       globalThis.__deinsaStorageError =
         err instanceof Error ? err.message : "supabase_network_error";
+      return { status: "error" };
     }
   }
 
-  return loadFromStorageBucket(cfg);
-}
-
-async function loadStateFromSupabase(): Promise<LiveAppState | null> {
-  const loaded = await loadStateWithMetaFromSupabase();
-  if (!loaded) return null;
-  globalThis.__deinsaLiveState = loaded.state;
-  return loaded.state;
+  const storageRes = await loadFromStorageBucket(cfg);
+  if (storageRes.status === "found" && storageRes.state) {
+    return {
+      status: "found",
+      mode: "storage",
+      state: storageRes.state,
+      updatedAt: storageRes.updatedAt,
+    };
+  }
+  return storageRes.status === "empty" ? { status: "empty" } : { status: "error" };
 }
 
 function toPostgresSafeJson(payload: unknown): string {
@@ -777,8 +994,9 @@ function toPostgresSafeJson(payload: unknown): string {
 async function saveStateToSupabase(
   state: LiveAppState,
   expectedUpdatedAt?: string | null,
-  preferredMode?: "table" | "storage"
-): Promise<"saved" | "conflict" | "skipped"> {
+  preferredMode?: "table" | "storage",
+  allowUnconditionalWrite = false
+): Promise<"saved" | "conflict" | "error" | "skipped"> {
   const cfg = getSupabaseRestConfig();
   if (!cfg) return "skipped";
 
@@ -804,6 +1022,7 @@ async function saveStateToSupabase(
             },
             body: toPostgresSafeJson({ state, updated_at: nextUpdatedAt }),
             cache: "no-store",
+            signal: AbortSignal.timeout(15000),
           }
         );
         if (patchRes.ok) {
@@ -819,10 +1038,11 @@ async function saveStateToSupabase(
           globalThis.__deinsaTableMissingAt = Date.now();
         } else {
           globalThis.__deinsaStorageError = `supabase_patch_${patchRes.status}`;
+          return "error";
         }
       }
 
-      if (!globalThis.__deinsaTableMissingAt) {
+      if (!globalThis.__deinsaTableMissingAt && allowUnconditionalWrite) {
         const postRes = await fetch(
           `${cfg.url}/rest/v1/app_live_state?on_conflict=id`,
           {
@@ -834,6 +1054,7 @@ async function saveStateToSupabase(
             },
             body: toPostgresSafeJson([{ id: "global", state, updated_at: nextUpdatedAt }]),
             cache: "no-store",
+            signal: AbortSignal.timeout(15000),
           }
         );
         if (postRes.ok) {
@@ -845,25 +1066,95 @@ async function saveStateToSupabase(
           globalThis.__deinsaTableMissingAt = Date.now();
         } else {
           globalThis.__deinsaStorageError = `supabase_post_${postRes.status}`;
+          return "error";
         }
       }
     } catch (err) {
       globalThis.__deinsaStorageError =
         err instanceof Error ? err.message : "supabase_write_error";
+      return "error";
     }
   }
 
-  return saveToStorageBucket(cfg, state);
+  if (preferredMode === "storage" || globalThis.__deinsaTableMissingAt || allowUnconditionalWrite) {
+    const storageSave = await saveToStorageBucket(cfg, state);
+    return storageSave === "saved" ? "saved" : "error";
+  }
+  return "error";
 }
 
-export async function getLiveStateAsync(): Promise<LiveAppState> {
-  const remote = await loadStateFromSupabase();
-  if (remote) return remote;
+export async function getLiveStateAsync(opts?: {
+  includeHeavy?: boolean;
+}): Promise<LiveAppState> {
+  const includeHeavy = opts?.includeHeavy !== false;
+  const cfg = getSupabaseRestConfig();
+  let loaded = await loadStateResultFromSupabase();
+  if (loaded.status === "found" && cfg && loaded.mode === "table") {
+    loaded = await migrateSplitRowsIfNeeded(cfg, loaded);
+  }
+  if (loaded.status === "found") {
+    const coreState = loaded.state;
+    if (!includeHeavy) {
+      return {
+        ...coreState,
+        licitaciones: [],
+        policyDocuments: [],
+        partialHeavyOmitted: true,
+      };
+    }
+
+    if (cfg && coreState.splitStorageMigrated) {
+      const [auxLic, auxPol] = await Promise.all([
+        loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID),
+        loadAuxiliaryRow(cfg, POLICIES_ROW_ID),
+      ]);
+      const hydrated: LiveAppState = {
+        ...coreState,
+        licitaciones: Array.isArray(auxLic?.licitaciones)
+          ? (auxLic.licitaciones as LicitacionItem[]).filter(
+              (l) => l && Array.isArray(l.subfases)
+            )
+          : coreState.licitaciones || [],
+        policyDocuments: Array.isArray(auxPol?.policyDocuments)
+          ? (auxPol.policyDocuments as PolicyDocumentItem[])
+          : coreState.policyDocuments || [],
+      };
+      globalThis.__deinsaLiveState = hydrated;
+      return hydrated;
+    }
+
+    globalThis.__deinsaLiveState = coreState;
+    return coreState;
+  }
   const local = getLiveState();
-  if (getSupabaseRestConfig()) {
-    await saveStateToSupabase(local);
+  if (loaded.status === "empty" && cfg) {
+    await saveStateToSupabase(local, null, undefined, true);
   }
   return local;
+}
+
+export async function getLicitacionesSliceAsync(): Promise<{
+  licitaciones: LicitacionItem[];
+  licitacionesVersion: number;
+}> {
+  const cfg = getSupabaseRestConfig();
+  const loaded = await loadStateResultFromSupabase();
+  if (loaded.status === "found" && cfg && loaded.state.splitStorageMigrated) {
+    const auxLic = await loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID);
+    return {
+      licitaciones: Array.isArray(auxLic?.licitaciones)
+        ? (auxLic.licitaciones as LicitacionItem[]).filter(
+            (l) => l && Array.isArray(l.subfases)
+          )
+        : [],
+      licitacionesVersion: loaded.state.licitacionesVersion || 1,
+    };
+  }
+  const full = await getLiveStateAsync({ includeHeavy: true });
+  return {
+    licitaciones: full.licitaciones || [],
+    licitacionesVersion: full.licitacionesVersion || 1,
+  };
 }
 
 export async function applyLiveActionAsync(
@@ -875,34 +1166,121 @@ export async function applyLiveActionAsync(
       return applyLiveAction(action);
     }
 
-    for (let attempt = 0; attempt < 8; attempt++) {
-      const remote = await loadStateWithMetaFromSupabase();
-      const baseState = remote?.state ?? structuredClone(getLiveState());
+    const needsLic = isLicitacionAction(action);
+    const needsPol = isPolicyAction(action);
+
+    for (let attempt = 0; attempt < 20; attempt++) {
+      let loadRes = await loadStateResultFromSupabase();
+      if (loadRes.status === "error") {
+        await new Promise((r) =>
+          setTimeout(r, 70 + attempt * 35 + Math.floor(Math.random() * 80))
+        );
+        continue;
+      }
+
+      if (loadRes.status === "found" && loadRes.mode === "table") {
+        loadRes = await migrateSplitRowsIfNeeded(cfg, loadRes);
+      }
+
+      const baseState =
+        loadRes.status === "found" ? loadRes.state : structuredClone(getLiveState());
       const workingCopy = structuredClone(baseState);
+
+      if (baseState.splitStorageMigrated && (needsLic || needsPol)) {
+        const [auxLic, auxPol] = await Promise.all([
+          needsLic ? loadAuxiliaryRow(cfg, LICITACIONES_ROW_ID) : Promise.resolve(null),
+          needsPol ? loadAuxiliaryRow(cfg, POLICIES_ROW_ID) : Promise.resolve(null),
+        ]);
+        if (needsLic && Array.isArray(auxLic?.licitaciones)) {
+          workingCopy.licitaciones = auxLic.licitaciones as LicitacionItem[];
+        }
+        if (needsPol && Array.isArray(auxPol?.policyDocuments)) {
+          workingCopy.policyDocuments = auxPol.policyDocuments as PolicyDocumentItem[];
+        }
+      }
+
+      const prevVersion = baseState.version || 0;
       const updated = applyLiveActionOnState(workingCopy, action);
-      const saveResult = await saveStateToSupabase(
-        updated,
-        remote?.updatedAt ?? null,
-        remote?.mode
-      );
-      if (saveResult !== "conflict") {
+
+      // Si la acción no modificó el estado (por ej. registro ya aceptado o acción sin cambios), evitar escritura innecesaria
+      if ((updated.version || 0) === prevVersion) {
+        const responseState = updated.splitStorageMigrated
+          ? {
+              ...stripHeavyFromCore(updated),
+              ...(needsLic ? { licitaciones: updated.licitaciones || [] } : {}),
+              partialHeavyOmitted: !needsLic,
+            }
+          : updated;
         globalThis.__deinsaLiveState = updated;
+        return responseState;
+      }
+
+      let stateToPersist = updated;
+      if (
+        baseState.splitStorageMigrated ||
+        (loadRes.status === "found" && loadRes.mode === "table")
+      ) {
+        if (needsLic) {
+          const nextLicVersion = (baseState.licitacionesVersion || 1) + 1;
+          const okLic = await saveAuxiliaryRow(cfg, LICITACIONES_ROW_ID, {
+            licitaciones: updated.licitaciones || [],
+            version: nextLicVersion,
+          });
+          if (!okLic) {
+            await new Promise((r) => setTimeout(r, 80 + attempt * 25));
+            continue;
+          }
+          updated.licitacionesVersion = nextLicVersion;
+        }
+        if (needsPol) {
+          const nextPolVersion = (baseState.policiesVersion || 1) + 1;
+          const okPol = await saveAuxiliaryRow(cfg, POLICIES_ROW_ID, {
+            policyDocuments: updated.policyDocuments || [],
+            version: nextPolVersion,
+          });
+          if (!okPol) {
+            await new Promise((r) => setTimeout(r, 80 + attempt * 25));
+            continue;
+          }
+          updated.policiesVersion = nextPolVersion;
+        }
+        if (baseState.splitStorageMigrated) {
+          stateToPersist = stripHeavyFromCore(updated);
+        }
+      }
+
+      const saveResult = await saveStateToSupabase(
+        stateToPersist,
+        loadRes.status === "found" ? loadRes.updatedAt : null,
+        loadRes.status === "found" ? loadRes.mode : undefined,
+        loadRes.status === "empty"
+      );
+      if (saveResult === "saved") {
+        globalThis.__deinsaLiveState = updated;
+        if (stateToPersist.splitStorageMigrated) {
+          return {
+            ...stateToPersist,
+            ...(needsLic ? { licitaciones: updated.licitaciones || [] } : {}),
+            partialHeavyOmitted: !needsLic,
+          };
+        }
         return updated;
       }
-      await new Promise((r) => setTimeout(r, 25 + Math.floor(Math.random() * 45)));
+      await new Promise((r) =>
+        setTimeout(r, 45 + attempt * 25 + Math.floor(Math.random() * 85))
+      );
     }
 
-    await loadStateFromSupabase();
-    const fallbackUpdated = applyLiveAction(action);
-    await saveStateToSupabase(fallbackUpdated);
-    return fallbackUpdated;
+    throw new Error(
+      "Conflicto de concurrencia o conexión temporal al guardar en Supabase. Reintenta."
+    );
   });
 }
 
 export async function resetLiveStateAsync(): Promise<LiveAppState> {
   return enqueueServerMutation(async () => {
     const updated = resetLiveState();
-    await saveStateToSupabase(updated);
+    await saveStateToSupabase(updated, null, undefined, true);
     return updated;
   });
 }
@@ -975,12 +1353,18 @@ export type LiveStateAction =
   | { type: "toggle_block_pasante"; pasanteId: string }
   | { type: "create_department"; name: string }
   | { type: "delete_department"; name: string }
-  | { type: "assign_leader_department"; leaderId: string; sector: string }
+  | {
+      type: "assign_leader_department";
+      leaderId: string;
+      leaderEmail?: string;
+      sector: string;
+    }
   | { type: "add_leader"; leader: Omit<LeaderUser, "id">; id?: string }
   | { type: "register_leader"; name: string; email: string }
   | {
       type: "approve_leader";
       leaderId: string;
+      leaderEmail?: string;
       sector?: string;
       permissions?: LeaderUser["permissions"];
     }
@@ -1372,6 +1756,16 @@ function applyLiveActionOnState(
         (p) => p.email.toLowerCase() === cleanEmail
       );
       if (existing) {
+        const incomingName = action.name.trim();
+        if (
+          incomingName &&
+          (!existing.name ||
+            existing.name === cleanEmail.split("@")[0] ||
+            existing.name === "Nuevo Pasante" ||
+            existing.name === "Pasante")
+        ) {
+          existing.name = incomingName;
+        }
         touchPasanteSession(existing, { actionText: "Inició sesión" });
         persistState(state);
         return state;
@@ -1675,7 +2069,12 @@ function applyLiveActionOnState(
     }
 
     case "assign_leader_department": {
-      const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
+      const idx = state.leaders.findIndex(
+        (l) =>
+          l.id === action.leaderId ||
+          (action.leaderEmail &&
+            l.email.toLowerCase() === action.leaderEmail.trim().toLowerCase())
+      );
       if (idx !== -1) {
         const nextSector =
           action.sector === "Sin asignar"
@@ -1774,7 +2173,12 @@ function applyLiveActionOnState(
     }
 
     case "approve_leader": {
-      const idx = state.leaders.findIndex((l) => l.id === action.leaderId);
+      const idx = state.leaders.findIndex(
+        (l) =>
+          l.id === action.leaderId ||
+          (action.leaderEmail &&
+            l.email.toLowerCase() === action.leaderEmail.trim().toLowerCase())
+      );
       if (idx === -1) return state;
       const rawSector = action.sector?.trim() || state.leaders[idx].sector;
       const nextSector =

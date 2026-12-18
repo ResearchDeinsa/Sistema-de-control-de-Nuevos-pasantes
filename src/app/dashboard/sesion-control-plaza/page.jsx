@@ -233,12 +233,12 @@ function Btn({ variant = "secondary", style, children, ...rest }) {
 function Field({ label, htmlFor, error, help, children }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 8, minWidth: 0 }}>
-      <label htmlFor={htmlFor} style={{ fontSize: 12, fontWeight: 700, color: "#111111" }}>{label}</label>
+      <label htmlFor={htmlFor} style={{ fontSize: 12, fontWeight: 700, color: "var(--team-text)" }}>{label}</label>
       {children}
       {error ? (
-        <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#C0392B" }}>{error}</p>
+        <p role="alert" style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--team-danger)" }}>{error}</p>
       ) : help ? (
-        <p style={{ margin: 0, fontSize: 12, color: "#6B6B6B" }}>{help}</p>
+        <p style={{ margin: 0, fontSize: 12, color: "var(--team-muted)" }}>{help}</p>
       ) : null}
     </div>
   );
@@ -257,14 +257,14 @@ function TextInput({ invalid, multiline, ...rest }) {
         boxSizing: "border-box",
         minHeight: multiline ? 104 : 48,
         padding: "12px 16px",
-        background: "#FFFFFF",
-        border: `1px solid ${invalid ? "#C0392B" : focus ? "#F25C1F" : "#E7E1D8"}`,
+        background: "var(--team-surface)",
+        border: `1px solid ${invalid ? "#C0392B" : focus ? "#F25C1F" : "var(--team-border)"}`,
         boxShadow: focus && !invalid ? "0 0 0 1px #F25C1F" : "none",
         borderRadius: 12,
         outline: "none",
         fontFamily: "inherit",
         fontSize: 14,
-        color: "#111111",
+        color: "var(--team-text)",
         resize: multiline ? "vertical" : "none",
       }}
     />
@@ -273,7 +273,7 @@ function TextInput({ invalid, multiline, ...rest }) {
 
 function Segmented({ value, onChange, options, label }) {
   return (
-    <div role="radiogroup" aria-label={label} style={{ display: "inline-flex", gap: 4, padding: 4, background: "#F5F1EA", borderRadius: 12, height: 48, boxSizing: "border-box", alignItems: "center", width: "100%" }}>
+    <div role="radiogroup" aria-label={label} style={{ display: "inline-flex", gap: 4, padding: 4, background: "var(--team-soft)", borderRadius: 12, height: 48, boxSizing: "border-box", alignItems: "center", width: "100%" }}>
       {options.map((o) => {
         const on = o === value;
         return (
@@ -283,7 +283,7 @@ function Segmented({ value, onChange, options, label }) {
             role="radio"
             aria-checked={on}
             onClick={() => onChange(o)}
-            style={{ flex: 1, height: 40, border: 0, borderRadius: 9, background: on ? "#FFFFFF" : "transparent", boxShadow: on ? "0 1px 4px rgba(0,0,0,.12)" : "none", color: on ? "#111111" : "#6B6B6B", fontFamily: "inherit", fontSize: 13, fontWeight: on ? 700 : 500, cursor: "pointer" }}
+            style={{ flex: 1, height: 40, border: 0, borderRadius: 9, background: on ? "var(--team-surface)" : "transparent", boxShadow: on ? "0 1px 4px rgba(0,0,0,.12)" : "none", color: on ? "var(--team-text)" : "var(--team-muted)", fontFamily: "inherit", fontSize: 13, fontWeight: on ? 700 : 500, cursor: "pointer" }}
           >
             {o}
           </button>
@@ -321,19 +321,19 @@ function StatusDropdown({ id, value, onChange }) {
         aria-haspopup="listbox"
         aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
-        style={{ width: "100%", minHeight: 48, padding: "0 16px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "#FFFFFF", border: `${open ? 2 : 1}px solid ${open ? "#F25C1F" : "#E7E1D8"}`, borderRadius: 12, cursor: "pointer", fontFamily: "inherit", outline: "none", boxSizing: "border-box" }}
+        style={{ width: "100%", minHeight: 48, padding: "0 16px", display: "flex", alignItems: "center", justifyContent: "space-between", background: "var(--team-surface)", border: `${open ? 2 : 1}px solid ${open ? "#F25C1F" : "var(--team-border)"}`, borderRadius: 12, cursor: "pointer", fontFamily: "inherit", outline: "none", boxSizing: "border-box" }}
       >
         <Badge status={value} />
-        <span aria-hidden="true" style={{ color: "#6B6B6B", fontSize: 14 }}>▾</span>
+        <span aria-hidden="true" style={{ color: "var(--team-muted)", fontSize: 14 }}>▾</span>
       </button>
       {open && (
-        <ul role="listbox" aria-labelledby={id} style={{ position: "absolute", zIndex: 5, left: 0, right: 0, top: "calc(100% + 6px)", margin: 0, padding: 8, listStyle: "none", background: "#FFFFFF", border: "1px solid #E7E1D8", borderRadius: 14, boxShadow: "0 12px 32px rgba(0,0,0,.16)", display: "flex", flexDirection: "column", gap: 4 }}>
+        <ul role="listbox" aria-labelledby={id} style={{ position: "absolute", zIndex: 5, left: 0, right: 0, top: "calc(100% + 6px)", margin: 0, padding: 8, listStyle: "none", background: "var(--team-surface)", border: "1px solid var(--team-border)", borderRadius: 14, boxShadow: "0 12px 32px rgba(0,0,0,.16)", display: "flex", flexDirection: "column", gap: 4 }}>
           {Object.keys(STATUS).map((key) => (
             <li key={key} role="option" aria-selected={key === value}>
               <button
                 type="button"
                 onClick={() => { onChange(key); setOpen(false); }}
-                style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", border: 0, borderRadius: 9, background: key === value ? "#F5F1EA" : "transparent", cursor: "pointer", fontFamily: "inherit" }}
+                style={{ width: "100%", display: "flex", alignItems: "center", justifyContent: "space-between", padding: "8px 10px", border: 0, borderRadius: 9, background: key === value ? "var(--team-soft)" : "transparent", cursor: "pointer", fontFamily: "inherit" }}
               >
                 <Badge status={key} />
                 {key === value && <span aria-hidden="true" style={{ color: "#F25C1F", fontWeight: 800 }}>✓</span>}
@@ -363,13 +363,13 @@ function Modal({ titleId, title, subtitle, onClose, children }) {
       onMouseDown={(e) => e.target === e.currentTarget && onClose()}
       style={{ position: "fixed", inset: 0, zIndex: 50, background: "rgba(17,17,17,.5)", display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "48px 16px", overflowY: "auto" }}
     >
-      <div role="dialog" aria-modal="true" aria-labelledby={titleId} style={{ width: "100%", maxWidth: 560, boxSizing: "border-box", background: "#FFFFFF", borderRadius: 24, padding: 32, boxShadow: "0 24px 64px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 20 }}>
+      <div role="dialog" aria-modal="true" aria-labelledby={titleId} style={{ width: "100%", maxWidth: 560, boxSizing: "border-box", background: "var(--team-surface)", color: "var(--team-text)", border: "1px solid var(--team-border)", borderRadius: 24, padding: 32, boxShadow: "0 24px 64px rgba(0,0,0,.25)", display: "flex", flexDirection: "column", gap: 20 }}>
         <header style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16 }}>
           <div>
-            <h2 id={titleId} style={{ margin: 0, fontSize: 24, fontWeight: 800, color: "#111111" }}>{title}</h2>
-            <p style={{ margin: "6px 0 0", fontSize: 13, color: "#6B6B6B" }}>{subtitle}</p>
+            <h2 id={titleId} style={{ margin: 0, fontSize: 24, fontWeight: 800, color: "var(--team-text)" }}>{title}</h2>
+            <p style={{ margin: "6px 0 0", fontSize: 13, color: "var(--team-muted)" }}>{subtitle}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Cerrar" style={{ flex: "none", width: 36, height: 36, borderRadius: "50%", border: 0, background: "#F5F1EA", fontSize: 22, lineHeight: 1, cursor: "pointer", color: "#111111" }}>×</button>
+          <button type="button" onClick={onClose} aria-label="Cerrar" style={{ flex: "none", width: 36, height: 36, borderRadius: "50%", border: 0, background: "var(--team-soft)", fontSize: 22, lineHeight: 1, cursor: "pointer", color: "var(--team-text)" }}>×</button>
         </header>
         {children}
       </div>
@@ -447,8 +447,8 @@ function TaskModal({ initial, session, onSave, onDelete, onClose }) {
         </div>
 
         {confirmDelete && (
-          <div role="alertdialog" aria-label="Confirmar eliminación" style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "space-between", alignItems: "center", padding: "14px 16px", background: "#FDECEA", borderRadius: 14 }}>
-            <p style={{ margin: 0, fontWeight: 600, color: "#8A2A20", fontSize: 14 }}>¿Eliminar esta tarea del reporte?</p>
+          <div role="alertdialog" aria-label="Confirmar eliminación" style={{ display: "flex", flexWrap: "wrap", gap: 12, justifyContent: "space-between", alignItems: "center", padding: "14px 16px", background: "var(--team-danger-soft)", border: "1px solid var(--team-danger-border)", borderRadius: 14 }}>
+            <p style={{ margin: 0, fontWeight: 600, color: "var(--team-danger)", fontSize: 14 }}>¿Eliminar esta tarea del reporte?</p>
             <div style={{ display: "flex", gap: 8 }}>
               <Btn style={{ height: 38 }} onClick={() => setConfirmDelete(false)}>Conservar</Btn>
               <Btn variant="danger" style={{ height: 38 }} onClick={() => onDelete(initial.id)}>Eliminar tarea</Btn>
@@ -530,15 +530,15 @@ export default function ControlInternoPage() {
   const gridCols = "220px minmax(240px, 1fr) 140px 150px 170px 80px";
 
   return (
-    <main style={{ minHeight: "100vh", boxSizing: "border-box", background: "#FAF7F2", color: "#111111", padding: "40px 24px 64px", fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', fontSize: 14, lineHeight: 1.5 }}>
+    <main className="team-activity-control" style={{ minHeight: "100vh", boxSizing: "border-box", background: "var(--team-page)", color: "var(--team-text)", padding: "40px 24px 64px", fontFamily: 'Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif', fontSize: 14, lineHeight: 1.5 }}>
       <div style={{ maxWidth: 1360, margin: "0 auto", display: "flex", flexDirection: "column", gap: 32 }}>
         <header style={{ display: "flex", flexDirection: "column", gap: 6 }}>
           <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: "0.16em", textTransform: "uppercase", color: "#F25C1F" }}>Automatización Solución · Control interno</p>
           <h1 style={{ margin: 0, fontSize: "clamp(28px, 4vw, 36px)", fontWeight: 800, lineHeight: 1.15, letterSpacing: "-0.01em" }}>Control de actividades del equipo</h1>
-          <p style={{ margin: 0, color: "#6B6B6B", maxWidth: 760 }}>Registra lo que hizo cada integrante, actualiza su status durante la jornada y exporta el reporte para tu supervisor.</p>
+          <p style={{ margin: 0, color: "var(--team-muted)", maxWidth: 760 }}>Registra lo que hizo cada integrante, actualiza su status durante la jornada y exporta el reporte para tu supervisor.</p>
         </header>
 
-        <section aria-label="Bitácora" style={{ background: "#FFFFFF", border: "1px solid #E7E1D8", borderRadius: 24, padding: 32, boxShadow: "0 6px 24px rgba(0,0,0,.06)", display: "flex", flexDirection: "column", gap: 24 }}>
+        <section aria-label="Bitácora" style={{ background: "var(--team-surface)", color: "var(--team-text)", border: "1px solid var(--team-border)", borderRadius: 24, padding: 32, boxShadow: "0 6px 24px rgba(0,0,0,.06)", display: "flex", flexDirection: "column", gap: 24 }}>
           <div style={{ display: "flex", flexWrap: "wrap", gap: 20, justifyContent: "space-between", alignItems: "flex-end" }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
@@ -559,7 +559,7 @@ export default function ControlInternoPage() {
           </div>
 
           {/* Control de la jornada */}
-          <div role="group" aria-label="Control de la jornada" style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-end", padding: "16px 20px", background: "#FAF7F2", border: "1px solid #E7E1D8", borderRadius: 16 }}>
+          <div role="group" aria-label="Control de la jornada" style={{ display: "flex", flexWrap: "wrap", gap: 20, alignItems: "flex-end", padding: "16px 20px", background: "var(--team-soft)", border: "1px solid var(--team-border)", borderRadius: 16 }}>
             <div style={{ display: "flex", flexDirection: "column", gap: 6 }}>
               <label htmlFor="ctl-date" style={{ fontSize: 12, fontWeight: 700 }}>Fecha del control</label>
               <div style={{ width: 180 }}>
@@ -572,7 +572,7 @@ export default function ControlInternoPage() {
                 <Segmented label="Jornada" value={session.jornada} onChange={(jornada) => setSession({ jornada })} options={JORNADAS} />
               </div>
             </div>
-            <p style={{ margin: 0, paddingBottom: 12, fontSize: 13, color: "#6B6B6B" }} aria-live="polite">
+            <p style={{ margin: 0, paddingBottom: 12, fontSize: 13, color: "var(--team-muted)" }} aria-live="polite">
               {tasks.length} {tasks.length === 1 ? "actividad" : "actividades"} en este control
             </p>
           </div>
@@ -580,28 +580,28 @@ export default function ControlInternoPage() {
           {/* Tabla */}
           <div style={{ overflowX: "auto" }}>
             <div role="table" aria-label="Actividades del control" style={{ minWidth: 1000, display: "flex", flexDirection: "column" }}>
-              <div role="row" style={{ display: "grid", gridTemplateColumns: gridCols, gap: 24, alignItems: "center", height: 40, padding: "0 16px", background: "#F5F1EA", borderRadius: 12 }}>
+              <div role="row" style={{ display: "grid", gridTemplateColumns: gridCols, gap: 24, alignItems: "center", height: 40, padding: "0 16px", background: "var(--team-soft)", borderRadius: 12 }}>
                 {["Project Manager", "Descripción", "Status", "Fecha de entrega", "Área", "Acciones"].map((h) => (
-                  <span key={h} role="columnheader" style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "#6B6B6B" }}>{h}</span>
+                  <span key={h} role="columnheader" style={{ fontSize: 11, fontWeight: 700, letterSpacing: "0.08em", textTransform: "uppercase", color: "var(--team-muted)" }}>{h}</span>
                 ))}
               </div>
 
               {state === null ? (
-                <p style={{ margin: 0, padding: "48px 16px", textAlign: "center", color: "#6B6B6B" }}>Cargando actividades…</p>
+                <p style={{ margin: 0, padding: "48px 16px", textAlign: "center", color: "var(--team-muted)" }}>Cargando actividades…</p>
               ) : tasks.length === 0 ? (
                 <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 8, padding: "48px 16px", textAlign: "center" }}>
                   <h3 style={{ margin: 0, fontSize: 18 }}>Aún no hay actividades en este control</h3>
-                  <p style={{ margin: "0 0 8px", color: "#6B6B6B" }}>Agrega la primera actividad de la jornada {session.jornada.toLowerCase()} del {fmtDate(session.date)}.</p>
+                  <p style={{ margin: "0 0 8px", color: "var(--team-muted)" }}>Agrega la primera actividad de la jornada {session.jornada.toLowerCase()} del {fmtDate(session.date)}.</p>
                   <Btn variant="primary" onClick={() => setModal({ type: "new" })}>Añadir tarea</Btn>
                 </div>
               ) : (
                 tasks.map((t, i) => (
-                  <div key={t.id} role="row" style={{ display: "grid", gridTemplateColumns: gridCols, gap: 24, alignItems: "center", minHeight: 68, padding: "10px 16px", borderBottom: i < tasks.length - 1 ? "1px solid #E7E1D8" : "none" }}>
+                  <div key={t.id} role="row" style={{ display: "grid", gridTemplateColumns: gridCols, gap: 24, alignItems: "center", minHeight: 68, padding: "10px 16px", borderBottom: i < tasks.length - 1 ? "1px solid var(--team-border)" : "none" }}>
                     <div role="cell" style={{ display: "flex", alignItems: "center", gap: 10, minWidth: 0 }}>
                       <span aria-hidden="true" style={{ flex: "none", width: 32, height: 32, borderRadius: "50%", background: "#1D5CFF", color: "#FFFFFF", display: "inline-flex", alignItems: "center", justifyContent: "center", fontSize: 12, fontWeight: 700 }}>{t.pm.charAt(0).toUpperCase()}</span>
                       <strong style={{ fontSize: 14, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{t.pm}</strong>
                     </div>
-                    <span role="cell" style={{ color: "#3A3A3A", lineHeight: 1.45 }}>{t.description}</span>
+                    <span role="cell" style={{ color: "var(--team-text)", lineHeight: 1.45 }}>{t.description}</span>
                     <div role="cell"><Badge status={t.status} /></div>
                     <span role="cell" style={{ fontWeight: 500 }}>{fmtDate(t.dueDate)}</span>
                     <span role="cell" style={{ fontWeight: 500 }}>{t.area}</span>

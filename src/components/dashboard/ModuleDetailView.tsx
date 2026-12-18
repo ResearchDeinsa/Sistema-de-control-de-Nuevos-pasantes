@@ -327,7 +327,7 @@ function ModuleDetailInner({ module }: { module: MergedOnboardingModule }) {
 
       {/* Banner de Insignia Obtenida */}
       {(status === "completed" || justCompleted) && badgeData && (
-        <div className="relative overflow-hidden rounded-3xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-white to-orange-50 p-6 md:p-8 shadow-sm">
+        <div className="module-earned-banner relative overflow-hidden rounded-3xl border-2 border-emerald-400 bg-gradient-to-r from-emerald-50 via-white to-orange-50 p-6 md:p-8 shadow-sm">
           <div className="flex flex-col sm:flex-row items-center gap-6">
             <ModuleBadge moduleId={module.id} isUnlocked={true} size="lg" />
             <div className="text-center sm:text-left flex-1">

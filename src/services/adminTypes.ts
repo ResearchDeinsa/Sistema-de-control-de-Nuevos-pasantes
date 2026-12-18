@@ -874,6 +874,11 @@ export interface LiveAppState {
   version: number;
   updatedAt: number;
   lastResetAt?: number;
+  licitacionesVersion?: number;
+  policiesVersion?: number;
+  splitStorageMigrated?: boolean;
+  partialHeavyOmitted?: boolean;
+  unchanged?: boolean;
   departments: string[];
   pasantes: PasanteUser[];
   leaders: LeaderUser[];

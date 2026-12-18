@@ -183,6 +183,8 @@ export function LiderShell({
   async function handleSignOut() {
     await signOutFirebase();
     await signOutAdminSession();
+    window.localStorage.removeItem("deinsa_admin_current_user_email");
+    window.dispatchEvent(new Event("deinsa_appearance_identity_changed"));
     router.push("/portal-acceso");
     router.refresh();
   }
@@ -207,7 +209,7 @@ export function LiderShell({
       badge: isLeaderLocked ? "Bloqueado" : "En vivo",
     },
     {
-      label: "Chat con pasantes",
+      label: "WebChat",
       href: "/lider/chat",
       icon: "mail",
       active: pathname.startsWith("/lider/chat"),
@@ -328,10 +330,17 @@ export function LiderShell({
       active: pathname.startsWith("/lider/politicas"),
       badge: null,
     },
+    {
+      label: "Apariencia de la plataforma",
+      href: "/apariencia",
+      icon: "palette",
+      active: false,
+      badge: null,
+    },
   ];
 
   const sidebar = (
-    <div className="flex h-full flex-col justify-between bg-[#131418] px-4 py-6 text-white select-none">
+    <div className="platform-sidebar-content flex h-full flex-col justify-between bg-[#131418] px-4 py-6 text-white select-none">
       <div>
         <Link
           href="/lider"
@@ -365,6 +374,7 @@ export function LiderShell({
             {navItems.map((item) => {
               const itemLocked =
                 isLeaderLocked &&
+                item.href !== "/apariencia" &&
                 item.href !== "/lider/politicas" &&
                 item.href !== "/lider/feedback-plataforma";
               return (
@@ -480,11 +490,11 @@ export function LiderShell({
       }}
     >
       <div
-        className={`min-h-screen bg-[#131418] text-neutral-900 flex flex-col lg:flex-row p-0 lg:p-3 gap-0 ${
+        className={`platform-app-shell min-h-screen bg-[#131418] text-neutral-900 flex flex-col lg:flex-row p-0 lg:p-3 gap-0 ${
           sidebarCollapsed ? "lg:gap-0" : "lg:gap-3"
         }`}
       >
-        <header className="sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#131418] px-4 py-3 lg:hidden text-white">
+        <header className="platform-sidebar-chrome sticky top-0 z-30 flex items-center justify-between border-b border-white/10 bg-[#131418] px-4 py-3 lg:hidden text-white">
           <Link href="/lider" className="flex items-center gap-2">
             <Image
               src="/deinsa logo.svg"
@@ -518,7 +528,7 @@ export function LiderShell({
               className="fixed inset-0 bg-neutral-950/70 backdrop-blur-sm"
               onClick={() => setMobileMenuOpen(false)}
             />
-            <aside className="fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#131418] shadow-2xl">
+            <aside className="platform-sidebar fixed inset-y-0 left-0 z-50 w-72 border-r border-white/10 bg-[#131418] shadow-2xl">
               {sidebar}
             </aside>
           </div>
@@ -526,7 +536,7 @@ export function LiderShell({
 
         <div className="relative hidden lg:block lg:shrink-0 sticky top-3 self-start h-[calc(100vh-1.5rem)] z-30">
           <aside
-            className={`h-full rounded-3xl overflow-hidden bg-[#131418] transition-all duration-300 ${
+            className={`platform-sidebar h-full rounded-3xl overflow-hidden bg-[#131418] transition-all duration-300 ${
               sidebarCollapsed
                 ? "w-0 opacity-0 border-0 pointer-events-none"
                 : "w-64 xl:w-72 border border-white/10 shadow-xl"
@@ -537,7 +547,7 @@ export function LiderShell({
           <SidebarEdgeToggle collapsed={sidebarCollapsed} onToggle={toggleSidebar} />
         </div>
 
-        <main className="flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm overflow-hidden">
+        <main className="platform-canvas flex-1 min-w-0 rounded-none lg:rounded-3xl bg-[#FAF7F2] border border-[#EAE5DB] shadow-sm overflow-hidden">
           <div className="w-full px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
             {!isLeaderLocked && isRelacionesLeader && (
               <LicitacionAlertBanner

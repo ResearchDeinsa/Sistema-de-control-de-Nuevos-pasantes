@@ -485,7 +485,16 @@ export default function SuperAdminPasantesCrudPage() {
                     <button
                       type="button"
                       onClick={() => {
-                        AdminStateService.approveLeader(
+                        if (
+                          !selectedPerson.department ||
+                          selectedPerson.department === "Sin asignar"
+                        ) {
+                          flash(
+                            `Primero selecciona un departamento arriba para ${selectedPerson.name}.`
+                          );
+                          return;
+                        }
+                        void AdminStateService.approveLeader(
                           selectedPerson.id,
                           selectedPerson.department,
                         );

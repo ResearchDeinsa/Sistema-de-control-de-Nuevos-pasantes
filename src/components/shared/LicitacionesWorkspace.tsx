@@ -180,6 +180,7 @@ export function LicitacionesWorkspace({
 
     const init = window.setTimeout(() => {
       sync();
+      void AdminStateService.ensureLicitacionesLoaded();
       if (!autoSyncRanRef.current) {
         autoSyncRanRef.current = true;
         void runWebmailSync(true);

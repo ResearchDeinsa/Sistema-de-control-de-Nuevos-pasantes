@@ -58,7 +58,16 @@ export async function signup(formData: {
 
   try {
     const supabase = await createClient();
-    const { error, data } = await supabase.auth.signUp(formData);
+    const { error, data } = await supabase.auth.signUp({
+      email: formData.email,
+      password: formData.password,
+      options: {
+        data: {
+          name: formData.name,
+          full_name: formData.name,
+        },
+      },
+    });
 
     if (error) {
       return {

@@ -54,7 +54,7 @@ export function CertificateCard({
   return (
     <section
       id="certificado-final"
-      className="rounded-3xl border border-neutral-200 bg-white p-6 md:p-8 shadow-sm"
+      className="platform-surface rounded-3xl border border-neutral-200 bg-white p-6 md:p-8 shadow-sm"
     >
       {/* Encabezado de sección */}
       <div className="no-print flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between pb-6 border-b border-neutral-100">
@@ -236,7 +236,7 @@ export function CertificateCard({
 
           {/* Capa informativa cuando aún faltan módulos */}
           {!allModulesCompleted && (
-            <div className="no-print absolute inset-0 flex flex-col items-center justify-center bg-white/85 backdrop-blur-[2px] p-6 text-center">
+            <div className="certificate-blocked-overlay no-print absolute inset-0 flex flex-col items-center justify-center bg-white/60 backdrop-blur-[3px] p-6 text-center">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl border border-orange-200 bg-orange-50 text-orange-600">
                 <MaterialIcon name="lock" size={28} filled />
               </div>
